@@ -173,6 +173,9 @@ void registerSnackbarRowTests({
     final painted =
         await paintSnackText(tester, const SnackBar(content: Text('msg')), theme);
     final row = pairs.firstWhere((p) => p.what == 'success snackbar text');
+    // No `snackBarTheme` ships yet, so the bar paints Material's
+    // `inverseSurface`. Asserting against the scheme (not a literal) keeps the
+    // row honest when the notification surface lands.
     expect(row.bg, theme.colorScheme.inverseSurface);
     expect(row.fg, painted,
         reason: 'the table must measure the colour the SnackBar actually '
@@ -243,5 +246,13 @@ Color _token(String name) => switch (name) {
       'yellow' => AppColors.yellow,
       'text' => AppColors.text,
       'muted' => AppColors.muted,
+      'textStrong' => AppColors.textStrong,
+      'surfaceSunken' => AppColors.surfaceSunken,
+      'surfaceRaised' => AppColors.surfaceRaised,
+      'accentWash' => AppColors.accentWash,
+      'errorWash' => AppColors.errorWash,
+      'successWash' => AppColors.successWash,
+      'warningWash' => AppColors.warningWash,
+      'focusRing' => AppColors.focusRing,
       _ => throw ArgumentError.value(name, 'name', 'unknown palette token'),
     };

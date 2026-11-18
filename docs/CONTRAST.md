@@ -4,8 +4,9 @@
 "it looks fine" is never the answer and a future change cannot quietly make a
 label unreadable. **State: light measured (أ2, 25 of 36 pairs failed), then fixed
 (أ3, 29 of 29 pass); dark measured (small step 4, 7 of 29 pairs failed), then
-fixed (29 of 29 pass) — and every ratio in both modes is a test assertion, so
-neither palette can drift back.**
+fixed (29 of 29 pass); the design-system step added eight tokens and eight pairs,
+and both modes are now 47 of 47 — every ratio in both modes is a test assertion,
+so neither palette can drift back.**
 
 * **Method:** the WCAG 2.x relative-luminance formula and
   `(lighter + 0.05) / (darker + 0.05)` in `lib/core/theme/contrast.dart`;
@@ -394,6 +395,171 @@ One row moved *down* without failing: the error banner is composited from the
 tint and the (now brighter) red, so the surface it sits on is slightly lighter
 (7.34 → 7.17, still 1.6× the bar). The block-action badge moved the other way
 (4.19 → 4.91) because its text gained more than the tint underneath it did.
+
+## Design-system tokens — measured 2026-11-14, Flutter 3.47.8
+
+**47 of 47 pairs clear their bar in each mode.** The design-system step gave the
+small-alpha tints a name: fifteen call sites still compose one by hand
+(`red` 0.08 in `ids_screen` and `settings_screen`, `red` 0.15 and `green` 0.15 in
+`network_monitor_screen` for its block/allow badges, `green` 0.05 in
+`incidents_screen`, `green` 0.06 in `scanner_screen`, `orange` 0.06 in
+`guard_screen` and `network_monitor_screen`, `cyan` 0.12 and two more 0.12s in
+`tray_panel`, `scanner_screen` and `app_shell`, and the rail indicator inside
+`navigationRailTheme`), and a colour that only exists after a widget computes it
+cannot be a pair. **Two of the new tokens reproduce a composite exactly** — dark
+`accentWash` is `cyan` 15 % over `surface` (`#143444`, so the rail did not move)
+and `errorWash` is `red` 8 % over `surface` / white (`#241E2D`, `#FAECEF`); the
+other washes and the light `accentWash` are tuned to their own values and measured
+as their own pairs. The screens are migrated to them in the shell and page steps,
+not here — but every composite they paint today is already measured as the blend
+it really is.
+
+| Token | dark | light | what it is |
+|---|--:|--:|---|
+| `textStrong` | `#F8FAFC` | `#0B1220` | a heading, one step above body copy |
+| `surfaceRaised` | `#151E2E` | `#FBFCFE` | the first surface above a card: popup, dialog, hover row |
+| `surfaceSunken` | `#06090E` | `#E8EEF6` | a recessed well: log view, zebra row, code block |
+| `accentWash` | `#143444` | `#DBEAEE` | the selected state's ground |
+| `errorWash` | `#241E2D` | `#FAECEF` | an error banner or "blocked" badge ground |
+| `successWash` | `#14272F` | `#EBF2F0` | a success banner or badge ground |
+| `warningWash` | `#282428` | `#F7EBE7` | a warning banner or badge ground |
+| `focusRing` | `#67E8F9` | `#0891B2` | the keyboard focus ring |
+
+* **The rail indicator now measures its real ground.** `navigationRailTheme`
+  paints `accentWash` instead of compositing 15 % `cyan` at theme-build time, and
+  in dark mode the token is that exact composite — so the "selected nav-rail icon"
+  row reads a named colour that did not move.
+* **The focus ring is its own token, not the accent hue.** A ring in `cyan` would
+  vanish on a selected row, which is painted `accentWash` — the ring has to be
+  legible against the accent's own wash. Measured on the page, on a card and on a
+  raised panel.
+* **Only the three neutral inks are measured on the two new grounds.** That is
+  everything the UI paints there: a severity colour inside a log well or on a
+  popup menu is not a pairing this app has, and `yellow` on the light well is
+  4.30:1 — above the large-text bar but under the body bar. The audit lists the
+  neutral inks on those surfaces rather than asserting a screen that does not
+  exist.
+* **`SnackBar` is deliberately still unthemed.** Its ink has to move together
+  with the three bars the screens recolour to red (`intel_screen`,
+  `network_monitor_screen`, `settings_screen`). Giving the bar the theme's body
+  ink first measured 2.42:1 — white on `#FB5F7F` — in dark mode, because those
+  bars relied on Material's near-black `onInverseSurface` by luck. That migration
+  belongs with the notification surface, and the two snackbar rows still measure
+  what Material really paints.
+* **Reproduce it:** `flutter test --no-pub test/dark_contrast_audit_test.dart`
+  and `flutter test --no-pub test/light_contrast_audit_test.dart` print the two
+  tables below. The rows here were pasted from that output, not typed.
+
+The tightest rows are the ones to watch when a token moves: dark
+`floating border on a raised panel` at 3.11:1 (bar 3.0), `card border on a card`
+at 3.31:1 and `secondary text on a raised panel` at 4.73:1 (bar 4.5); light
+`focus ring on the page` at 3.43:1, `card border on the page` at 3.54:1 and
+`focus ring on a raised panel` at 3.59:1.
+
+### Dark — design-system tokens
+
+| Pair | Colour | Ratio | Bar | Result |
+|---|--:|--:|:--:|:--:|
+| body text on the page | #E2E8F0 on #0A0E14 | 15.69:1 | >= 4.5 | PASS |
+| body text on a card | #E2E8F0 on #111826 | 14.41:1 | >= 4.5 | PASS |
+| heading text on the page | #F8FAFC on #0A0E14 | 18.48:1 | >= 4.5 | PASS |
+| heading text on a card | #F8FAFC on #111826 | 16.97:1 | >= 4.5 | PASS |
+| secondary text on the page | #788AA0 on #0A0E14 | 5.47:1 | >= 4.5 | PASS |
+| secondary text on a card | #788AA0 on #111826 | 5.02:1 | >= 4.5 | PASS |
+| accent text on the page | #22D3EE on #0A0E14 | 10.70:1 | >= 4.5 | PASS |
+| accent text on a card | #22D3EE on #111826 | 9.83:1 | >= 4.5 | PASS |
+| success text on the page | #34D399 on #0A0E14 | 10.06:1 | >= 4.5 | PASS |
+| success text on a card | #34D399 on #111826 | 9.24:1 | >= 4.5 | PASS |
+| danger text on the page | #FB5F7B on #0A0E14 | 6.47:1 | >= 4.5 | PASS |
+| danger text on a card | #FB5F7B on #111826 | 5.94:1 | >= 4.5 | PASS |
+| warning text on the page | #FB923C on #0A0E14 | 8.55:1 | >= 4.5 | PASS |
+| warning text on a card | #FB923C on #111826 | 7.85:1 | >= 4.5 | PASS |
+| medium-severity text on the page | #EAB308 on #0A0E14 | 10.08:1 | >= 4.5 | PASS |
+| medium-severity text on a card | #EAB308 on #111826 | 9.26:1 | >= 4.5 | PASS |
+| body text on a raised panel | #E2E8F0 on #151E2E | 13.55:1 | >= 4.5 | PASS |
+| heading text on a raised panel | #F8FAFC on #151E2E | 15.97:1 | >= 4.5 | PASS |
+| secondary text on a raised panel | #788AA0 on #151E2E | 4.73:1 | >= 4.5 | PASS |
+| body text on a sunken well | #E2E8F0 on #06090E | 16.17:1 | >= 4.5 | PASS |
+| heading text on a sunken well | #F8FAFC on #06090E | 19.06:1 | >= 4.5 | PASS |
+| secondary text on a sunken well | #788AA0 on #06090E | 5.64:1 | >= 4.5 | PASS |
+| card border on the page | #5C6C80 on #0A0E14 | 3.60:1 | >= 3.0 | PASS |
+| card border on a card | #5C6C80 on #111826 | 3.31:1 | >= 3.0 | PASS |
+| filled-button label | #0A0E14 on #22D3EE | 10.70:1 | >= 4.5 | PASS |
+| declared onPrimary | #0A0E14 on #22D3EE | 10.70:1 | >= 4.5 | PASS |
+| declared onSecondary | #0A0E14 on #34D399 | 10.06:1 | >= 4.5 | PASS |
+| declared onError | #0A0E14 on #FB5F7B | 6.47:1 | >= 4.5 | PASS |
+| error snackbar text | #121212 on #FB5F7B | 6.27:1 | >= 4.5 | PASS |
+| success snackbar text | #121212 on #FFFFFF | 18.73:1 | >= 4.5 | PASS |
+| settings error snackbar text | #121212 on #D7536C | 4.76:1 | >= 4.5 | PASS |
+| selected nav-rail icon | #22D3EE on #143444 | 7.24:1 | >= 3.0 | PASS |
+| unselected nav-rail icon | #788AA0 on #111826 | 5.02:1 | >= 3.0 | PASS |
+| focus ring on the page | #67E8F9 on #0A0E14 | 13.34:1 | >= 3.0 | PASS |
+| focus ring on a card | #67E8F9 on #111826 | 12.25:1 | >= 3.0 | PASS |
+| focus ring on a raised panel | #67E8F9 on #151E2E | 11.52:1 | >= 3.0 | PASS |
+| floating border on a raised panel | #5C6C80 on #151E2E | 3.11:1 | >= 3.0 | PASS |
+| body text on the error wash | #E2E8F0 on #241E2D | 13.12:1 | >= 4.5 | PASS |
+| danger ink on the error wash | #FB5F7B on #241E2D | 5.41:1 | >= 4.5 | PASS |
+| body text on the success wash | #E2E8F0 on #14272F | 12.52:1 | >= 4.5 | PASS |
+| success ink on the success wash | #34D399 on #14272F | 8.03:1 | >= 4.5 | PASS |
+| body text on the warning wash | #E2E8F0 on #282428 | 12.40:1 | >= 4.5 | PASS |
+| warning ink on the warning wash | #FB923C on #282428 | 6.76:1 | >= 4.5 | PASS |
+| body text on the success banner | #E2E8F0 on #13212C | 13.26:1 | >= 4.5 | PASS |
+| error-banner text | #FB923C on #241E2D | 7.17:1 | >= 4.5 | PASS |
+| block-action badge text | #FB5F7B on #342333 | 4.91:1 | >= 4.5 | PASS |
+| allow-action badge text | #34D399 on #163437 | 6.90:1 | >= 4.5 | PASS |
+
+### Light — design-system tokens
+
+| Pair | Colour | Ratio | Bar | Result |
+|---|--:|--:|:--:|:--:|
+| body text on the page | #0F172A on #F4F7FB | 16.61:1 | >= 4.5 | PASS |
+| body text on a card | #0F172A on #FFFFFF | 17.85:1 | >= 4.5 | PASS |
+| heading text on the page | #0B1220 on #F4F7FB | 17.42:1 | >= 4.5 | PASS |
+| heading text on a card | #0B1220 on #FFFFFF | 18.72:1 | >= 4.5 | PASS |
+| secondary text on the page | #5B6B7F on #F4F7FB | 5.07:1 | >= 4.5 | PASS |
+| secondary text on a card | #5B6B7F on #FFFFFF | 5.45:1 | >= 4.5 | PASS |
+| accent text on the page | #0E7490 on #F4F7FB | 4.99:1 | >= 4.5 | PASS |
+| accent text on a card | #0E7490 on #FFFFFF | 5.36:1 | >= 4.5 | PASS |
+| success text on the page | #065F46 on #F4F7FB | 7.15:1 | >= 4.5 | PASS |
+| success text on a card | #065F46 on #FFFFFF | 7.68:1 | >= 4.5 | PASS |
+| danger text on the page | #BE123C on #F4F7FB | 5.85:1 | >= 4.5 | PASS |
+| danger text on a card | #BE123C on #FFFFFF | 6.29:1 | >= 4.5 | PASS |
+| warning text on the page | #B23A0B on #F4F7FB | 5.58:1 | >= 4.5 | PASS |
+| warning text on a card | #B23A0B on #FFFFFF | 5.99:1 | >= 4.5 | PASS |
+| medium-severity text on the page | #B45309 on #F4F7FB | 4.67:1 | >= 4.5 | PASS |
+| medium-severity text on a card | #B45309 on #FFFFFF | 5.02:1 | >= 4.5 | PASS |
+| body text on a raised panel | #0F172A on #FBFCFE | 17.39:1 | >= 4.5 | PASS |
+| heading text on a raised panel | #0B1220 on #FBFCFE | 18.24:1 | >= 4.5 | PASS |
+| secondary text on a raised panel | #5B6B7F on #FBFCFE | 5.31:1 | >= 4.5 | PASS |
+| body text on a sunken well | #0F172A on #E8EEF6 | 15.30:1 | >= 4.5 | PASS |
+| heading text on a sunken well | #0B1220 on #E8EEF6 | 16.04:1 | >= 4.5 | PASS |
+| secondary text on a sunken well | #5B6B7F on #E8EEF6 | 4.67:1 | >= 4.5 | PASS |
+| card border on the page | #74849B on #F4F7FB | 3.54:1 | >= 3.0 | PASS |
+| card border on a card | #74849B on #FFFFFF | 3.81:1 | >= 3.0 | PASS |
+| filled-button label | #F4F7FB on #0E7490 | 4.99:1 | >= 4.5 | PASS |
+| declared onPrimary | #FFFFFF on #0E7490 | 5.36:1 | >= 4.5 | PASS |
+| declared onSecondary | #FFFFFF on #065F46 | 7.68:1 | >= 4.5 | PASS |
+| declared onError | #FFFFFF on #BE123C | 6.29:1 | >= 4.5 | PASS |
+| error snackbar text | #FFFFFF on #BE123C | 6.29:1 | >= 4.5 | PASS |
+| success snackbar text | #FFFFFF on #000000 | 21.00:1 | >= 4.5 | PASS |
+| settings error snackbar text | #FFFFFF on #C63459 | 5.19:1 | >= 4.5 | PASS |
+| selected nav-rail icon | #0E7490 on #DBEAEE | 4.34:1 | >= 3.0 | PASS |
+| unselected nav-rail icon | #5B6B7F on #FFFFFF | 5.45:1 | >= 3.0 | PASS |
+| focus ring on the page | #0891B2 on #F4F7FB | 3.43:1 | >= 3.0 | PASS |
+| focus ring on a card | #0891B2 on #FFFFFF | 3.68:1 | >= 3.0 | PASS |
+| focus ring on a raised panel | #0891B2 on #FBFCFE | 3.59:1 | >= 3.0 | PASS |
+| floating border on a raised panel | #74849B on #FBFCFE | 3.71:1 | >= 3.0 | PASS |
+| body text on the error wash | #0F172A on #FAECEF | 15.57:1 | >= 4.5 | PASS |
+| danger ink on the error wash | #BE123C on #FAECEF | 5.48:1 | >= 4.5 | PASS |
+| body text on the success wash | #0F172A on #EBF2F0 | 15.72:1 | >= 4.5 | PASS |
+| success ink on the success wash | #065F46 on #EBF2F0 | 6.77:1 | >= 4.5 | PASS |
+| body text on the warning wash | #0F172A on #F7EBE7 | 15.30:1 | >= 4.5 | PASS |
+| warning ink on the warning wash | #B23A0B on #F7EBE7 | 5.14:1 | >= 4.5 | PASS |
+| body text on the success banner | #0F172A on #F3F7F6 | 16.52:1 | >= 4.5 | PASS |
+| error-banner text | #B23A0B on #FAECEF | 5.23:1 | >= 4.5 | PASS |
+| block-action badge text | #BE123C on #F5DBE2 | 4.84:1 | >= 4.5 | PASS |
+| allow-action badge text | #065F46 on #DAE7E3 | 6.04:1 | >= 4.5 | PASS |
+
 
 ## What still is not measured
 

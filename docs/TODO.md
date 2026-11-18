@@ -1578,6 +1578,70 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 
 ### Done log (append only)
 
+- **The UI gets a design system it can be held to — tokens, both `ThemeData`s, and a document that says what a screen may not do — 2026-11-14**
+  - **What was built.** `lib/core/theme/tokens.dart` (new): `AppSpace` (10 steps,
+    4 px grid, 8 px working step) with the pre-composed `page` / `card` /
+    `cardTight` paddings and the `gap*` boxes; `AppRadius` (6 steps, rising with how
+    far a surface floats) with the `border*` forms; `AppMotion` (4 durations, 2
+    curves, and `of(context, token)` which returns zero when the platform asked for
+    reduced motion); `AppBreak` (1024 / 1320 / 1680); `AppIconSize` (5 sizes); and
+    `AppTypography` — the eight-size scale (10–30 px), the three line-height
+    multipliers (1.45 body, 1.25 title, 1.2 label) and `textTheme()`, which maps the
+    scale onto twelve Material slot names so an unstyled `Text` resolves to 13 px
+    body ink instead of Material's default.
+  - **Eight colour tokens for the tints that only existed at run time.**
+    `textStrong`, `surfaceRaised`, `surfaceSunken`, `accentWash`, `errorWash`,
+    `successWash`, `warningWash`, `focusRing` — one opaque value per mode. Fifteen
+    call sites still compose a small-alpha tint by hand (`red` 0.08 twice, `red`
+    0.15, `green` 0.15, `green` 0.05, `green` 0.06, `orange` 0.06 twice, `cyan`
+    0.12, three more 0.12s, and the rail indicator inside `navigationRailTheme`),
+    which is why the same banner is three slightly different colours in three
+    screens and why no audit could see any of them: a colour that only exists after
+    a widget computes it cannot be a pair. Two of the new tokens reproduce a
+    composite **exactly** — dark `accentWash` is `cyan` 15 % over `surface`
+    (`#143444`) and `errorWash` is `red` 8 % over `surface`/white (`#241E2D`,
+    `#FAECEF`) — so the rail did not move; the other washes and the light
+    `accentWash` are tuned and measured as their own pairs.
+  - **The `ThemeData` is no longer two colours and a scheme.** Both modes now shape
+    the text theme, cards, app bar, rail, dividers, list tiles, inputs (filled and
+    outlined, with `focusRing` on focus), buttons, icon buttons, tooltips, dialogs,
+    popups, scrollbars, switches, progress and chips, from tokens only.
+    `test/ui_type_scale_test.dart` fails if a slot of the scale is left on
+    Material's default, if a heading stops using `textStrong`, or if the card
+    radius, rail indicator, focus border, divider, dialog ground or popup ground
+    stops reading its token.
+  - **`SnackBar` is deliberately still unthemed, and the reason is measured.** Its
+    ink has to move together with the three bars the screens recolour to red; giving
+    the bar the theme's body ink first measured **2.42:1** (white on `#FB5F7F`) in
+    dark mode, because those bars were relying on Material's near-black
+    `onInverseSurface` by luck. That migration belongs with the notification
+    surface, not with the palette, and both snackbar rows still render the real
+    `SnackBar` and read the painted colour back out of the render tree.
+  - **`docs/DESIGN.md` (new).** The contract: four surfaces, three inks, the type
+    table slot by slot, the spacing grid, six radii, five icon sizes, four
+    durations, the focus-ring rule (a ring in `cyan` disappears on a selected row,
+    which is painted `accentWash`), and a "what a screen may not do" list. It also
+    says plainly what has *not* happened yet — the shell, the shared widgets and the
+    pages — and that nothing automated catches a raw number in a screen, so that
+    rule is held by review rather than by a test that does not exist.
+  - **Contrast: 29 → 47 pairs per mode, all passing.** The new pairs are the eight
+    new tokens plus `textStrong` on all four grounds and the three neutral inks on
+    the two new grounds. The tightest rows are now dark `floating border on a raised
+    panel` 3.11:1 (bar 3.0) and `secondary text on a raised panel` 4.73:1 (bar 4.5);
+    light `focus ring on the page` 3.43:1. Only the three neutral inks are measured
+    on `surfaceRaised` / `surfaceSunken`: a severity colour inside a log well is not
+    a pairing this UI paints, and `yellow` on the light well is 4.30:1 — the audit
+    lists what the app really paints instead of asserting a screen that does not
+    exist. `docs/CONTRAST.md` §"Design-system tokens" records both printed tables,
+    pasted from the test output.
+  - **Evidence:** `flutter analyze` clean; `flutter test` **202 of 202** (nine new in
+    `test/ui_type_scale_test.dart`, six new pairs ×2 in the audits); `qa/report.md` +
+    `qa/report.html` regenerated (34 test files, 169 declared cases).
+  - **What this does not do.** No screen is migrated by this step. The fifteen
+    hand-composed tints still live in the screens and four of them now have a token
+    to move to; the shell and the pages are the next steps, and `docs/DESIGN.md`
+    §"State" says so rather than implying otherwise.
+
 - **A release says which certificate it pinned — and the lane could not finish until the opsec ratchet recorded today's tree (ب7 / §0.6 row 18, ط1's baseline) — 2026-11-12**
   - **What was built.** `scripts\verify-signer-identity.ps1` (new) measures D-051's pin with **no engine, no build, no store write and no SDK**: 18 checks, 0 failed, one PFX signs two scratch manifests and both detached signatures carry one thumbprint equal to the certificate inside that PFX, a second PFX signs a third and carries a different one — the identity the engine refuses (`verify-update.ps1` parts 4 and 7). It also holds the *names* end to end, which is where D-047 failed once (the workflow's `secrets.MICS_PFX` → `MICS_PFX_B64` → the lane's `-PfxPath`, one `@signArgs` for the staged binaries and `dist\update.json`, both refusals of a PFX without its password, the throwaway fallback and its `Remove-Item`, the four readers of `MICS_UPDATE_SIGNER_THUMBPRINT`), so it is now the `signer.verify` step of `scripts\pipeline.ps1 -Tier fast`.
   - **What the lane now says.** The release report prints `pinned : <thumbprint> (the update path in this engine trusts this certificate and no other)`, and a `WARN` when the identity is the one minted for this build whose key the script deletes before it returns. Measured on a full lane run: `pinned : 7FB05790C8CBCF876BF3CC429CA5FAE93129F4B8`, the WARN, `RESULT: PASS`.

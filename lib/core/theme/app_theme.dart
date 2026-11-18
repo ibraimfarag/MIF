@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 
 /// Palette is mutable so toggling dark/light re-colors the whole tree on the
 /// next MaterialApp rebuild. Never reference these inside `const` widgets.
@@ -13,6 +14,42 @@ class AppColors {
   static Color yellow = const Color(0xFFEAB308);
   static Color text = const Color(0xFFE2E8F0);
   static Color muted = const Color(0xFF788AA0);
+
+  /// A heading colour, one step brighter than [text] so hierarchy survives on a
+  /// dark ground without reaching for a bigger font. Measured on every surface
+  /// a heading is painted on, like [text].
+  static Color textStrong = const Color(0xFFF8FAFC);
+
+  /// A recessed well: a log view, a table's zebra rows, a code block. Sits
+  /// *below* the page in dark mode and below the card in light mode, and only
+  /// ever carries [text], [textStrong] or [muted].
+  static Color surfaceSunken = const Color(0xFF06090E);
+
+  /// The first surface above a card: a hovered row, a dialog, a popup, the
+  /// command palette. Floats on [surface] rather than replacing it.
+  static Color surfaceRaised = const Color(0xFF151E2E);
+
+  /// The selected state's wash, and the ground a selected icon or label is read
+  /// on: [cyan] at 15 % over [surface], pre-mixed so a widget never recomputes
+  /// the blend and no two screens drift apart.
+  static Color accentWash = const Color(0xFF143444);
+
+  /// The ground of an error banner or a "blocked" badge: [red] at 8 % over
+  /// [surface]. Carries [text] or [red], both of which clear 4.5:1 on it.
+  static Color errorWash = const Color(0xFF241E2D);
+
+  /// The ground of a success banner or badge: [green] at 8 % over [surface].
+  /// Carries [text] or [green].
+  static Color successWash = const Color(0xFF14272F);
+
+  /// The ground of a warning banner or badge: [orange] at 10 % over [surface].
+  /// Carries [text] or [orange]; `muted` is too close to it to use as text.
+  static Color warningWash = const Color(0xFF282428);
+
+  /// The keyboard focus ring. Deliberately not [cyan]: a focus ring has to be
+  /// readable as a ring against the accent wash of a selected row too, so it is
+  /// its own token on both modes.
+  static Color focusRing = const Color(0xFF67E8F9);
 
   /// Every token here is measured against WCAG 2.2 on both dark surfaces this UI
   /// paints (`test/dark_contrast_audit_test.dart` pins the ratios, and
@@ -32,6 +69,14 @@ class AppColors {
     yellow = const Color(0xFFEAB308);
     text = const Color(0xFFE2E8F0);
     muted = const Color(0xFF788AA0);
+    textStrong = const Color(0xFFF8FAFC);
+    surfaceSunken = const Color(0xFF06090E);
+    surfaceRaised = const Color(0xFF151E2E);
+    accentWash = const Color(0xFF143444);
+    errorWash = const Color(0xFF241E2D);
+    successWash = const Color(0xFF14272F);
+    warningWash = const Color(0xFF282428);
+    focusRing = const Color(0xFF67E8F9);
   }
 
   /// Every token here is measured against WCAG 2.2 on both surfaces this UI
@@ -51,6 +96,14 @@ class AppColors {
     yellow = const Color(0xFFB45309);
     text = const Color(0xFF0F172A);
     muted = const Color(0xFF5B6B7F);
+    textStrong = const Color(0xFF0B1220);
+    surfaceSunken = const Color(0xFFE8EEF6);
+    surfaceRaised = const Color(0xFFFBFCFE);
+    accentWash = const Color(0xFFDBEAEE);
+    errorWash = const Color(0xFFFAECEF);
+    successWash = const Color(0xFFEBF2F0);
+    warningWash = const Color(0xFFF7EBE7);
+    focusRing = const Color(0xFF0891B2);
   }
 
   static Color scoreColor(int score) {
@@ -111,11 +164,24 @@ class AppTheme {
       fontFamily: 'Cairo',
     );
     return base.copyWith(
+      // The type scale. Every slot is set, so a widget asks the theme for a
+      // style instead of naming a size; `test/ui_type_scale_test.dart` pins the
+      // slots that the shell and the shared widgets rely on.
+      textTheme: AppTypography.textTheme(
+        strong: AppColors.textStrong,
+        body: AppColors.text,
+        muted: AppColors.muted,
+      ),
+      // Floating surfaces (dialogs, menus, the command palette) get their own
+      // theme below. `SnackBar` is deliberately *not* themed yet: its ink has to
+      // change together with the bars the screens recolour to red, and that
+      // migration belongs to the notification surface, not to the palette.
       cardTheme: CardThemeData(
         color: AppColors.surface,
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.borderLg,
           side: BorderSide(color: AppColors.border),
         ),
       ),
@@ -126,44 +192,160 @@ class AppTheme {
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: AppColors.surface,
-        indicatorColor: AppColors.cyan.withValues(alpha: 0.15),
+        indicatorColor: AppColors.accentWash,
         selectedIconTheme: IconThemeData(color: AppColors.cyan),
         unselectedIconTheme: IconThemeData(color: AppColors.muted),
+      ),
+      dividerTheme: DividerThemeData(
+        color: AppColors.border,
+        thickness: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: AppColors.muted,
+        textColor: AppColors.text,
+        titleTextStyle: TextStyle(
+          fontSize: AppTypography.subtitle,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text,
+          height: AppTypography.titleHeight,
+        ),
+        subtitleTextStyle: TextStyle(
+          fontSize: AppTypography.caption,
+          color: AppColors.muted,
+          height: 1.35,
+        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+        hintStyle: TextStyle(color: AppColors.muted, fontSize: AppTypography.body),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: AppRadius.borderMd,
           borderSide: BorderSide(color: AppColors.border),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+        border: OutlineInputBorder(
+          borderRadius: AppRadius.borderMd,
           borderSide: BorderSide(color: AppColors.border),
+        ),
+        // The keyboard's position is always visible, so focus is a ring the eye
+        // can find, not a 1 px hue shift.
+        focusedBorder: OutlineInputBorder(
+          borderRadius: AppRadius.borderMd,
+          borderSide: BorderSide(color: AppColors.focusRing, width: 1.5),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.cyan,
           foregroundColor: AppColors.background,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          textStyle: TextStyle(
+            fontSize: AppTypography.label,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.cyan,
           side: BorderSide(color: AppColors.border),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          textStyle: TextStyle(
+            fontSize: AppTypography.label,
+            fontWeight: FontWeight.w600,
+          ),
         ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.cyan,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          textStyle: TextStyle(
+            fontSize: AppTypography.label,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: AppColors.text,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        waitDuration: const Duration(milliseconds: 400),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.lg,
+          vertical: AppSpace.md,
+        ),
+        textStyle: TextStyle(
+          fontSize: AppTypography.caption,
+          color: AppColors.text,
+          height: 1.3,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceRaised,
+          borderRadius: AppRadius.borderSm,
+          border: Border.all(color: AppColors.border),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXl,
+          side: BorderSide(color: AppColors.border),
+        ),
+        titleTextStyle: TextStyle(
+          fontSize: AppTypography.title,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textStrong,
+        ),
+        contentTextStyle: TextStyle(
+          fontSize: AppTypography.body,
+          color: AppColors.text,
+          height: AppTypography.bodyHeight,
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.surfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.borderLg,
+          side: BorderSide(color: AppColors.border),
+        ),
+        textStyle: TextStyle(fontSize: AppTypography.body, color: AppColors.text),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStatePropertyAll(AppColors.border),
+        radius: const Radius.circular(AppRadius.pill),
+        thickness: const WidgetStatePropertyAll(6),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? AppColors.background
+                : AppColors.muted),
+        trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? AppColors.cyan
+                : AppColors.surfaceSunken),
+        trackOutlineColor: WidgetStatePropertyAll(AppColors.border),
       ),
       progressIndicatorTheme:
           ProgressIndicatorThemeData(color: AppColors.cyan),
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: AppColors.surface,
         side: BorderSide(color: AppColors.border),
-        labelStyle: TextStyle(fontSize: 12, color: AppColors.text),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderPill),
+        labelStyle: TextStyle(
+          fontSize: AppTypography.caption,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text,
+        ),
       ),
     );
   }

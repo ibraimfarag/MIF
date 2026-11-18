@@ -32,6 +32,7 @@ void main() {
 
   final onPage = AppColors.background;
   final onCard = AppColors.surface;
+  final onRaised = AppColors.surfaceRaised;
   final surfaces = <(String, Color)>[
     ('the page', onPage),
     ('a card', onCard),
@@ -42,6 +43,7 @@ void main() {
   // Palette tokens as text, on both surfaces the UI paints them on.
   for (final (what, token, color) in <(String, String, Color)>[
     ('body text', 'AppColors.text', AppColors.text),
+    ('heading text', 'AppColors.textStrong', AppColors.textStrong),
     ('secondary text', 'AppColors.muted', AppColors.muted),
     ('accent text', 'AppColors.cyan', AppColors.cyan),
     ('success text', 'AppColors.green', AppColors.green),
@@ -50,6 +52,23 @@ void main() {
     ('medium-severity text', 'AppColors.yellow', AppColors.yellow),
   ]) {
     for (final (label, bg) in surfaces) {
+      pairs.add(ContrastPair('$what on $label', '$token / app_theme.dart', color,
+          bg, bodyTextBar));
+    }
+  }
+
+  // The raised panel and the sunken well carry the neutral inks only: a
+  // severity colour on a popup or inside a log well is not a pairing this UI
+  // paints, so demanding it would test a screen that does not exist.
+  for (final (label, bg) in <(String, Color)>[
+    ('a raised panel', onRaised),
+    ('a sunken well', AppColors.surfaceSunken),
+  ]) {
+    for (final (what, token, color) in <(String, String, Color)>[
+      ('body text', 'AppColors.text', AppColors.text),
+      ('heading text', 'AppColors.textStrong', AppColors.textStrong),
+      ('secondary text', 'AppColors.muted', AppColors.muted),
+    ]) {
       pairs.add(ContrastPair('$what on $label', '$token / app_theme.dart', color,
           bg, bodyTextBar));
     }
@@ -107,13 +126,53 @@ void main() {
   pairs
     ..add(ContrastPair(
         'selected nav-rail icon',
-        'cyan on indicatorColor (cyan 15 % over surface) / app_theme.dart',
+        'cyan on AppColors.accentWash / app_theme.dart',
         AppColors.cyan,
-        blendOver(AppColors.cyan, 0.15, onCard),
+        AppColors.accentWash,
         boundaryBar))
     ..add(ContrastPair('unselected nav-rail icon',
         'navigationRailTheme.unselectedIconTheme', AppColors.muted, onCard,
         boundaryBar));
+
+  // The keyboard focus ring, against every ground it can surround, and the
+  // border of a floating panel, which sits on the raised surface rather than
+  // on the page.
+  pairs
+    ..add(ContrastPair('focus ring on the page',
+        'AppColors.focusRing / app_theme.dart', AppColors.focusRing, onPage,
+        boundaryBar))
+    ..add(ContrastPair('focus ring on a card',
+        'AppColors.focusRing / app_theme.dart', AppColors.focusRing, onCard,
+        boundaryBar))
+    ..add(ContrastPair('focus ring on a raised panel',
+        'AppColors.focusRing / app_theme.dart', AppColors.focusRing, onRaised,
+        boundaryBar))
+    ..add(ContrastPair('floating border on a raised panel',
+        'dialogTheme border / app_theme.dart', AppColors.border, onRaised,
+        boundaryBar));
+
+  // The state washes: the ground a banner or a badge is painted on, and the ink
+  // that goes over it. A wash is only usable if both its body text and its own
+  // accent clear the body bar, so both are measured.
+  pairs
+    ..add(ContrastPair('body text on the error wash',
+        'AppColors.text on AppColors.errorWash', AppColors.text,
+        AppColors.errorWash, bodyTextBar))
+    ..add(ContrastPair('danger ink on the error wash',
+        'AppColors.red on AppColors.errorWash', AppColors.red,
+        AppColors.errorWash, bodyTextBar))
+    ..add(ContrastPair('body text on the success wash',
+        'AppColors.text on AppColors.successWash', AppColors.text,
+        AppColors.successWash, bodyTextBar))
+    ..add(ContrastPair('success ink on the success wash',
+        'AppColors.green on AppColors.successWash', AppColors.green,
+        AppColors.successWash, bodyTextBar))
+    ..add(ContrastPair('body text on the warning wash',
+        'AppColors.text on AppColors.warningWash', AppColors.text,
+        AppColors.warningWash, bodyTextBar))
+    ..add(ContrastPair('warning ink on the warning wash',
+        'AppColors.orange on AppColors.warningWash', AppColors.orange,
+        AppColors.warningWash, bodyTextBar));
 
   // Text on the tinted banners, measured as the filled colour they really are.
   pairs
@@ -154,6 +213,14 @@ void main() {
     'yellow': Color(0xFFB45309),
     'text': Color(0xFF0F172A),
     'muted': Color(0xFF5B6B7F),
+    'textStrong': Color(0xFF0B1220),
+    'surfaceSunken': Color(0xFFE8EEF6),
+    'surfaceRaised': Color(0xFFFBFCFE),
+    'accentWash': Color(0xFFDBEAEE),
+    'errorWash': Color(0xFFFAECEF),
+    'successWash': Color(0xFFEBF2F0),
+    'warningWash': Color(0xFFF7EBE7),
+    'focusRing': Color(0xFF0891B2),
   });
   registerCoverageTest(pairs: pairs, tokens: {
     'background': AppColors.background,
@@ -166,6 +233,14 @@ void main() {
     'yellow': AppColors.yellow,
     'text': AppColors.text,
     'muted': AppColors.muted,
+    'textStrong': AppColors.textStrong,
+    'surfaceSunken': AppColors.surfaceSunken,
+    'surfaceRaised': AppColors.surfaceRaised,
+    'accentWash': AppColors.accentWash,
+    'errorWash': AppColors.errorWash,
+    'successWash': AppColors.successWash,
+    'warningWash': AppColors.warningWash,
+    'focusRing': AppColors.focusRing,
   });
   registerStatusColourTest();
   registerSnackbarRowTests(pairs: pairs, theme: theme);
