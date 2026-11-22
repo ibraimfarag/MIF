@@ -23,10 +23,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/core/window/app_identity.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/features/guard/screens/guard_screen.dart';
 import 'package:mics_app/features/network/screens/network_monitor_screen.dart';
+import 'package:mics_app/widgets/widgets.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -289,19 +291,19 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
       child: Material(
         color: Colors.transparent,
         child: Container(
+          // The panel is a window of its own above the notification area, not a
+          // card on a page, so it keeps its own two-token gradient ground; every
+          // line around it is a token.
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [AppColors.surface, AppColors.background],
             ),
-            border: Border.all(
-              color: AppColors.border.withValues(alpha: 0.45),
-              width: 1,
-            ),
-            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.border),
+            borderRadius: AppRadius.borderXl,
           ),
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          padding: AppSpace.card,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -309,7 +311,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                 engine: engine,
                 onClose: () => ref.read(trayPanelProvider.notifier).close(),
               ),
-              const SizedBox(height: 14),
+              AppSpace.gapLg,
               Row(
                 children: [
                   Expanded(
@@ -322,7 +324,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                       icon: Icons.monitor_heart_outlined,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  AppSpace.gapHMd,
                   Expanded(
                     child: _Stat(
                       label: context.tr('shell.tray.firewall'),
@@ -335,7 +337,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                       icon: Icons.local_fire_department_outlined,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  AppSpace.gapHMd,
                   Expanded(
                     child: _Stat(
                       label: context.tr('shell.tray.connections'),
@@ -346,12 +348,9 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Divider(
-                color: AppColors.border.withValues(alpha: 0.25),
-                height: 1,
-              ),
-              const SizedBox(height: 4),
+              AppSpace.gapLg,
+              const Divider(height: 1),
+              AppSpace.gapXs,
               _Toggle(
                 icon: Icons.shield_outlined,
                 title: context.tr('shell.tray.guardToggle'),
@@ -384,11 +383,11 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                     child: FilledButton.icon(
                       onPressed: () =>
                           ref.read(trayPanelProvider.notifier).showApp(),
-                      icon: const Icon(Icons.open_in_full, size: 16),
+                      icon: const Icon(Icons.open_in_full, size: AppIconSize.xs),
                       label: Text(context.tr('shell.tray.open')),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  AppSpace.gapHMd,
                   Tooltip(
                     message: context.tr('shell.tray.quitHint'),
                     child: OutlinedButton(
@@ -396,9 +395,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                           ref.read(trayPanelProvider.notifier).quit(),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.red,
-                        side: BorderSide(
-                          color: AppColors.red.withValues(alpha: 0.55),
-                        ),
+                        side: BorderSide(color: AppColors.red),
                       ),
                       child: Text(context.tr('shell.tray.quit')),
                     ),
@@ -437,64 +434,59 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, label) = switch (engine) {
+    // The engine state speaks in a badge tone: the wash ground and the hue are
+    // the shared pair, measured like every other badge in the app.
+    final (tone, label) = switch (engine) {
       EngineState.running => (
-        AppColors.green,
+        AppBadgeTone.success,
         context.tr('shell.tray.engineUp'),
       ),
       EngineState.reconnecting => (
-        AppColors.orange,
+        AppBadgeTone.warning,
         context.tr('shell.tray.engineWait'),
       ),
       EngineState.engineMissing => (
-        AppColors.red,
+        AppBadgeTone.error,
         context.tr('shell.tray.engineMissing'),
       ),
       EngineState.stopped => (
-        AppColors.muted,
+        AppBadgeTone.neutral,
         context.tr('shell.tray.engineDown'),
       ),
     };
     return Row(
       children: [
         Container(
-          width: 36,
-          height: 36,
+          width: AppIconSize.lg,
+          height: AppIconSize.lg,
           decoration: BoxDecoration(
-            color: AppColors.cyan.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: AppColors.cyan.withValues(alpha: 0.35)),
+            color: AppColors.accentWash,
+            borderRadius: AppRadius.borderMd,
+            border: Border.all(color: AppColors.border),
           ),
-          child: Icon(Icons.security, size: 19, color: AppColors.cyan),
+          child:
+              Icon(Icons.security, size: AppIconSize.sm, color: AppColors.cyan),
         ),
-        const SizedBox(width: 11),
+        AppSpace.gapHLg,
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                appDisplayName,
-                style: TextStyle(
-                  color: AppColors.text,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
+              AppText.title(appDisplayName),
+              AppText.caption(
                 context.tr('app.tagline'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: AppColors.muted, fontSize: 11),
               ),
             ],
           ),
         ),
-        _Pill(color: color, label: label),
+        _Pill(tone: tone, label: label),
         IconButton(
           onPressed: onClose,
           tooltip: context.tr('shell.tray.close'),
-          icon: Icon(Icons.close, size: 17),
+          icon: const Icon(Icons.close, size: AppIconSize.xs),
           color: AppColors.muted,
           splashRadius: 16,
         ),
@@ -505,37 +497,40 @@ class _Header extends StatelessWidget {
 
 /// The engine's state as a dot and a word — the one thing a user opens the
 /// panel to check, so it is in the header rather than in a row of its own.
+///
+/// The ground and the ink are the shared badge tones (`AppBadge.groundFor` /
+/// `AppBadge.inkFor`), so the pill cannot name a colour the contrast audit has
+/// not measured; the capsule shape and the live dot are the tray's own.
 class _Pill extends StatelessWidget {
-  const _Pill({required this.color, required this.label});
+  const _Pill({required this.tone, required this.label});
 
-  final Color color;
+  final AppBadgeTone tone;
   final String label;
 
   @override
   Widget build(BuildContext context) {
+    final ink = AppBadge.inkFor(tone);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xs,
+      ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        color: AppBadge.groundFor(tone),
+        borderRadius: AppRadius.borderPill,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            width: AppSpace.sm,
+            height: AppSpace.sm,
+            decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpace.sm),
           Text(
             label,
-            style: TextStyle(
-              color: color,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-            ),
+            style: context.textTheme.labelMedium!.copyWith(color: ink),
           ),
         ],
       ),
@@ -558,40 +553,33 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.25)),
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.md,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 12, color: AppColors.muted),
-              const SizedBox(width: 5),
+              Icon(icon, size: AppIconSize.xs, color: AppColors.muted),
+              const SizedBox(width: AppSpace.sm),
               Expanded(
-                child: Text(
+                child: AppText.caption(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.muted, fontSize: 10),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 5),
-          Text(
+          AppSpace.gapSm,
+          AppText.subtitle(
             value,
+            color: accent,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: accent,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
           ),
         ],
       ),
@@ -621,42 +609,24 @@ class _Toggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
       child: Row(
         children: [
           Icon(
             icon,
-            size: 16,
-            color: enabled
-                ? AppColors.muted
-                : AppColors.muted.withValues(alpha: 0.4),
+            size: AppIconSize.xs,
+            color:
+                enabled ? AppColors.muted : Theme.of(context).disabledColor,
           ),
-          const SizedBox(width: 10),
+          AppSpace.gapHMd,
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: enabled ? AppColors.text : AppColors.muted,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.muted, fontSize: 10.5),
-                ),
-              ],
+            child: AppSwitchRow(
+              label: title,
+              caption: subtitle,
+              value: value,
+              onChanged: onChanged,
+              enabled: enabled && !busy,
             ),
-          ),
-          Switch(
-            value: value,
-            onChanged: (enabled && !busy) ? onChanged : null,
           ),
         ],
       ),

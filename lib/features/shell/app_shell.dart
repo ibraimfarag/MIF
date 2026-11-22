@@ -8,6 +8,7 @@ import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/alert_card.dart';
 import 'package:mics_app/widgets/app_button.dart';
+import 'package:mics_app/widgets/app_card.dart';
 import 'package:mics_app/widgets/app_dialog.dart';
 import 'package:mics_app/widgets/app_text.dart';
 import 'package:window_manager/window_manager.dart';
@@ -164,16 +165,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
 
   Widget _chrome(BuildContext context, String loc, bool collapsed) {
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            AppColors.background,
-            Color.lerp(AppColors.background, AppColors.cyan, 0.03)!,
-          ],
-        ),
-      ),
+      color: AppColors.background,
       child: Column(
         children: <Widget>[
           _titleBar(context),
@@ -498,18 +490,20 @@ class _BrandMark extends StatelessWidget {
       width: 30,
       height: 30,
       decoration: BoxDecoration(
+        // The cyan→green ramp is the logo itself, not a surface, so it stays;
+        // depth around it comes from the title bar's own ground, not a glow.
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [AppColors.cyan, AppColors.green],
         ),
-        borderRadius: BorderRadius.circular(9),
-        boxShadow: [
-          BoxShadow(
-              color: AppColors.cyan.withValues(alpha: 0.35), blurRadius: 10),
-        ],
+        borderRadius: AppRadius.borderMd,
       ),
-      child: const Icon(Icons.shield, color: Colors.white, size: 17),
+      child: Icon(
+        Icons.shield,
+        color: AppColors.background,
+        size: AppIconSize.xs,
+      ),
     );
   }
 }
@@ -556,77 +550,64 @@ class _AlertCardTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final color = card.severityColor;
     final bugId = card.bugId;
-    return Material(
-      color: AppColors.surface,
-      elevation: 8,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: 0.45)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(card.icon, size: 16, color: color),
-            const SizedBox(width: 10),
-            Expanded(
-              child: InkWell(
-                onTap: () => context.go(card.route),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        card.title,
-                        style: TextStyle(
-                          color: AppColors.text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+    // The card floats above the page, so it is the raised ground; the severity
+    // rides on the leading icon, which already names the kind by its glyph.
+    return AppCard(
+      variant: AppCardVariant.raised,
+      padding: const EdgeInsetsDirectional.only(
+        start: AppSpace.lg,
+        top: AppSpace.md,
+        end: AppSpace.xs,
+        bottom: AppSpace.md,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(card.icon, size: AppIconSize.xs, color: color),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: InkWell(
+              onTap: () => context.go(card.route),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(card.title, style: context.textTheme.titleSmall),
+                    if (bugId != null) ...[
+                      AppSpace.gapXs,
+                      // The bug id is the one thing a user reads out to
+                      // whoever supports the build, so it is monospaced and
+                      // selectable.
+                      SelectableText(
+                        bugId,
+                        style: AppTheme.mono(size: 11, color: AppColors.text),
                       ),
-                      if (bugId != null) ...[
-                        const SizedBox(height: 4),
-                        // The bug id is the one thing a user reads out to
-                        // whoever supports the build, so it is monospaced and
-                        // selectable.
-                        SelectableText(
-                          bugId,
-                          style: AppTheme.mono(size: 11, color: AppColors.text),
-                        ),
-                      ],
-                      const SizedBox(height: 3),
-                      Text(
-                        card.body,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: AppColors.muted, fontSize: 11),
-                      ),
-                      if (card.kind == 'crash') ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          context.tr('card.crashNotSent'),
-                          style:
-                              TextStyle(color: AppColors.muted, fontSize: 10),
-                        ),
-                      ],
                     ],
-                  ),
+                    AppSpace.gapXs,
+                    AppText.caption(
+                      card.body,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (card.kind == 'crash') ...[
+                      AppSpace.gapXs,
+                      AppText.caption(context.tr('card.crashNotSent')),
+                    ],
+                  ],
                 ),
               ),
             ),
-            IconButton(
-              tooltip: context.tr('card.dismiss'),
-              onPressed: () =>
-                  ref.read(alertCardsProvider.notifier).dismiss(card),
-              icon: const Icon(Icons.close, size: 14),
-              color: AppColors.muted,
-              visualDensity: VisualDensity.compact,
-            ),
-          ],
-        ),
+          ),
+          IconButton(
+            tooltip: context.tr('card.dismiss'),
+            onPressed: () =>
+                ref.read(alertCardsProvider.notifier).dismiss(card),
+            icon: const Icon(Icons.close, size: AppIconSize.xs),
+            color: AppColors.muted,
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
       ),
     );
   }

@@ -8,16 +8,17 @@ six greys matches the card it sits on.
 **State.** Tokens and both `ThemeData`s ship (`lib/core/theme/tokens.dart`,
 `lib/core/theme/app_theme.dart`); the eight tints the screens keep recomposing now
 have named tokens, measured in `docs/CONTRAST.md` (47 of 47 pairs in each mode).
-What has *not* happened yet: the tray window (`lib/core/window/tray_panel.dart` — the
-worst remaining drift, and the one this document used to leave unnamed: type sizes 10.5,
-12.5 and 15, radii 11 and 20, spacing 9/10/18, one hand-built `TextStyle` per label), the
-shell's own chrome (`app_shell.dart`: the three traffic-light hexes, a notification card
-built by hand at radius 12 where `AppCard` is 14, a `Color.lerp(...)` tint no audit can
-name). The thirteen routed screens are done — all ten
-`lib/features/settings/sections/` files with them (the last five, `about` through
-`updates`, held sixteen font sizes, five recomposed tints, seven raw insets and two
-radii between them; all of that is gone) — and `test/ui_type_scale_test.dart` pins
-the scale they read. The tray and the shell chrome above are everything left.
+Every surface is on the system: the thirteen routed screens (all ten
+`lib/features/settings/sections/` files with them), the tray window
+(`lib/core/window/tray_panel.dart` — its seven hand-built styles, ten alpha blends,
+four raw radii and twelve raw gaps are gone), and the shell's own chrome except
+what is deliberately outside the palette: the three macOS traffic-light dots and
+their idle alphas (documented window chrome in `app_shell.dart`, carrying no text,
+so no contrast pair applies), the title-bar height, and the brand mark's
+cyan→green gradient (the logo, not a surface). The one unnamed compute the
+migration killed is the `Color.lerp(...)` tint the shell used to sit on — flat
+`background` now — and the hand-built alert card is an `AppCard` raised.
+`test/ui_type_scale_test.dart` pins the scale the screens read.
 
 ## The rule
 

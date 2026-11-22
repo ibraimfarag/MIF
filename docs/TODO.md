@@ -532,10 +532,9 @@ Open a fresh session and paste exactly this:
 > `5de43d4` (scanner+vulns)، `2598e25` (audit)، `77ee660` (network)، `fe2895d`
 > (ids+guard)، `4bdb03a` (hardening)، `6eecf61` (incidents+intel).
 > اللي فاضل **سلوك** مش تخطيط: الصفوف 9-14 تحت، وتحسين الـharness في §0.0b.
-> **بس خُد بالك**: الـ13 دي هي *المسارات*. اللي برّه الشاشات لسه فيه كود قديم، والبوابة
-> البصرية (الصف 13) هي اللي لفتت النظر له: الـtray كله خارج النظام، وشل الشلّ نفسه نصّه
-> خارج — الاتنين دول في الصف 11 (أول اللي لسه)؛ و5 من 10 ملفات إعدادات ندبان كانت
-> في الصف 12 وخلصت.
+> **بس خُد بالك**: الـ13 دي هي *المسارات*. اللي كان برّه الشاشات — الـtray، شل الشلّ،
+> و5 من 10 ملفات إعدادات — اتكشف كلهم بالبوابة البصرية (الصف 13) واترحّلوا كلهم:
+> الصفوف 11 و12 **خلصوا**. اللي فاضل سلوك: الصفوف 9 و10، وتحسين الـharness في §0.0b.
 > الـledger ما اتغيّرش في كل ده غير مرتين، والاتنين لنفس السبب: كنترول بقى `Switch` جوه
 > صف بدل `SwitchListTile`/`Checkbox` (network وscanner) — والـsweep بيسمّيه بنوع الودجت
 > لحد ما §0.0b يتنفّذ. القاعدة اللي اتّبعتت في كل شاشة: **مفاتيح المحرك وردود الـengine
@@ -554,7 +553,7 @@ Open a fresh session and paste exactly this:
 | 8 | incidents + intel | **خلص** — `6eecf61` |
 | 9 | Slice 4: notification center + confirm dialog + undo | |
 | 10 | Slice 5: first-run onboarding | |
-| 11 | Slice 12: title bar + tray panel + density/reduced-motion | **الفحص البصري شقّها بالاسم**: `lib/core/window/tray_panel.dart` كله خارج النظام (0 `AppCard`/`AppSpace`/`AppText`، 7 `fontSize:` فيهم 10.5/12.5/15، 10 `withValues(alpha`، radii 11 و20، مسافات 9/10/18، padding بـ`fromLTRB` مش `Directional`)؛ و`app_shell.dart`: hex التلات نقاط (`0xFFFF5F57`/`0xFFFEBC2E`/`0xFF28C840`) + `Colors.black/white`، كارت إشعار مبني بالإيد بـradius 12 بدل `AppCard` 14، و`Color.lerp(AppColors.background, AppColors.cyan, 0.03)` عند :172 |
+| 11 | Slice 12: title bar + tray panel + density/reduced-motion | **خلص** (الترحيل البصري) — `tray_panel.dart` بقى على النظام: 7 `TextStyle(` → 0 (أصغرهم 10.5 و12.5 و15)، 10 `withValues(alpha` → 0، 4 `BorderRadius.circular(` → 0 (18/11/20/11)، 12 فراغ خام → 0، و`fromLTRB` → `AppSpace.card`؛ الـstats بقت `AppCard`، الـtoggles بقت `AppSwitchRow` جوه نفس `_Toggle` (نفس بوابة `enabled && !busy`)، والـpills بقت بنغمات `AppBadge`. `app_shell.dart`: تدرّج `Color.lerp(..., 0.03)` انشال → `background` مسطح، كارت الإشعار اتبنى على `AppCard` raised (شال elevation 8 وradius 12 وحد الشدة بألفا و3 `TextStyle(`)، وشعار العلامة شال توهجه وحط `AppRadius` وأيقونة `background`. **فضل عمداً**: التلات نقاط بتعليقها (chrome نافذة موثّق، مفيش نص عليها فمفيش زوج تباين)، ارتفاع شريط العنوان، وهندسة 340/18 المثبّتة في `ui_shell_test`. **حدّان صادقان**: عنوان الـtoggle المعطَّل مش بيخفت لأصغر درجة (AppSwitchRow مبيفتحش لون label شرطي — حالة الإعطاب على الأيقونة والمفتاح نفسه)، ووضع الكثافة (comfortable/compact) لسه قرار تصميم غير متخد — مش جزء من الترحيل. الـgate: pipeline fast **5/5 PASS (110.8s)**، 294 اختبار، البوابة البصرية 30 لقطة جديدة، مفاتيح المحرك بايت-بايت (الـdiff فاضي)، والـledger ما اتغيّرش (نفس أسماء الكنترولز) |
 | 12 | settings sections (5 من 10 ملفات) | **خلص** — `about`, `diagnostics`, `engine`, `privacy`, `updates` بقت على النظام: 0 `fontSize:` + 0 `withValues(alpha` + 0 `TextStyle(` + 0 حرفيات خام، و`Text('…')` المباشرة نزلت 5 → 0 (كلها من `context.tr`). الـ4 `EdgeInsets.` المتبقية كلها بتلف `AppSpace` توكنز (`symmetric(vertical: AppSpace.xs)`, `EdgeInsets.zero`, `only(top: …)`) — مش حرفيات. مفاتيح المحرك بايت-بايت زي ما هي في الخمسة (الـdiff على `request(`/`['key']` فاضي). الـgate: `flutter analyze` 0، **294** اختبار عدّوا، البوابة البصرية 30 لقطة جديدة |
 | 12b | settings_layout snackbar alpha | `showSettingsSnack` لسه بيستخدم `AppColors.red.withValues(alpha: 0.85)` (أول alpha خام في كود متهاجر) — محتاج توكن خطير مكتوم في `lib/widgets` قبل ما يتشال؛ مش جزء من صف 12 |
 | 13 | Slice 13: بوابة بصرية | **خلص** — البوابة اشتغلت: 30 لقطة (15 سطح × وضعين، 30/30) والتباين 94 زوج (47/47 في كل وضع)، و0 حرفيات خام في الـ13 شاشة. **اللي فاضل محتاج عين بني آدم**: موديل الجلسة مابيشوفش صور، فالـPNGs في `build\visual\{dark,light}\` تتفتح وتتراجع (مش متكومّة ✓ `build/` متجاهل) |
