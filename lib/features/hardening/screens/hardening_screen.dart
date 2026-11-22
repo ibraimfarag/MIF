@@ -1,9 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+import 'package:mics_app/widgets/widgets.dart';
 
 class HardeningAction {
   final String id;
@@ -19,17 +21,18 @@ class HardeningAction {
     required this.applied,
   });
   factory HardeningAction.fromJson(Map<String, dynamic> j) => HardeningAction(
-        id: j['id'] as String? ?? '',
-        name: j['name'] as String? ?? '',
-        nameAr: j['name_ar'] as String? ?? '',
-        explanation: j['explanation'] as String? ?? '',
-        applied: j['applied'] as bool? ?? false,
-      );
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    nameAr: j['name_ar'] as String? ?? '',
+    explanation: j['explanation'] as String? ?? '',
+    applied: j['applied'] as bool? ?? false,
+  );
 }
 
 final hardeningProvider =
     NotifierProvider<HardeningNotifier, List<HardeningAction>>(
-        HardeningNotifier.new);
+      HardeningNotifier.new,
+    );
 
 class HardeningNotifier extends Notifier<List<HardeningAction>> {
   @override
@@ -46,9 +49,9 @@ class HardeningNotifier extends Notifier<List<HardeningAction>> {
 
   Future<String?> apply(String id) async {
     try {
-      await ref
-          .read(engineIpcProvider)
-          .request('hardening.apply', {'action': id});
+      await ref.read(engineIpcProvider).request('hardening.apply', {
+        'action': id,
+      });
       await refresh();
       return null;
     } catch (e) {
@@ -58,9 +61,9 @@ class HardeningNotifier extends Notifier<List<HardeningAction>> {
 
   Future<String?> rollback(String id) async {
     try {
-      await ref
-          .read(engineIpcProvider)
-          .request('hardening.rollback', {'action': id});
+      await ref.read(engineIpcProvider).request('hardening.rollback', {
+        'action': id,
+      });
       await refresh();
       return null;
     } catch (e) {
@@ -79,6 +82,7 @@ class HardeningScreen extends ConsumerStatefulWidget {
 class _HardeningScreenState extends ConsumerState<HardeningScreen> {
   String? _busy;
   String? _message;
+  bool _messageFailed = false;
 
   @override
   void initState() {
@@ -96,128 +100,115 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
     // language rather than ask "is this RTL". `AppLang` compares by code, so
     // this keeps working when the language list grows.
     final preferArabicNames = ref.watch(localeProvider) == AppLang.ar;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(context.tr('nav.hardening'),
-            style: TextStyle(
-                color: AppColors.text,
-                fontSize: 16,
-                fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        Text(
-          context.tr('hardening.intro'),
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 12),
-        if (_message != null)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.cyan.withValues(alpha: 0.4)),
+    return AppPage(
+      titleKey: 'nav.hardening',
+      subtitleKey: 'hardening.intro',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (_message != null) ...<Widget>[
+            AppInlineNotice(
+              message: _message!,
+              tone: _messageFailed
+                  ? AppNoticeTone.error
+                  : AppNoticeTone.success,
             ),
-            child: Text(_message!,
-                style: TextStyle(color: AppColors.text, fontSize: 12)),
+            AppSpace.gapXl,
+          ],
+          for (var i = 0; i < actions.length; i++) ...<Widget>[
+            if (i > 0) AppSpace.gapMd,
+            _actionCard(actions[i], preferArabicNames),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// One hardening verb: its verdict, its explanation and the single control
+  /// that either applies it or takes it back.
+  Widget _actionCard(HardeningAction a, bool preferArabicNames) {
+    final name = preferArabicNames ? a.nameAr : a.name;
+    return AppCard(
+      borderColor: a.applied ? AppColors.green : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(
+            a.applied ? Icons.verified : Icons.recommend,
+            color: a.applied ? AppColors.green : AppColors.orange,
+            size: AppIconSize.sm,
           ),
-        for (final a in actions)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: a.applied
-                      ? AppColors.green.withValues(alpha: 0.4)
-                      : AppColors.border),
-            ),
-            child: Row(children: [
-              Icon(
-                a.applied ? Icons.verified : Icons.recommend,
-                color: a.applied ? AppColors.green : AppColors.orange,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(preferArabicNames ? a.nameAr : a.name,
-                        style: TextStyle(
-                            color: AppColors.text,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5)),
-                    const SizedBox(height: 2),
-                    Text(a.explanation,
-                        style: TextStyle(
-                            color: AppColors.muted, fontSize: 11.5)),
-                  ],
-                ),
-              ),
-              if (_busy == a.id)
-                const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-              else ...[
-                if (!a.applied)
-                  FilledButton(
-                    onPressed: () async {
-                      setState(() => _busy = a.id);
-                      final before =
-                          ref.read(auditProvider).report?.score;
-                      final err = await ref
-                          .read(hardeningProvider.notifier)
-                          .apply(a.id);
-                      // Re-read the section this action changes — merged into the
-                      // full report — so the score delta flashes immediately
-                      // without re-running every collector.
-                      await ref
-                          .read(auditProvider.notifier)
-                          .refreshAfterFix(a.id);
-                      final after = ref.read(auditProvider).report?.score;
-                      final delta = (after != null && before != null)
-                          ? after - before
-                          : null;
-                      setState(() {
-                        _busy = null;
-                        _message = err ??
-                            '✓ ${preferArabicNames ? a.nameAr : a.name} — applied'
-                                '${delta != null && delta != 0 ? "  (score ${delta > 0 ? "+" : ""}$delta)" : ""}';
-                      });
-                    },
-                    style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.green,
-                        foregroundColor: AppColors.background),
-                    child: Text(context.tr('common.fix')),
-                  ),
-                if (a.applied)
-                  OutlinedButton(
-                    onPressed: () async {
-                      setState(() => _busy = a.id);
-                      final err = await ref
-                          .read(hardeningProvider.notifier)
-                          .rollback(a.id);
-                      // The rollback moves the same section back: re-read it so
-                      // the audit agrees with the hardening card.
-                      await ref
-                          .read(auditProvider.notifier)
-                          .refreshAfterFix(a.id);
-                      setState(() {
-                        _busy = null;
-                        _message = err ??
-                            '↩ ${preferArabicNames ? a.nameAr : a.name} — rolled back';
-                      });
-                    },
-                    child: Text(context.tr('hardening.rollback')),
-                  ),
+          AppSpace.gapHMd,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                AppText.subtitle(name, color: AppColors.text),
+                AppSpace.gapXs,
+                AppText.caption(a.explanation, color: AppColors.muted),
               ],
-            ]),
+            ),
           ),
-      ],
+          if (!a.applied) ...<Widget>[
+            AppSpace.gapHLg,
+            AppButton.primary(
+              context.tr('common.fix'),
+              busy: _busy == a.id,
+              onPressed: () async {
+                final appliedLabel = context.tr('hardening.applied');
+                final deltaLabel = context.tr('hardening.scoreDelta');
+                setState(() => _busy = a.id);
+                final before = ref.read(auditProvider).report?.score;
+                final err = await ref
+                    .read(hardeningProvider.notifier)
+                    .apply(a.id);
+                // Re-read the section this action changes — merged into the
+                // full report — so the score delta flashes immediately without
+                // re-running every collector.
+                await ref.read(auditProvider.notifier).refreshAfterFix(a.id);
+                final after = ref.read(auditProvider).report?.score;
+                final delta = (after != null && before != null)
+                    ? after - before
+                    : null;
+                final suffix = (delta != null && delta != 0)
+                    ? deltaLabel.replaceAll(
+                        '{delta}',
+                        '${delta > 0 ? "+" : ""}$delta',
+                      )
+                    : '';
+                setState(() {
+                  _busy = null;
+                  _messageFailed = err != null;
+                  _message =
+                      err ?? appliedLabel.replaceAll('{name}', name) + suffix;
+                });
+              },
+            ),
+          ],
+          if (a.applied) ...<Widget>[
+            AppSpace.gapHLg,
+            AppButton.secondary(
+              context.tr('hardening.rollback'),
+              busy: _busy == a.id,
+              onPressed: () async {
+                final rolledBackLabel = context.tr('hardening.rolledBack');
+                setState(() => _busy = a.id);
+                final err = await ref
+                    .read(hardeningProvider.notifier)
+                    .rollback(a.id);
+                // The rollback moves the same section back: re-read it so the
+                // audit agrees with the hardening card.
+                await ref.read(auditProvider.notifier).refreshAfterFix(a.id);
+                setState(() {
+                  _busy = null;
+                  _messageFailed = err != null;
+                  _message = err ?? rolledBackLabel.replaceAll('{name}', name);
+                });
+              },
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

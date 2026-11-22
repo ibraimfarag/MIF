@@ -1,4 +1,7 @@
 {
   "hardening.intro": "إصلاحات بضغطة واحدة. كل تغيير يأخذ لقطة قبله ويمكن التراجع عنه. الإصلاحات الإدارية تفتح نافذة UAC.",
-  "hardening.rollback": "تراجع"
+  "hardening.rollback": "تراجع",
+  "hardening.applied": "✓ تم تطبيق {name}",
+  "hardening.rolledBack": "↩ تم التراجع عن {name}",
+  "hardening.scoreDelta": "  (الدرجة {delta})"
 }

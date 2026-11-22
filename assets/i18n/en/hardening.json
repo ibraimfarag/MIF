@@ -1,4 +1,7 @@
-﻿{
+{
   "hardening.intro": "One-click fixes. Every change is snapshotted first and can be rolled back. Admin fixes trigger a UAC prompt.",
-  "hardening.rollback": "Rollback"
+  "hardening.rollback": "Rollback",
+  "hardening.applied": "✓ {name} — applied",
+  "hardening.rolledBack": "↩ {name} — rolled back",
+  "hardening.scoreDelta": "  (score {delta})"
 }
