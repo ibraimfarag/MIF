@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+import 'package:mics_app/widgets/widgets.dart';
 
 import 'package:mics_app/models/audit_models.dart';
 import 'package:mics_app/providers/providers.dart';
@@ -17,144 +19,103 @@ class AuditScreen extends ConsumerWidget {
     final report = state.report;
 
     if (state.loading && report == null) {
-      return _Centered(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const CircularProgressIndicator(),
-        const SizedBox(height: 16),
-        Text(context.tr('audit.loading'),
-            style: TextStyle(color: AppColors.muted)),
-      ]));
+      return const AppLoadingState(labelKey: 'audit.loading');
     }
 
     if (state.error != null && report == null) {
-      return _Centered(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.error_outline, color: AppColors.red, size: 40),
-        const SizedBox(height: 12),
-        Text(context.tr('audit.error'),
-            style: TextStyle(color: AppColors.red)),
-        const SizedBox(height: 8),
-        OutlinedButton(
-            onPressed: () => ref.read(auditProvider.notifier).runAudit(),
-            child: Text(context.tr('common.refresh'))),
-      ]));
+      return AppErrorState(
+        titleKey: 'audit.error',
+        reason: state.error,
+        retryLabelKey: 'common.refresh',
+        retry: () => ref.read(auditProvider.notifier).runAudit(),
+      );
     }
 
     if (report == null) {
       // Designed empty state with a one-click action.
-      return _Centered(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.fact_check_outlined,
-            color: AppColors.muted, size: 48),
-        const SizedBox(height: 12),
-        Text(context.tr('audit.empty.title'),
-            style: TextStyle(color: AppColors.text, fontSize: 16)),
-        const SizedBox(height: 16),
-        FilledButton.icon(
+      return AppEmptyState(
+        icon: Icons.fact_check_outlined,
+        titleKey: 'audit.empty.title',
+        action: AppButton.primary(
+          context.tr('audit.empty.action'),
+          icon: Icons.play_arrow,
           onPressed: () => ref.read(auditProvider.notifier).runAudit(),
-          icon: const Icon(Icons.play_arrow),
-          label: Text(context.tr('audit.empty.action')),
         ),
-      ]));
+      );
     }
 
     return RefreshIndicator(
       onRefresh: () => ref.read(auditProvider.notifier).runAudit(),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(children: [
-            Text(context.tr('audit.title'),
-                style: TextStyle(
-                    color: AppColors.text,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800)),
-            const SizedBox(width: 8),
-            Text('(${report.findings.length} ${context.tr('audit.findings')})',
-                style: AppTheme.mono(size: 12, color: AppColors.muted)),
-            const Spacer(),
-            if (state.loading)
-              const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: () => ref.read(auditProvider.notifier).runAudit(),
-              icon: const Icon(Icons.refresh, size: 18),
-              label: Text(context.tr('common.refresh')),
+      child: AppPage(
+        titleKey: 'audit.title',
+        subtitleKey: 'audit.subtitle',
+        actions: <Widget>[
+          Text(
+            '(${report.findings.length} ${context.tr('audit.findings')})',
+            style: AppTheme.mono(
+              size: AppTypography.label,
+              color: AppColors.muted,
             ),
-          ]),
-          const SizedBox(height: 4),
-          Text(context.tr('audit.subtitle'),
-              style: TextStyle(color: AppColors.muted, fontSize: 12)),
-          const SizedBox(height: 16),
-          for (final f in report.findings)
-            _FindingCard(
-                finding: f,
-                staleSince: _staleSince(context, report, f.sectionId)),
-          const SizedBox(height: 16),
-          _SectionHeader(
-              title: context.tr('audit.startup'),
-              staleSince: _staleSince(context, report, 'startup')),
-          for (final s in report.startupEntries)
-            ListTile(
-              dense: true,
-              leading: Icon(Icons.rocket_launch_outlined,
-                  color: AppColors.muted, size: 18),
-              title: Text(s.name,
-                  style: TextStyle(color: AppColors.text, fontSize: 13)),
-              subtitle: Text(s.command,
-                  style: AppTheme.mono(size: 10, color: AppColors.muted),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
-              trailing: Text(s.location,
-                  style:
-                      AppTheme.mono(size: 10, color: AppColors.cyan)),
-            ),
-          const SizedBox(height: 16),
-          _SectionHeader(
-              title: context.tr('audit.tasks'),
-              staleSince: _staleSince(context, report, 'scheduled_tasks')),
-          if (report.scheduledTasks.isEmpty)
-            Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('—',
-                  style: TextStyle(color: AppColors.muted)),
-            ),
-          for (final t in report.scheduledTasks)
-            ListTile(
-              dense: true,
-              leading: Icon(Icons.schedule,
-                  color: AppColors.muted, size: 18),
-              title: Text(t.name,
-                  style: TextStyle(color: AppColors.text, fontSize: 13)),
-              subtitle: Text(t.path,
-                  style: AppTheme.mono(size: 10, color: AppColors.muted)),
-            ),
+          ),
+          AppButton.secondary(
+            context.tr('common.refresh'),
+            icon: Icons.refresh,
+            busy: state.loading,
+            onPressed: () => ref.read(auditProvider.notifier).runAudit(),
+          ),
         ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final f in report.findings) ...<Widget>[
+              _FindingCard(
+                finding: f,
+                staleSince: _staleSince(context, report, f.sectionId),
+              ),
+              AppSpace.gapMd,
+            ],
+            AppSpace.gapMd,
+            _SectionHeader(
+              titleKey: 'audit.startup',
+              staleSince: _staleSince(context, report, 'startup'),
+            ),
+            AppSpace.gapMd,
+            _StartupList(entries: report.startupEntries),
+            AppSpace.gapXxl,
+            _SectionHeader(
+              titleKey: 'audit.tasks',
+              staleSince: _staleSince(context, report, 'scheduled_tasks'),
+            ),
+            AppSpace.gapMd,
+            _TaskList(tasks: report.scheduledTasks),
+          ],
+        ),
       ),
     );
   }
 }
 
+/// A section title with its own freshness line underneath, so a merged report
+/// cannot present an unread section as new.
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.staleSince});
-  final String title;
+  const _SectionHeader({required this.titleKey, this.staleSince});
+  final String titleKey;
 
   /// The "last read at ..." line, for a section a merged report did not
   /// re-read. `null` means the section is current (or the engine did not say).
   final String? staleSince;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, top: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title,
-            style: TextStyle(
-                color: AppColors.cyan, fontWeight: FontWeight.w700)),
-        if (staleSince != null) _StaleLine(label: staleSince!),
-      ]),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        AppSectionHeader(titleKey: titleKey),
+        if (staleSince != null) ...<Widget>[
+          AppSpace.gapXs,
+          _StaleLine(label: staleSince!),
+        ],
+      ],
     );
   }
 }
@@ -162,7 +123,11 @@ class _SectionHeader extends StatelessWidget {
 /// "Not re-checked now — read at 14:03": a merged audit is complete, but every
 /// section it did not re-read is only as fresh as the last full audit, and the
 /// screen must say which those are instead of presenting them as new (و4).
-String? _staleSince(BuildContext context, AuditReport report, String sectionId) {
+String? _staleSince(
+  BuildContext context,
+  AuditReport report,
+  String sectionId,
+) {
   if (report.wasReRead(sectionId)) return null;
   final at = report.collectedAt(sectionId);
   if (at == null) return null;
@@ -176,16 +141,20 @@ class _StaleLine extends StatelessWidget {
   final String label;
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 2),
-      child: Row(children: [
-        Icon(Icons.history, size: 12, color: AppColors.muted),
-        const SizedBox(width: 4),
+    return Row(
+      children: <Widget>[
+        Icon(Icons.history, size: AppIconSize.xs, color: AppColors.muted),
+        AppSpace.gapHMd,
         Flexible(
-          child: Text(label,
-              style: AppTheme.mono(size: 10, color: AppColors.muted)),
+          child: Text(
+            label,
+            style: AppTheme.mono(
+              size: AppTypography.micro,
+              color: AppColors.muted,
+            ),
+          ),
         ),
-      ]),
+      ],
     );
   }
 }
@@ -209,123 +178,227 @@ class _FindingCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final color = finding.statusColor;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: finding.status.isInsecure
-                ? color.withValues(alpha: 0.5)
-                : AppColors.border),
-      ),
+    return AppCard(
+      borderColor: finding.status.isInsecure ? finding.statusColor : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 4,
-            constraints: const BoxConstraints(minHeight: 44),
-            decoration: BoxDecoration(
-                color: finding.severityColor,
-                borderRadius: BorderRadius.circular(2)),
-          ),
-          const SizedBox(width: 12),
+        children: <Widget>[
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Flexible(
-                    child: Text('${finding.section} :: ${finding.item}',
-                        style: TextStyle(
-                            color: AppColors.text,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14)),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: color.withValues(alpha: 0.6)),
+              children: <Widget>[
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpace.md,
+                  runSpacing: AppSpace.xs,
+                  children: <Widget>[
+                    AppText.subtitle(
+                      '${finding.section} :: ${finding.item}',
+                      color: AppColors.text,
                     ),
-                    child: Text(
-                        context.tr('common.${finding.status.toLowerCase()}'),
-                        style: TextStyle(color: color, fontSize: 10)),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(context.tr('common.${finding.severity.toLowerCase()}'),
-                      style: AppTheme.mono(
-                          size: 10, color: finding.severityColor)),
-                ]),
-                const SizedBox(height: 6),
-                Text(finding.description,
-                    style: TextStyle(
-                        color: AppColors.muted, fontSize: 12.5)),
-                if (staleSince != null) _StaleLine(label: staleSince!),
+                    AppBadge(
+                      label: context.tr(
+                        'common.${finding.status.toLowerCase()}',
+                      ),
+                      tone: switch (finding.status) {
+                        'Secure' => AppBadgeTone.success,
+                        'Warning' => AppBadgeTone.warning,
+                        'Vulnerable' => AppBadgeTone.error,
+                        _ => AppBadgeTone.neutral,
+                      },
+                    ),
+                    AppBadge.severity(
+                      context.tr('common.${finding.severity.toLowerCase()}'),
+                      severity: finding.severity,
+                    ),
+                  ],
+                ),
+                AppSpace.gapSm,
+                AppText.body(finding.description, color: AppColors.muted),
+                if (staleSince != null) ...<Widget>[
+                  AppSpace.gapXs,
+                  _StaleLine(label: staleSince!),
+                ],
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 8),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (finding.fixAvailable)
-                  OutlinedButton(
-                    onPressed: () async {
-                      final action = _hardeningActionFor(finding);
-                      if (action == null) {
-                        context.go('/hardening');
-                        return;
-                      }
-                      final messenger = ScaffoldMessenger.of(context);
-                      final applying = context.tr('audit.applyingFix');
-                      final fixedLabel =
-                          context.tr('audit.fixed');
-                      final failedLabel = context.tr('audit.fixFailed');
-                      messenger.showSnackBar(
-                          SnackBar(content: Text(applying)));
-                      try {
-                        await ref
-                            .read(engineIpcProvider)
-                            .request('hardening.apply', {'action': action});
-                        // Re-read just this section (the engine merges it into the
-                        // full report), so the card and the score stop claiming
-                        // the machine is still in its previous state.
-                        await ref
-                            .read(auditProvider.notifier)
-                            .refreshAfterFix(action);
-                        messenger.showSnackBar(SnackBar(
-                            content: Text(fixedLabel
-                                .replaceAll('{item}', finding.item))));
-                      } catch (e) {
-                        messenger.showSnackBar(SnackBar(
-                            content: Text('$failedLabel: $e')));
-                      }
-                    },
-                    style: OutlinedButton.styleFrom(
-                        visualDensity: VisualDensity.compact),
-                    child: Text(context.tr('common.fix')),
-                  ),
-              ],
+          if (finding.fixAvailable) ...<Widget>[
+            AppSpace.gapHLg,
+            AppButton.secondary(
+              context.tr('common.fix'),
+              onPressed: () async {
+                final action = _hardeningActionFor(finding);
+                if (action == null) {
+                  context.go('/hardening');
+                  return;
+                }
+                final messenger = ScaffoldMessenger.of(context);
+                final applying = context.tr('audit.applyingFix');
+                final fixedLabel = context.tr('audit.fixed');
+                final failedLabel = context.tr('audit.fixFailed');
+                messenger.showSnackBar(SnackBar(content: Text(applying)));
+                try {
+                  await ref.read(engineIpcProvider).request('hardening.apply', {
+                    'action': action,
+                  });
+                  // Re-read just this section (the engine merges it into the
+                  // full report), so the card and the score stop claiming
+                  // the machine is still in its previous state.
+                  await ref
+                      .read(auditProvider.notifier)
+                      .refreshAfterFix(action);
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        fixedLabel.replaceAll('{item}', finding.item),
+                      ),
+                    ),
+                  );
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('$failedLabel: $e')),
+                  );
+                }
+              },
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _Centered extends StatelessWidget {
-  const _Centered({required this.child});
-  final Widget child;
+/// The startup entries the engine collected, one row each.
+class _StartupList extends StatelessWidget {
+  const _StartupList({required this.entries});
+  final List<StartupEntry> entries;
+
   @override
-  Widget build(BuildContext context) =>
-      Center(child: Padding(padding: const EdgeInsets.all(24), child: child));
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (var i = 0; i < entries.length; i++) ...<Widget>[
+            if (i > 0) ...<Widget>[
+              AppSpace.gapMd,
+              const AppDivider(),
+              AppSpace.gapMd,
+            ],
+            _StartupRow(entry: entries[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StartupRow extends StatelessWidget {
+  const _StartupRow({required this.entry});
+  final StartupEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Icon(
+          Icons.rocket_launch_outlined,
+          size: AppIconSize.xs,
+          color: AppColors.muted,
+        ),
+        AppSpace.gapHMd,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              AppText.body(entry.name),
+              AppSpace.gapXs,
+              Text(
+                entry.command,
+                style: AppTheme.mono(
+                  size: AppTypography.micro,
+                  color: AppColors.muted,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        AppSpace.gapHMd,
+        Text(
+          entry.location,
+          style: AppTheme.mono(
+            size: AppTypography.micro,
+            color: AppColors.cyan,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The non-Microsoft scheduled tasks, one row each; an empty list says so
+/// rather than showing a bare heading.
+class _TaskList extends StatelessWidget {
+  const _TaskList({required this.tasks});
+  final List<ScheduledTaskEntry> tasks;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: tasks.isEmpty
+          ? AppText.caption(context.tr('audit.none'), color: AppColors.muted)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (var i = 0; i < tasks.length; i++) ...<Widget>[
+                  if (i > 0) ...<Widget>[
+                    AppSpace.gapMd,
+                    const AppDivider(),
+                    AppSpace.gapMd,
+                  ],
+                  _TaskRow(task: tasks[i]),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({required this.task});
+  final ScheduledTaskEntry task;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Icon(Icons.schedule, size: AppIconSize.xs, color: AppColors.muted),
+        AppSpace.gapHMd,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              AppText.body(task.name),
+              AppSpace.gapXs,
+              Text(
+                task.path,
+                style: AppTheme.mono(
+                  size: AppTypography.micro,
+                  color: AppColors.muted,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 extension on String {

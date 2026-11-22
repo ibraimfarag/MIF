@@ -7,6 +7,7 @@
   "audit.fixFailed": "Fix failed",
   "audit.fixed": "Fixed: {item} — rescan for the new score",
   "audit.loading": "Collecting live data from the engine…",
+  "audit.none": "—",
   "audit.sectionAge": "Not re-checked now — read at {time}",
   "audit.startup": "Startup entries",
   "audit.subtitle": "Real checks from your machine — Defender, firewall, RDP, SMBv1, UAC, admins, startup and more",

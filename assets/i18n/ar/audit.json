@@ -7,6 +7,7 @@
   "audit.fixFailed": "تعذّر الإصلاح",
   "audit.fixed": "تم الإصلاح: {item} — أعد الفحص لمعرفة الدرجة الجديدة",
   "audit.loading": "جارٍ جمع البيانات الحية من المحرك...",
+  "audit.none": "—",
   "audit.sectionAge": "لم يُعَد فحصه الآن — قُرئ {time}",
   "audit.startup": "عناصر بدء التشغيل",
   "audit.subtitle": "نتائج حقيقية من جهازك — Defender، وجدار الحماية، و RDP، و SMBv1، و UAC، والمسؤولون، وبدء التشغيل والمزيد",
