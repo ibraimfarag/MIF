@@ -525,6 +525,60 @@ Open a fresh session and paste exactly this:
 > endpoint الجسر). متكتبش أرقام من غير قياس، وشغّل
 > `scripts\pipeline.ps1 -Tier fast` قبل الكوميت.
 
+### 0.0a إعادة تصميم الواجهة — اللي فاضل، مقسّم أجزاء صغيرة
+
+> اتضاف 2026-11-11. الـdesign system (`docs/DESIGN.md` + `lib/widgets`) و**الشل** و**تلات
+> شاشات بس** اترحّلوا فعليًا عليه: `dashboard`, `reports`, `settings` (+ `canaries`).
+> **تسعة شاشات لسه على التخطيط القديم**: `audit`, `guard`, `hardening`, `ids`, `incidents`,
+> `intel`, `network`, `scanner`, `vulns` — ودي اللي فاضلة، مش أربع. تسمية "wave 1" القديمة
+> في §0.6 كانت **مسبقة لأوانها**: التمريرة اللي قبل دي حدّثت الشل والألوان والـledger، مش الشاشات.
+> المرجع العملي للإيقاع هو `reports_screen.dart` (و`dashboard`, `settings`): دول الوحيدون اللي
+> فيهم `AppPage`؛ أي شاشة لسه فيها `ListView(` أو `fontSize:` أو hex مباشر يبقى ما اترحّلتش.
+> (المسار `lib/features/vulns/screens/vuln_scanner_screen.dart` مش `vulnerabilities/`.)
+> خُد **جزء واحد في المرة** واقفله (كود + اختبار + قياس + كوميت)، زي عادة §0.5.
+
+| # | الجزء | ملاحظة |
+|---|-------|--------|
+| 1 | `qa/report.md` + `qa/report.html` | يتولّدوا بـ`QA_REPORT_WRITE=1 dart run qa\report.dart`؛ بيتقارنوا byte-for-byte في `test/qa_report_test.dart` (اتولّدوا بالفعل: 72 method, 140 controls) |
+| 2 | كوميتات الشجرة | اتعملوا: `4ebbbfc` (الـdesign system + الشل + dashboard/reports/settings) و`c08594c` (التوثيق ده) |
+| 3 | canaries | **خلص** (`AppPage`/`AppCard`/`AppTextField`/`AppIconAction`، ٣ مفاتيح i18n جديدة، الـledger زي ما هو) |
+| 4 | scanner + vulns | الاتنين لسه `ListView(` + `fontSize:`؛ scanner أكبرهم |
+| 5 | audit | ٣٣٣ سطر، `app=0 raw=9` |
+| 6 | network + ids + guard | network أكبرهم (`raw=11`) |
+| 7 | hardening | تبويبات/صفوف كتير |
+| 8 | incidents + intel | |
+| 9 | Slice 4: notification center + confirm dialog + undo | |
+| 10 | Slice 5: first-run onboarding | |
+| 11 | Slice 12: title bar + tray panel + density/reduced-motion | |
+| 12 | Slice 13: بوابة بصرية | PNG لكل شاشة + مراجعة |
+| 13 | النهاية | build release exe + portable copy + تحديث التوثيق |
+
+### 0.0b مؤجَّل: الـsweep مش شايف بعض الكنترولز (محاولة اتتراجعت)
+
+Three gaps were found while measuring the settings redesign, and the fix was **reverted on
+purpose** (it turned `test/ui_shell_test.dart` red — `navigator.dart: '!_debugLocked'`),
+so the next attempt starts from what was learned rather than from zero:
+
+1. **`_describe` names a control by its widget type.** A switch inside our own row reads
+   `_InkFeatures/Switch` and a slider reads `_SliderRow/Slider`, so the ledger says nothing
+   a reviewer can read. Naming it from the row's own `Semantics` label fixes it (and the
+   `Semantics` wrapper is worth having for screen readers either way — that half of the
+   change stays in `lib/widgets/app_field.dart`).
+2. **`_collect` stops at a control**, so a `ListTile`'s trailing actions are invisible: the
+   crash-report rows' copy and delete buttons fell out of the ledger when the redesign put
+   them inside a collapsed row. Descending into a plain `ListTile` for controls that act on
+   their own (not the `InkWell` the tile wraps itself in) puts them back.
+3. **The sweep picks the first untapped label in tree order.** After the row is expanded,
+   tapping `InkWell(About)` first *unmounts* the Diagnostics pane, which closes the row and
+   loses the second button. Preferring (or queueing) freshly revealed controls fixes it —
+   but that is also what made the shell sweep tap a rail item while the navigator was
+   locked, so the queue needs the shell sweep to survive it (`settle` between taps, or
+   waiting for the route animation) before it can land.
+
+With all three in place the ledger held **147** controls against the current **134**, and
+the two missing report actions were back — that is the target state, and `qa/ui/ledger.json`
+has to be regenerated deliberately (`UI_LEDGER_WRITE=1`) when it lands.
+
 **Resume point (2026-11-11, after D-051).** The last committed step is
 **D-051** — the update pin is a certificate rather than a subject name: `signature::Pin` carries either
 the thumbprint of the certificate **over the engine itself** (read out of its own image, no chain

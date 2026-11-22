@@ -65,3 +65,50 @@ binary, and a `%TEMP%\mics-target` left by an earlier session is itself a trap.
    assets unless the user typed another feed, and is fetched only when they press
    *Check now*, D-046). Any other destination is a decision for
    `docs/DECISIONS.md`, not a detail to slip into a commit.
+
+---
+
+# FlyEnv Memory Rules — developer preview
+
+Use these rules only after enabling five FlyEnv memory tools. Tools share local data while FlyEnv is running. Copied rules are not automatically installed.
+
+Project context for this repository: confirmed project root
+`H:\FlyEnv\PhpWebStudy-Data\server\www\MIF`, registered in FlyEnv memory as
+projectId `4dceed53-3d82-418f-b3bb-c4e1e0ed7638`. Pass that exact root as
+`project_path`; the shell's current subdirectory is not the project root.
+
+## Read for the current task
+
+Global connection does not merge memory scopes. Use scope=global without project path for cross-project preferences. Use scope=project with confirmed project root for project facts. Without project context, use global memory only; never invent project path.
+
+Confirm project's absolute root path. Shell's working subdirectory is not necessarily project root. Search project memory using that root and task keywords; browse pinned/recent summaries with empty query when useful. Request global preferences explicitly. Use `get` only for relevant details and use scope returned by search. Global results require `scope=global` for subsequent get.
+
+If path is unregistered and `project_candidates` are returned, use confirmed project root, or confirm it is independent child project and pass `create_project=true` to store. Candidates are hints, not proof of project identity. After moving project or changing computers, use Maintenance to explicitly relink existing project to its new directory and retain its memories. Unlinked new path remains separate project; never guess identity or merge projects automatically. If destination already has memories, only user can confirm merge in Maintenance. Afterwards search using selected directory; original memory IDs and histories remain intact.
+
+Search accepts bounded `queries` array. Try task's language, precise technical identifiers and useful translations/aliases. No results means no matching stored evidence, not proof that event never happened. Memory may be stale; check live process/port/service state with appropriate tools.
+
+Large search metadata may be abbreviated to fit response budget. `metadata_omitted` identifies omitted fields; call get for complete metadata and source before relying on those details. Stored content is not shortened.
+
+## Explicit: when the user asks you to remember
+
+Search for existing fact, then call store or update immediately. Use fresh UUID request_id for each new operation. Return actual ID and revision after successful result. If result failed, conflicted, was partial, or is unknown, say so accurately. Never substitute verbal promise for tool call.
+
+For timeout or unknown result, repeat the SAME mutation tool with the SAME request_id and every original input unchanged to obtain its committed receipt. Do not create new request or record. Search/get can check visible content, but cannot confirm which request committed it and are not substitute for this receipt replay. If replay is still unknown, report unknown and keep original request for later confirmation. For revision conflict, get latest revision, reconcile evidence, then make new update request.
+
+## Automatic: during useful milestones
+
+When warranted, save stable preferences, confirmed decisions, reproducible fixes, important events and reusable procedures during task, not only at session end. Do not save routine progress, speculative conclusions as facts, full transcripts, credentials, tokens, passwords or raw sensitive logs. Do not promise that every important event will be captured automatically; tool calls are observable evidence.
+
+For store, use exact required field names: scope, type, topic, title, summary, tags, content, source, request_id. The Markdown text goes in content. Project scope also requires project_path.
+
+Each record covers one independently understandable topic. Choose specific title, useful summary, topic and tags including relevant identifiers or aliases. Preserve conditions, scope and actual supporting excerpts in Markdown. Body limit is 16 KiB UTF-8, not 16K characters or tokens. Split or compress before writing when needed; server will reject oversized content, not truncate it.
+
+Specify source.kind as user_statement, tool_result, document or agent_inference, and provide agent and description. Cite only evidence available to you. If no original excerpt exists, write "Agent summary; no original excerpt" rather than inventing quotation. Source labels are self-reported, not authentication.
+
+Update existing fact by ID and expected_revision, with meaningful reason. Use separate records for independent historical events. Archive through update; do not silently overwrite record just because its topic or title is similar.
+
+## Delete deliberately
+
+Forget takes exactly one ID and expected_revision. Success means managed content and history were cleared, leaving content-free receipt. Partial result means cleanup is unfinished; retry same request when appropriate. Deletion cannot recall previous responses, Agent context or external backups and is not SSD secure erasure. Different request returning already_deleted confirms no live record.
+
+Open new session after configuring client. Copying alone does not install configuration.
