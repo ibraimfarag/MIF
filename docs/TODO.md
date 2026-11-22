@@ -527,26 +527,27 @@ Open a fresh session and paste exactly this:
 
 ### 0.0a إعادة تصميم الواجهة — اللي فاضل، مقسّم أجزاء صغيرة
 
-> اتضاف 2026-11-11. الـdesign system (`docs/DESIGN.md` + `lib/widgets`) و**الشل** و**تلات
-> شاشات بس** اترحّلوا فعليًا عليه: `dashboard`, `reports`, `settings` (+ `canaries`).
-> **تسعة شاشات لسه على التخطيط القديم**: `audit`, `guard`, `hardening`, `ids`, `incidents`,
-> `intel`, `network`, `scanner`, `vulns` — ودي اللي فاضلة، مش أربع. تسمية "wave 1" القديمة
-> في §0.6 كانت **مسبقة لأوانها**: التمريرة اللي قبل دي حدّثت الشل والألوان والـledger، مش الشاشات.
-> المرجع العملي للإيقاع هو `reports_screen.dart` (و`dashboard`, `settings`): دول الوحيدون اللي
-> فيهم `AppPage`؛ أي شاشة لسه فيها `ListView(` أو `fontSize:` أو hex مباشر يبقى ما اترحّلتش.
-> (المسار `lib/features/vulns/screens/vuln_scanner_screen.dart` مش `vulnerabilities/`.)
-> خُد **جزء واحد في المرة** واقفله (كود + اختبار + قياس + كوميت)، زي عادة §0.5.
+> اتحدّث 2026-11-11: **كل الشاشات الـ13 بقت على الـdesign system**. الكوميتات بالترتيب:
+> `ad1f57a` (النظام + الشل + dashboard/reports/settings)، `b415e6d` (canaries)،
+> `5de43d4` (scanner+vulns)، `2598e25` (audit)، `77ee660` (network)، `fe2895d`
+> (ids+guard)، `4bdb03a` (hardening)، `6eecf61` (incidents+intel).
+> اللي فاضل **سلوك** مش تخطيط: الصفوف 9-13 تحت، وتحسين الـharness في §0.0b.
+> الـledger ما اتغيّرش في كل ده غير مرتين، والاتنين لنفس السبب: كنترول بقى `Switch` جوه
+> صف بدل `SwitchListTile`/`Checkbox` (network وscanner) — والـsweep بيسمّيه بنوع الودجت
+> لحد ما §0.0b يتنفّذ. القاعدة اللي اتّبعتت في كل شاشة: **مفاتيح المحرك وردود الـengine
+> تفضل بايت-بايت زي ما هي**، الشكل بس اللي بيتغيّر (الـdiff على `request(` و`['key']` كان
+> فاضي في كل مرة). المرجع لأي شاشة جديدة: `canaries_screen.dart` (أصغر) و`reports_screen.dart`.
 
 | # | الجزء | ملاحظة |
 |---|-------|--------|
-| 1 | `qa/report.md` + `qa/report.html` | يتولّدوا بـ`QA_REPORT_WRITE=1 dart run qa\report.dart`؛ بيتقارنوا byte-for-byte في `test/qa_report_test.dart` (اتولّدوا بالفعل: 72 method, 140 controls) |
-| 2 | كوميتات الشجرة | اتعملوا: `4ebbbfc` (الـdesign system + الشل + dashboard/reports/settings) و`c08594c` (التوثيق ده) |
-| 3 | canaries | **خلص** (`AppPage`/`AppCard`/`AppTextField`/`AppIconAction`، ٣ مفاتيح i18n جديدة، الـledger زي ما هو) |
-| 4 | scanner + vulns | الاتنين لسه `ListView(` + `fontSize:`؛ scanner أكبرهم |
-| 5 | audit | ٣٣٣ سطر، `app=0 raw=9` |
-| 6 | network + ids + guard | network أكبرهم (`raw=11`) |
-| 7 | hardening | تبويبات/صفوف كتير |
-| 8 | incidents + intel | |
+| 1 | `qa/report.md` + `qa/report.html` | **خلص** — مولّدين بـ`QA_REPORT_WRITE=1` ومتقارنين byte-for-byte في `test/qa_report_test.dart` (72 method, 140 controls) |
+| 2 | كوميتات الأساس | **خلص** — `ad1f57a` (النظام + الشل + dashboard/reports/settings) و`aece8ec` (التوثيق) |
+| 3 | canaries | **خلص** — `b415e6d` |
+| 4 | scanner + vulns | **خلص** — `5de43d4` (الـledger: سطر Switch واحد) |
+| 5 | audit | **خلص** — `2598e25` (و`RefreshIndicator` اللي كانت اتشالت رجعت) |
+| 6 | network + ids + guard | **خلص** — `77ee660` + `fe2895d` (الـledger: سطر Switch واحد) |
+| 7 | hardening | **خلص** — `4bdb03a` (`hardening.json` بقى module مستقل) |
+| 8 | incidents + intel | **خلص** — `6eecf61` |
 | 9 | Slice 4: notification center + confirm dialog + undo | |
 | 10 | Slice 5: first-run onboarding | |
 | 11 | Slice 12: title bar + tray panel + density/reduced-motion | |
