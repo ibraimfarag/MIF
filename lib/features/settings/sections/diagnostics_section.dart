@@ -104,6 +104,19 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
   Future<void> _delete(String bugId) async {
     final messenger = ScaffoldMessenger.of(context);
     final done = context.tr('diagnostics.deleted');
+    // Deleting a report is the one diagnostics action that cannot be taken
+    // back, and the bug id is what support asks for: it confirms and names
+    // the report it is about to destroy.
+    final yes = await AppDialog.showConfirm(
+      context,
+      titleKey: 'diagnostics.deleteTitle',
+      message: context.tr('diagnostics.deleteBody').replaceAll('{id}', bugId),
+      confirmLabel: context.tr('diagnostics.delete'),
+      cancelLabel: context.tr('common.cancel'),
+      danger: true,
+      icon: Icons.delete_outline,
+    );
+    if (!yes || !mounted) return;
     try {
       await ref.read(crashReportsProvider.notifier).delete(bugId);
       if (!mounted) return;

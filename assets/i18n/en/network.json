@@ -25,6 +25,9 @@
     "network.protocol":  "Protocol",
     "network.remote":  "Remote",
     "network.ruleName":  "Rule",
+    "network.ruleRemoveBody":  "The rule «{name}» is removed from Windows, and the traffic it blocked can flow again.",
+    "network.ruleRemoveTitle":  "Remove a firewall rule?",
     "network.state":  "State",
-    "network.target":  "Target"
+    "network.target":  "Target",
+    "network.undoHint":  "You can undo this block from the notification centre."
 }

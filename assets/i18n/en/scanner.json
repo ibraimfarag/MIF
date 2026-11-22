@@ -3,6 +3,8 @@
   "scanner.bytes": "{size} bytes",
   "scanner.clean": "No threats found — the triaged queue came back clean.",
   "scanner.deleteForever": "Delete forever",
+  "scanner.deleteBody": "{path} is deleted from quarantine for good; it cannot be restored afterwards.",
+  "scanner.deleteTitle": "Delete from quarantine forever?",
   "scanner.findingsSoFar": "{count} finding(s) so far",
   "scanner.folder": "Folder or drive to scan",
   "scanner.hint": "Pick a folder and run a scan. Files are triaged (location × extension × size × age) so the riskiest are checked first: IOC hash cache, then YARA rules.",

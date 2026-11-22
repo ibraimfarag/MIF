@@ -656,6 +656,25 @@ class _QuarantineRow extends ConsumerWidget {
   const _QuarantineRow({required this.entry});
   final QuarantineEntry entry;
 
+  /// Deleting a quarantined blob is the one quarantine action that cannot be
+  /// taken back — restore is the undo for everything else — so it confirms
+  /// and names the file it is about to destroy.
+  Future<void> _deleteForever(BuildContext context, WidgetRef ref) async {
+    final yes = await AppDialog.showConfirm(
+      context,
+      titleKey: 'scanner.deleteTitle',
+      message: context
+          .tr('scanner.deleteBody')
+          .replaceAll('{path}', entry.originalPath),
+      confirmLabel: context.tr('scanner.deleteForever'),
+      cancelLabel: context.tr('common.cancel'),
+      danger: true,
+      icon: Icons.delete_forever,
+    );
+    if (!yes || !context.mounted) return;
+    await ref.read(scannerProvider.notifier).delete(entry.blobId);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AppCard(
@@ -684,8 +703,7 @@ class _QuarantineRow extends ConsumerWidget {
                   icon: Icons.delete_forever,
                   color: AppColors.red,
                   tooltip: context.tr('scanner.deleteForever'),
-                  onPressed: () =>
-                      ref.read(scannerProvider.notifier).delete(entry.blobId),
+                  onPressed: () => _deleteForever(context, ref),
                 ),
               ] else
                 AppText.caption(context.tr('scanner.restored')),

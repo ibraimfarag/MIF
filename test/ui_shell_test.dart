@@ -8,9 +8,11 @@
 // MissingPluginException, and a test that cannot tell a broken button from a
 // missing plugin is not worth writing.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/features/shell/app_shell.dart';
@@ -34,6 +36,20 @@ const _routes = [
   '/intel',
   '/settings',
 ];
+
+/// The pack's wording for a `shell.*`/`card.*` key, so an assertion reads what
+/// the user reads instead of a string typed twice.
+String _tr(String key) =>
+    ((jsonDecode(File('assets/i18n/en/app.json').readAsStringSync()) as Map)
+            .cast<String, dynamic>())[key] as String;
+
+/// Pumps past the double-tap window the title bar's `onDoubleTap` puts a
+/// header button's first tap in: the callback fires only when the window
+/// closes, so the harness's [settle] alone sees nothing yet.
+Future<void> settlePastDoubleTap(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 350));
+  await settle(tester);
+}
 
 void main() {
   test('the rail knows every route in app_router.dart', () {
@@ -117,5 +133,56 @@ void main() {
     await settle(tester);
     expect(find.byKey(cards), findsNothing);
     expect(find.text('MICS-20261102-0d9743'), findsNothing);
+  });
+
+  testWidgets('shell: the bell opens the centre, and a corner dismiss keeps '
+      'the log', (tester) async {
+    final mounted = await openScreen(
+        tester, const AppShell(child: Scaffold(body: Text('child'))), otherRoutes: _routes);
+
+    // Zero arrivals hides the badge; an unseen arrival raises it.
+    expect(find.byKey(const ValueKey('notifications-badge')), findsNothing);
+    mounted.engine.fileCrashReport();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('notifications-badge')), findsOneWidget);
+
+    // The corner dismiss is not the log's: closing the card keeps it in the
+    // session log.
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('alert-cards')),
+        matching: find.byType(IconButton)));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('alert-cards')), findsNothing);
+
+    // The bell opens the centre, and reading it clears the badge.
+    await tester.tap(find.byTooltip(_tr('shell.notifications')));
+    await settlePastDoubleTap(tester);
+    expect(find.byKey(const ValueKey('notification-panel')), findsOneWidget);
+    expect(find.byKey(const ValueKey('notifications-badge')), findsNothing);
+    expect(find.textContaining('crash report'), findsOneWidget,
+        reason: 'the card the corner dropped is still in the log');
+
+    // Escape closes, and never moves the router.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('notification-panel')), findsNothing);
+    expect(mounted.onScreen, isTrue);
+  });
+
+  testWidgets('shell: clearing the log empties it and leaves the corner cards',
+      (tester) async {
+    final mounted = await openScreen(
+        tester, const AppShell(child: Scaffold(body: Text('child'))), otherRoutes: _routes);
+    mounted.engine.fileCrashReport();
+    await settle(tester);
+
+    await tester.tap(find.byTooltip(_tr('shell.notifications')));
+    await settlePastDoubleTap(tester);
+    await tester.tap(find.text(_tr('shell.notifications.clearAll')));
+    await settle(tester);
+
+    expect(find.text(_tr('shell.notifications.emptyTitle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('alert-cards')), findsOneWidget,
+        reason: 'clear-all is the log\'s, not the corner\'s');
   });
 }

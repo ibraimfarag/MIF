@@ -70,6 +70,8 @@
     "diagnostics.copyFailed":  "تعذّر النسخ",
     "diagnostics.copied":  "نُسخ التقرير — ومعرّف الخلل في السطر الأول",
     "diagnostics.delete":  "احذف التقرير",
+    "diagnostics.deleteBody":  "يُحذف التقرير المحلي {id} نهائيًا ولا يمكن استعادته، ولن يبقى معرّف الخلل متاحًا للدعم بعد الحذف.",
+    "diagnostics.deleteTitle":  "حذف تقرير التشخيص؟",
     "diagnostics.deleted":  "حُذف التقرير",
     "diagnostics.seen":  "تكرّر {count} مرة",
     "settings.section":  "القسم",

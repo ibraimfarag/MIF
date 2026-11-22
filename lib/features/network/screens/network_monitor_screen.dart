@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/network_models.dart';
@@ -42,6 +43,22 @@ class ConnectionsNotifier
   Future<String?> block(NetworkBlock block) async {
     try {
       await ref.read(engineIpcProvider).request('fw.wfp.block', block.toJson());
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// The inverse of [block]: sends the same spec to `fw.wfp.unblock`, so the
+  /// undo notice the block raised can take the filter back out. Same contract
+  /// as [block] — null when it happened, the engine's sentence when refused —
+  /// and it re-reads the table the block moved.
+  Future<String?> unblock(NetworkBlock block) async {
+    try {
+      await ref
+          .read(engineIpcProvider)
+          .request('fw.wfp.unblock', block.toJson());
+      await refresh();
       return null;
     } catch (e) {
       return e.toString();
@@ -228,11 +245,18 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
   /// Confirms, then sends the engine's own block spec for this row, then says
   /// what happened. The confirmation is not decoration: the filter persists after
   /// MI CS closes, so one click must be one deliberate act with its scope on
-  /// screen.
+  /// screen. A block that landed also raises an undo notice in the
+  /// notification centre — the inverse call is the same spec to
+  /// `fw.wfp.unblock`.
   Future<void> _block(NetworkConnection conn) async {
     final block = conn.block;
     if (block == null) return;
     final messenger = ScaffoldMessenger.of(context);
+    final blocked = context
+        .tr('network.blocked')
+        .replaceAll('{app}', conn.processName)
+        .replaceAll('{port}', '${block.port}');
+    final undoHint = context.tr('network.undoHint');
     final yes = await AppDialog.showConfirm(
       context,
       titleKey: 'network.blockTitle',
@@ -252,16 +276,22 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
       SnackBar(
         content: Text(
           err == null
-              ? context
-                    .tr('network.blocked')
-                    .replaceAll('{app}', conn.processName)
-                    .replaceAll('{port}', '${block.port}')
+              ? blocked
               : context.tr('network.blockFailed').replaceAll('{reason}', err),
         ),
       ),
     );
     if (err == null) {
       await ref.read(connectionsProvider.notifier).refresh();
+      ref.read(notificationCentreProvider.notifier).recordNotice(NoticeEntry(
+            at: DateTime.now(),
+            icon: Icons.block,
+            title: blocked,
+            body: undoHint,
+            undo: UndoAction(
+              run: () => ref.read(connectionsProvider.notifier).unblock(block),
+            ),
+          ));
     }
   }
 
@@ -398,6 +428,23 @@ class _FirewallView extends ConsumerWidget {
     overflow: TextOverflow.ellipsis,
   );
 
+  /// Removing a rule is irreversible from here — the traffic it blocked can
+  /// flow again the moment Windows drops it — so it confirms and names the
+  /// rule it is about to remove.
+  Future<void> _removeRule(BuildContext context, WidgetRef ref, String name) async {
+    final yes = await AppDialog.showConfirm(
+      context,
+      titleKey: 'network.ruleRemoveTitle',
+      message: context.tr('network.ruleRemoveBody').replaceAll('{name}', name),
+      confirmLabel: context.tr('common.remove'),
+      cancelLabel: context.tr('common.cancel'),
+      danger: true,
+      icon: Icons.delete_outline,
+    );
+    if (!yes || !context.mounted) return;
+    await ref.read(firewallProvider.notifier).removeRule(name);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fw = ref.watch(firewallProvider);
@@ -497,8 +544,7 @@ class _FirewallView extends ConsumerWidget {
                     icon: Icons.delete_outline,
                     color: AppColors.muted,
                     tooltip: context.tr('common.remove'),
-                    onPressed: () =>
-                        ref.read(firewallProvider.notifier).removeRule(r.name),
+                    onPressed: () => _removeRule(context, ref, r.name),
                   ),
                 ]),
               ],

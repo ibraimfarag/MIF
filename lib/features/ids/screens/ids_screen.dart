@@ -104,6 +104,23 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
     _domainController.clear();
   }
 
+  /// Taking a domain back out of the managed hosts section is irreversible
+  /// from here: every app on the machine can reach it again the moment the
+  /// engine rewrites the file. It confirms and names the domain.
+  Future<void> _remove(String domain) async {
+    final yes = await AppDialog.showConfirm(
+      context,
+      titleKey: 'ids.removeTitle',
+      message: context.tr('ids.removeBody').replaceAll('{domain}', domain),
+      confirmLabel: context.tr('common.remove'),
+      cancelLabel: context.tr('common.cancel'),
+      danger: true,
+      icon: Icons.delete_outline,
+    );
+    if (!yes || !mounted) return;
+    await ref.read(idsProvider.notifier).removeDomain(domain);
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = ref.watch(idsProvider);
@@ -172,9 +189,7 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
               if (i > 0) AppSpace.gapSm,
               _DomainRow(
                 domain: st.blockedDomains[i],
-                onRemove: () => ref
-                    .read(idsProvider.notifier)
-                    .removeDomain(st.blockedDomains[i]),
+                onRemove: () => _remove(st.blockedDomains[i]),
               ),
             ],
         ],

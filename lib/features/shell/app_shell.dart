@@ -4,18 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/notify/alert_cards.dart';
+import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/alert_card.dart';
-import 'package:mics_app/widgets/app_button.dart';
 import 'package:mics_app/widgets/app_card.dart';
-import 'package:mics_app/widgets/app_dialog.dart';
 import 'package:mics_app/widgets/app_text.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'command_palette.dart';
 import 'nav_destinations.dart';
 import 'nav_history.dart';
+import 'notification_panel.dart';
 import 'shell_header.dart';
 import 'shell_prefs.dart';
 import 'shortcut_help.dart';
@@ -54,6 +54,11 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   bool _sidebarCollapsed = false;
 
   bool _paletteOpen = false;
+
+  /// True while the notification centre's panel is open. Opened by the header
+  /// bell, closed by Escape, a click on its scrim, or the shell's own
+  /// close-overlay shortcut.
+  bool _panelOpen = false;
 
   /// Ids run from the palette this session, most recent first.
   final List<String> _recent = <String>[];
@@ -147,6 +152,13 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
                 bottom: 18,
                 child: _AlertCards(),
               ),
+              // The notification centre (the session log), opened by the
+              // header bell. Same overlay shape as the palette: a Stack child,
+              // so closing it never moves the router.
+              if (_panelOpen)
+                Positioned.fill(
+                  child: NotificationPanel(onClose: _closeNotifications),
+                ),
               if (_paletteOpen)
                 Positioned.fill(
                   child: CommandPalette(
@@ -322,6 +334,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   /// is open - the shell's overlays never consume the key of another screen's.
   void _closeOverlays() {
     if (_paletteOpen) _closePalette();
+    if (_panelOpen) _closeNotifications();
   }
 
   void _runEntry(PaletteEntry entry) {
@@ -335,25 +348,24 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     entry.onRun();
   }
 
-  /// SEAM (notification centre): the header bell opens this, and today it says
-  /// that the centre is scheduled rather than doing nothing. The
-  /// notification-centre work replaces the body with `showDialog` of the real
-  /// centre; the button, its tooltip and its position do not change.
-  Future<void> _openNotifications() {
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AppDialog(
-        titleKey: 'shell.notifications.title',
-        icon: Icons.notifications_none,
-        actions: <Widget>[
-          AppButton(
-            labelKey: 'shell.help.close',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-        child: AppText.body(context.tr('shell.notifications.body')),
-      ),
-    );
+  /// The header bell opens the notification centre — the session log, beside
+  /// the corner cards, not instead of them.
+  ///
+  /// Opening is also the read: the badge counts arrivals since the panel was
+  /// last opened, so opening it resets the count. The panel itself closes on
+  /// Escape or a click on its scrim; the bell does not need a second job.
+  void _openNotifications() {
+    if (_panelOpen) return;
+    setState(() => _panelOpen = true);
+    ref.read(notificationCentreProvider.notifier).markOpened();
+  }
+
+  void _closeNotifications() {
+    if (!_panelOpen) return;
+    setState(() => _panelOpen = false);
+    // The panel's own focus node is going away, so focus has to come back
+    // here — the same hand-back the palette does.
+    _rootFocus.requestFocus();
   }
 
   // ---------------- sidebar state ----------------

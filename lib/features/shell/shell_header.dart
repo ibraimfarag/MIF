@@ -11,11 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/helper_status.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/sync/sync_status.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/widgets/app_badge.dart';
+import 'package:mics_app/widgets/app_text.dart';
 
 /// The buttons and live chips in the title bar.
 class ShellHeaderControls extends ConsumerWidget {
@@ -40,6 +42,8 @@ class ShellHeaderControls extends ConsumerWidget {
     final lang = settings?.lang ?? AppLang.ar;
     final dark = (settings?.themeMode ?? ThemeMode.dark) == ThemeMode.dark;
     final next = lang == AppLang.ar ? AppLang.en : AppLang.ar;
+    // Arrivals since the centre was last opened — the badge's whole story.
+    final unread = ref.watch(notificationCentreProvider).unread;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -57,6 +61,7 @@ class ShellHeaderControls extends ConsumerWidget {
           icon: Icons.notifications_none,
           tooltip: context.tr('shell.notifications'),
           onTap: onOpenNotifications,
+          badge: unread,
         ),
         _HeaderButton(
           icon: sidebarCollapsed ? Icons.menu : Icons.menu_open,
@@ -159,17 +164,20 @@ class _StatusDot extends ConsumerWidget {
 }
 
 /// A compact header button. Every one carries a tooltip, so an icon-only
-/// control still names itself.
+/// control still names itself. [badge] is a count the icon wears as a small
+/// pill (the bell's unread arrivals); zero means no pill at all.
 class _HeaderButton extends StatefulWidget {
   const _HeaderButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.badge = 0,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final int badge;
 
   @override
   State<_HeaderButton> createState() => _HeaderButtonState();
@@ -190,9 +198,51 @@ class _HeaderButtonState extends State<_HeaderButton> {
       child: IconButton(
         tooltip: widget.tooltip,
         onPressed: widget.onTap,
-        icon: Icon(widget.icon, size: AppIconSize.sm),
+        icon: widget.badge > 0
+            ? Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Icon(widget.icon, size: AppIconSize.sm),
+                  PositionedDirectional(
+                    end: -5,
+                    top: -5,
+                    child: _Badge(count: widget.badge),
+                  ),
+                ],
+              )
+            : Icon(widget.icon, size: AppIconSize.sm),
         color: _hover ? AppColors.text : AppColors.muted,
         visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+}
+
+/// The unread pill on the bell. The ground is the palette's one danger fill
+/// (the pair `AppButton.danger` paints), so the count never invents a colour.
+class _Badge extends StatelessWidget {
+  const _Badge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('notifications-badge'),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xs, vertical: AppSpace.xxs),
+      constraints: const BoxConstraints(minWidth: AppSpace.lg),
+      decoration: BoxDecoration(
+        color: AppColors.red,
+        borderRadius: AppRadius.borderPill,
+      ),
+      child: Text(
+        '$count',
+        textAlign: TextAlign.center,
+        style: context.textTheme.labelSmall!.copyWith(
+          color: context.scheme.onError,
+          height: 1.1,
+        ),
       ),
     );
   }

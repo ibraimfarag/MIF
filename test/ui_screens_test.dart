@@ -571,10 +571,17 @@ void main() {
       reason: 'the pasted text dropped the log tail the report carries',
     );
 
-    // Deleting asks the engine for that id, and the row goes away because the
-    // list was re-read, not because the screen hid it.
+    // Deleting confirms first — it is the one diagnostics action that cannot
+    // be taken back — and the confirm names the report. The cancel branch is
+    // pinned in `test/confirm_undo_test.dart`; here the confirm sends the id,
+    // and the row goes away because the list was re-read, not because the
+    // screen hid it.
     await tester.ensureVisible(find.byTooltip('Delete report'));
     await tester.tap(find.byTooltip('Delete report'));
+    await settle(tester);
+    expect(engine.lastParams('crash.delete'), isNull,
+        reason: 'delete sent before the confirm answered');
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete report'));
     await settle(tester);
     expect(engine.lastParams('crash.delete'), {'bug_id': id});
     expect(

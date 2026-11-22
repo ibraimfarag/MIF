@@ -25,6 +25,9 @@
     "network.protocol":  "البروتوكول",
     "network.remote":  "بعيد",
     "network.ruleName":  "القاعدة",
+    "network.ruleRemoveBody":  "تُزال القاعدة «{name}» من ويندوز، فتعود الحركة التي كانت تمنعها إلى المرور.",
+    "network.ruleRemoveTitle":  "إزالة قاعدة من جدار الحماية؟",
     "network.state":  "الحالة",
-    "network.target":  "الهدف"
+    "network.target":  "الهدف",
+    "network.undoHint":  "يمكنك التراجع عن هذا الحجب من مركز الإشعارات."
 }

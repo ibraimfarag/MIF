@@ -3,5 +3,6 @@
   "hardening.rollback": "تراجع",
   "hardening.applied": "✓ تم تطبيق {name}",
   "hardening.rolledBack": "↩ تم التراجع عن {name}",
-  "hardening.scoreDelta": "  (الدرجة {delta})"
+  "hardening.scoreDelta": "  (الدرجة {delta})",
+  "hardening.undoHint": "يمكن التراجع عن هذا التغيير من مركز الإشعارات."
 }

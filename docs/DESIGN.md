@@ -242,7 +242,7 @@ the migration went too far.
    (this app already classifies engine failures — do not lose that). A screen that
    renders a raw `CircularProgressIndicator` or a bare `Text('error')` is not
    migrated.
-8. **Destructive actions** go through `showAppConfirmDialog(danger: true)`, and
+8. **Destructive actions** go through `AppDialog.showConfirm(danger: true)`, and
    the confirm button names the action ("Delete the rule"), not "OK".
 9. **Transient feedback** — the `SnackBar`s — moves to the notification surface.
    A migrated screen does not show a raw `SnackBar`.

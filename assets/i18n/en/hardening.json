@@ -3,5 +3,6 @@
   "hardening.rollback": "Rollback",
   "hardening.applied": "✓ {name} — applied",
   "hardening.rolledBack": "↩ {name} — rolled back",
-  "hardening.scoreDelta": "  (score {delta})"
+  "hardening.scoreDelta": "  (score {delta})",
+  "hardening.undoHint": "You can roll this change back from the notification centre."
 }

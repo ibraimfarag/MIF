@@ -64,11 +64,17 @@ class AppBadge extends StatelessWidget {
   /// null for a tone badge.
   final String? severity;
 
-  static AppBadgeTone _toneForSeverity(String severity) => switch (severity) {
-        'Critical' => AppBadgeTone.error,
-        'High' => AppBadgeTone.warning,
-        _ => AppBadgeTone.neutral,
-      };
+  static AppBadgeTone _toneForSeverity(String severity) {
+    // The audit names its severities `Critical`/`High`; the engine's alert
+    // cards push the same bands lower case. One scale, two spellings, so the
+    // lookup folds the case instead of matching twice.
+    final s = severity.toLowerCase();
+    return switch (s) {
+      'critical' => AppBadgeTone.error,
+      'high' => AppBadgeTone.warning,
+      _ => AppBadgeTone.neutral,
+    };
+  }
 
   /// The ground for a tone.
   static Color groundFor(AppBadgeTone tone) => switch (tone) {
@@ -89,13 +95,18 @@ class AppBadge extends StatelessWidget {
       };
 
   /// The ink for a severity string; a badge built to show one severity knows its
-  /// hue even though it shares a tone with its neighbours.
-  static Color severityInk(String severity) => switch (severity) {
-        'Critical' => AppColors.red,
-        'High' => AppColors.orange,
-        'Medium' => AppColors.yellow,
-        _ => AppColors.muted,
-      };
+  /// hue even though it shares a tone with its neighbours. Case is folded, as
+  /// in [_toneForSeverity]: the audit spells the bands one way, the engine
+  /// another.
+  static Color severityInk(String severity) {
+    final s = severity.toLowerCase();
+    return switch (s) {
+      'critical' => AppColors.red,
+      'high' => AppColors.orange,
+      'medium' => AppColors.yellow,
+      _ => AppColors.muted,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {

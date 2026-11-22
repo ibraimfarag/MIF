@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -157,6 +158,7 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
               onPressed: () async {
                 final appliedLabel = context.tr('hardening.applied');
                 final deltaLabel = context.tr('hardening.scoreDelta');
+                final undoHint = context.tr('hardening.undoHint');
                 setState(() => _busy = a.id);
                 final before = ref.read(auditProvider).report?.score;
                 final err = await ref
@@ -182,6 +184,33 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
                   _message =
                       err ?? appliedLabel.replaceAll('{name}', name) + suffix;
                 });
+                // Applying a change is reversible by design (the engine
+                // snapshots first), so it raises an undo notice whose inverse
+                // is `hardening.rollback` for the same change id.
+                if (err == null && mounted) {
+                  ref
+                      .read(notificationCentreProvider.notifier)
+                      .recordNotice(NoticeEntry(
+                        at: DateTime.now(),
+                        icon: Icons.verified,
+                        title: appliedLabel.replaceAll('{name}', name),
+                        body: undoHint,
+                        undo: UndoAction(
+                          run: () async {
+                            final rollbackErr = await ref
+                                .read(hardeningProvider.notifier)
+                                .rollback(a.id);
+                            if (rollbackErr != null) return rollbackErr;
+                            // The rollback moved the same section: re-read it
+                            // so the audit agrees with the hardening card.
+                            await ref
+                                .read(auditProvider.notifier)
+                                .refreshAfterFix(a.id);
+                            return null;
+                          },
+                        ),
+                      ));
+                }
               },
             ),
           ],

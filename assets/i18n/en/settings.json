@@ -70,6 +70,8 @@
     "diagnostics.copyFailed":  "Copy failed",
     "diagnostics.copied":  "Report copied — the bug id is the first line",
     "diagnostics.delete":  "Delete report",
+    "diagnostics.deleteBody":  "The local report {id} is deleted for good and cannot be restored. The bug id will no longer be available for support.",
+    "diagnostics.deleteTitle":  "Delete diagnostics report?",
     "diagnostics.deleted":  "Report deleted",
     "diagnostics.seen":  "seen {count} times",
     "settings.section":  "Section",
