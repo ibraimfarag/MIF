@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/sync/sync_status.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+import 'package:mics_app/widgets/widgets.dart';
 
 class IntelScreen extends ConsumerStatefulWidget {
   const IntelScreen({super.key});
@@ -46,16 +48,21 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
     }
   }
 
-  void _snack(ScaffoldMessengerState messenger, String text,
-      {bool error = false}) {
+  void _snack(
+    ScaffoldMessengerState messenger,
+    String text, {
+    bool error = false,
+  }) {
     // Only the failure case recolours the bar; a success message keeps the
     // theme's own colours. Overriding the background alone is what made this
     // message invisible in light mode (white text on the white surface it used
     // to set) — see `docs/CONTRAST.md`.
-    messenger.showSnackBar(SnackBar(
-      content: Text(text),
-      backgroundColor: error ? AppColors.red : null,
-    ));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: error ? AppColors.red : null,
+      ),
+    );
   }
 
   @override
@@ -64,90 +71,54 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
     final st = async.value ?? SyncStatus.empty;
     final totals = context.tr('intel.age').replaceAll('{age}', st.ageLabel);
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            Text(context.tr('intel.title'),
-                style: TextStyle(
-                    color: AppColors.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800)),
-            const SizedBox(width: 10),
-            _OnlineChip(online: st.online),
-            const Spacer(),
-            if (_syncing)
-              const Padding(
-                padding: EdgeInsetsDirectional.only(end: 10),
-                child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2)),
-              ),
-            FilledButton.icon(
-              onPressed: _syncing ? null : _syncNow,
-              icon: const Icon(Icons.sync, size: 18),
-              label: Text(context.tr('intel.syncNow')),
-            ),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              st.neverSynced ? context.tr('sync.never') : totals,
-              style: AppTheme.mono(size: 11, color: AppColors.muted),
-            ),
-          ),
-        ),
-        if (!st.online)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(context.tr('intel.offline'),
-                  style: TextStyle(color: AppColors.orange, fontSize: 12)),
-            ),
-          ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _TotalsCard(st: st),
-              const SizedBox(height: 14),
-              for (final source in st.sources) _SourceCard(source: source),
-              const SizedBox(height: 6),
-              Text(
-                context.tr('intel.hint'),
-                style: TextStyle(color: AppColors.muted, fontSize: 11),
-              ),
-            ],
-          ),
+    return AppPage(
+      titleKey: 'intel.title',
+      subtitle: st.neverSynced ? context.tr('sync.never') : totals,
+      actions: <Widget>[
+        _OnlineChip(online: st.online),
+        AppButton.primary(
+          context.tr('intel.syncNow'),
+          icon: Icons.sync,
+          busy: _syncing,
+          onPressed: _syncing ? null : _syncNow,
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (!st.online) ...<Widget>[
+            AppInlineNotice(
+              messageKey: 'intel.offline',
+              tone: AppNoticeTone.warning,
+              icon: Icons.cloud_off,
+            ),
+            AppSpace.gapXl,
+          ],
+          _TotalsCard(st: st),
+          AppSpace.gapSm,
+          for (var i = 0; i < st.sources.length; i++) ...<Widget>[
+            if (i > 0) AppSpace.gapSm,
+            _SourceCard(source: st.sources[i]),
+          ],
+          AppSpace.gapMd,
+          AppText.caption(context.tr('intel.hint'), color: AppColors.muted),
+        ],
+      ),
     );
   }
 }
 
+/// The online/offline pill beside the page title: the same wash a status
+/// badge uses, so the operator reads connectivity the way they read a state.
 class _OnlineChip extends StatelessWidget {
   const _OnlineChip({required this.online});
   final bool online;
 
   @override
   Widget build(BuildContext context) {
-    final color = online ? AppColors.green : AppColors.orange;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Text(
-        online ? context.tr('sync.online') : context.tr('sync.offline'),
-        style: AppTheme.mono(size: 10, color: color),
-      ),
+    return AppBadge(
+      label: online ? context.tr('sync.online') : context.tr('sync.offline'),
+      tone: online ? AppBadgeTone.success : AppBadgeTone.warning,
     );
   }
 }
@@ -160,45 +131,47 @@ class _TotalsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(context.tr('intel.totals'),
-              style: TextStyle(
-                  color: AppColors.text,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 22, runSpacing: 10, children: [
-            _Stat(
+        children: <Widget>[
+          AppText.title(context.tr('intel.totals')),
+          AppSpace.gapLg,
+          Wrap(
+            spacing: AppSpace.xxl,
+            runSpacing: AppSpace.md,
+            children: <Widget>[
+              _Stat(
                 value: '${st.iocDomains}',
-                label: context.tr('intel.source.ioc_domains')),
-            _Stat(
+                label: context.tr('intel.source.ioc_domains'),
+              ),
+              _Stat(
                 value: '${st.kevTotal}',
-                label: context.tr('intel.source.kev')),
-            _Stat(
+                label: context.tr('intel.source.kev'),
+              ),
+              _Stat(
                 value: '${st.cveCacheTotal}',
-                label: context.tr('intel.source.nvd')),
-            _Stat(
+                label: context.tr('intel.source.nvd'),
+              ),
+              _Stat(
                 value: '${st.iocHashes}',
-                label: context.tr('intel.source.ioc_hashes')),
-            _Stat(
+                label: context.tr('intel.source.ioc_hashes'),
+              ),
+              _Stat(
                 value: '${st.geoipCountries}',
-                label: context.tr('intel.source.geoip_blocklists')),
-          ]),
-          const SizedBox(height: 10),
+                label: context.tr('intel.source.geoip_blocklists'),
+              ),
+            ],
+          ),
+          AppSpace.gapLg,
           Text(
             context
                 .tr('sync.every')
                 .replaceAll('{hours}', '${st.intervalHours}'),
-            style: AppTheme.mono(size: 10, color: AppColors.muted),
+            style: AppTheme.mono(
+              size: AppTypography.micro,
+              color: AppColors.muted,
+            ),
           ),
         ],
       ),
@@ -215,10 +188,9 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(value, style: AppTheme.mono(size: 18, color: AppColors.cyan)),
-        Text(label,
-            style: TextStyle(color: AppColors.muted, fontSize: 10.5)),
+      children: <Widget>[
+        AppNumber(value, slot: AppTextSlot.title, color: AppColors.cyan),
+        AppText.caption(label),
       ],
     );
   }
@@ -235,69 +207,70 @@ class _SourceCard extends StatelessWidget {
     final next = source.onDemand
         ? context.tr('intel.onDemand')
         : source.nextDueSeconds == null
-            ? context.tr('intel.onDemand')
-            : context
-                .tr('intel.nextDue')
-                .replaceAll('{age}', SyncSource.shortAge(source.nextDueSeconds));
+        ? context.tr('intel.onDemand')
+        : context
+              .tr('intel.nextDue')
+              .replaceAll('{age}', SyncSource.shortAge(source.nextDueSeconds));
     final last = source.ageSeconds == null
         ? context.tr('intel.state.never')
         : context
-            .tr('sync.intel')
-            .replaceAll('{age}', SyncSource.shortAge(source.ageSeconds));
+              .tr('sync.intel')
+              .replaceAll('{age}', SyncSource.shortAge(source.ageSeconds));
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
+    return AppCard(
+      borderColor: color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Container(
-                width: 4,
-                height: 26,
-                decoration: BoxDecoration(
-                    color: color, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(_sourceLabel(context, source.source),
-                  style: TextStyle(
-                      color: AppColors.text,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700)),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: color.withValues(alpha: 0.6)),
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                _stateIcon(source.state),
+                size: AppIconSize.xs,
+                color: color,
               ),
-              child: Text(_stateLabel(context, source.state),
-                  style: AppTheme.mono(size: 10, color: color)),
+              AppSpace.gapSm,
+              Expanded(
+                child: AppText.subtitle(
+                  _sourceLabel(context, source.source),
+                  color: color,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              AppSpace.gapMd,
+              AppBadge(
+                label: _stateLabel(context, source.state),
+                tone: _stateTone(source.state),
+              ),
+            ],
+          ),
+          AppSpace.gapMd,
+          Text(
+            items,
+            style: AppTheme.mono(
+              size: AppTypography.caption,
+              color: AppColors.text,
             ),
-          ]),
-          const SizedBox(height: 8),
-          Text(items,
-              style: AppTheme.mono(size: 11, color: AppColors.text)),
-          if (source.detail != null && source.detail!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(source.detail!,
-                style: TextStyle(color: AppColors.muted, fontSize: 11)),
+          ),
+          if (source.detail != null && source.detail!.isNotEmpty) ...<Widget>[
+            AppSpace.gapXs,
+            AppText.caption(source.detail!, color: AppColors.muted),
           ],
-          const SizedBox(height: 6),
-          Text('$last · $next',
-              style: AppTheme.mono(size: 10, color: AppColors.muted)),
-          if (source.hasError) ...[
-            const SizedBox(height: 6),
-            Text(
-              context
+          AppSpace.gapSm,
+          Text(
+            '$last · $next',
+            style: AppTheme.mono(
+              size: AppTypography.micro,
+              color: AppColors.muted,
+            ),
+          ),
+          if (source.hasError) ...<Widget>[
+            AppSpace.gapSm,
+            AppInlineNotice(
+              message: context
                   .tr('intel.error')
                   .replaceAll('{error}', source.lastError!),
-              style: AppTheme.mono(size: 10.5, color: AppColors.red),
+              tone: AppNoticeTone.error,
             ),
           ],
         ],
@@ -305,21 +278,35 @@ class _SourceCard extends StatelessWidget {
     );
   }
 
+  static IconData _stateIcon(String state) => switch (state) {
+    'ok' => Icons.check_circle_outline,
+    'failed' => Icons.error_outline,
+    'not_configured' => Icons.settings_outlined,
+    _ => Icons.hourglass_empty,
+  };
+
+  static AppBadgeTone _stateTone(String state) => switch (state) {
+    'ok' => AppBadgeTone.success,
+    'failed' => AppBadgeTone.error,
+    'not_configured' => AppBadgeTone.warning,
+    _ => AppBadgeTone.neutral,
+  };
+
   static Color _stateColor(String state) => switch (state) {
-        'ok' => AppColors.green,
-        'failed' => AppColors.red,
-        'not_configured' => AppColors.orange,
-        _ => AppColors.muted,
-      };
+    'ok' => AppColors.green,
+    'failed' => AppColors.red,
+    'not_configured' => AppColors.orange,
+    _ => AppColors.muted,
+  };
 
   static String _sourceLabel(BuildContext context, String id) => switch (id) {
-        'ioc_hashes' => context.tr('intel.source.ioc_hashes'),
-        'ioc_domains' => context.tr('intel.source.ioc_domains'),
-        'kev' => context.tr('intel.source.kev'),
-        'geoip_blocklists' => context.tr('intel.source.geoip_blocklists'),
-        'nvd' => context.tr('intel.source.nvd'),
-        _ => id,
-      };
+    'ioc_hashes' => context.tr('intel.source.ioc_hashes'),
+    'ioc_domains' => context.tr('intel.source.ioc_domains'),
+    'kev' => context.tr('intel.source.kev'),
+    'geoip_blocklists' => context.tr('intel.source.geoip_blocklists'),
+    'nvd' => context.tr('intel.source.nvd'),
+    _ => id,
+  };
 
   static String _stateLabel(BuildContext context, String state) =>
       switch (state) {
