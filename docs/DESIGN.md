@@ -8,11 +8,15 @@ six greys matches the card it sits on.
 **State.** Tokens and both `ThemeData`s ship (`lib/core/theme/tokens.dart`,
 `lib/core/theme/app_theme.dart`); the eight tints the screens keep recomposing now
 have named tokens, measured in `docs/CONTRAST.md` (47 of 47 pairs in each mode).
-What has *not* happened yet: the shell, the shared widget library and the
-individual pages. They are the next steps, and until they land a screen file may
-still contain its own padding, font size and `withValues(alpha: …)` tint — this
-document is what they are being migrated to, and `test/ui_type_scale_test.dart`
-pins the scale they have to read.
+What has *not* happened yet: the tray window (`lib/core/window/tray_panel.dart` — the
+worst remaining drift, and the one this document used to leave unnamed: type sizes 10.5,
+12.5 and 15, radii 11 and 20, spacing 9/10/18, one hand-built `TextStyle` per label), the
+shell's own chrome (`app_shell.dart`: the three traffic-light hexes, a notification card
+built by hand at radius 12 where `AppCard` is 14, a `Color.lerp(...)` tint no audit can
+name), and five of the ten `lib/features/settings/sections/` files — `about`,
+`diagnostics`, `engine`, `privacy`, `updates`, which hold sixteen font sizes, five
+recomposed tints, seven raw insets and two radii between them. The thirteen routed
+screens are done, and `test/ui_type_scale_test.dart` pins the scale they read.
 
 ## The rule
 
