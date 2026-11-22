@@ -7,6 +7,8 @@ import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/handoff.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+import 'package:mics_app/widgets/widgets.dart';
 
 // ---------- models (engine JSON mirrors) ----------
 
@@ -22,11 +24,11 @@ class ScanFinding {
     required this.severity,
   });
   factory ScanFinding.fromJson(Map<String, dynamic> j) => ScanFinding(
-        path: j['path'] as String? ?? '',
-        sha256: j['sha256'] as String? ?? '',
-        reason: j['reason'] as String? ?? '',
-        severity: j['severity'] as String? ?? 'high',
-      );
+    path: j['path'] as String? ?? '',
+    sha256: j['sha256'] as String? ?? '',
+    reason: j['reason'] as String? ?? '',
+    severity: j['severity'] as String? ?? 'high',
+  );
 }
 
 class ScanReport {
@@ -45,17 +47,19 @@ class ScanReport {
     required this.stopped,
   });
   factory ScanReport.fromJson(Map<String, dynamic> j) => ScanReport(
-        path: j['path'] as String? ?? '',
-        filesScanned: (j['files_scanned'] as num?)?.toInt() ?? 0,
-        filesSkipped: (j['files_skipped'] as num?)?.toInt() ?? 0,
-        durationMs: (j['duration_ms'] as num?)?.toInt() ?? 0,
-        stopped: j['stopped'] as bool? ?? false,
-        findings: (j['findings'] as List? ?? [])
-            .map((f) => ScanFinding.fromJson(f as Map<String, dynamic>))
-            .toList(),
-      );
+    path: j['path'] as String? ?? '',
+    filesScanned: (j['files_scanned'] as num?)?.toInt() ?? 0,
+    filesSkipped: (j['files_skipped'] as num?)?.toInt() ?? 0,
+    durationMs: (j['duration_ms'] as num?)?.toInt() ?? 0,
+    stopped: j['stopped'] as bool? ?? false,
+    findings: (j['findings'] as List? ?? [])
+        .map((f) => ScanFinding.fromJson(f as Map<String, dynamic>))
+        .toList(),
+  );
 }
 
+/// The machine-readable tail of a quarantine row: the engine's reason, the
+/// size and the blob id. Mono, because a blob id is a value, not prose.
 class _QuarantineMeta extends StatelessWidget {
   const _QuarantineMeta({required this.entry});
   final QuarantineEntry entry;
@@ -65,8 +69,10 @@ class _QuarantineMeta extends StatelessWidget {
     final size = context
         .tr('scanner.bytes')
         .replaceAll('{size}', '${entry.size}');
-    return Text('${entry.reason} · $size · ${entry.blobId.substring(0, 12)}…',
-        style: AppTheme.mono(size: 10, color: AppColors.muted));
+    return Text(
+      '${entry.reason} · $size · ${entry.blobId.substring(0, 12)}...',
+      style: AppTheme.mono(size: AppTypography.micro, color: AppColors.muted),
+    );
   }
 }
 
@@ -84,18 +90,19 @@ class QuarantineEntry {
     required this.restored,
   });
   factory QuarantineEntry.fromJson(Map<String, dynamic> j) => QuarantineEntry(
-        blobId: j['blob_id'] as String? ?? '',
-        originalPath: j['original_path'] as String? ?? '',
-        reason: j['reason'] as String? ?? '',
-        size: (j['size'] as num?)?.toInt() ?? 0,
-        restored: j['restored'] as bool? ?? false,
-      );
+    blobId: j['blob_id'] as String? ?? '',
+    originalPath: j['original_path'] as String? ?? '',
+    reason: j['reason'] as String? ?? '',
+    size: (j['size'] as num?)?.toInt() ?? 0,
+    restored: j['restored'] as bool? ?? false,
+  );
 }
 
 // ---------- state ----------
 
-final scannerProvider =
-    NotifierProvider<ScannerNotifier, ScannerState>(ScannerNotifier.new);
+final scannerProvider = NotifierProvider<ScannerNotifier, ScannerState>(
+  ScannerNotifier.new,
+);
 
 class ScannerState {
   final ScanReport? report;
@@ -122,7 +129,9 @@ class ScannerState {
 
   /// A job is in flight when its state is not terminal.
   bool get scanning =>
-      jobState == 'running' || jobState == 'queued' || jobState == 'interrupted';
+      jobState == 'running' ||
+      jobState == 'queued' ||
+      jobState == 'interrupted';
 }
 
 class ScannerNotifier extends Notifier<ScannerState> {
@@ -164,7 +173,7 @@ class ScannerNotifier extends Notifier<ScannerState> {
   void _scanHanded(HandedScan? handed) {
     if (handed == null || identical(handed, _handedDone)) return;
     _handedDone = handed;
-    // Quarantine matches the screen's default checkbox: a scan the user did not
+    // Quarantine matches the screen's default switch: a scan the user did not
     // configure behaves like one they would have started by hand.
     unawaited(scan(handed.path, true));
   }
@@ -173,12 +182,17 @@ class ScannerNotifier extends Notifier<ScannerState> {
   /// that the service resumed while this screen was closed).
   Future<void> attachRunningJob() async {
     try {
-      final jobs = await ref.read(engineIpcProvider).request('job.list', {'limit': 10});
+      final jobs = await ref.read(engineIpcProvider).request('job.list', {
+        'limit': 10,
+      });
       final running = (jobs as List).cast<Map<String, dynamic>>().firstWhere(
-            (j) => const {'running', 'queued', 'interrupted'}
-                .contains(j['state'] as String?),
-            orElse: () => const {},
-          );
+        (j) => const {
+          'running',
+          'queued',
+          'interrupted',
+        }.contains(j['state'] as String?),
+        orElse: () => const {},
+      );
       if (running.isEmpty) return;
       _adoptJob(running);
     } catch (_) {
@@ -208,9 +222,10 @@ class ScannerNotifier extends Notifier<ScannerState> {
       quarantine: state.quarantine,
     );
     try {
-      final res = await ref
-          .read(engineIpcProvider)
-          .request('scan.start', {'path': path, 'quarantine': quarantine});
+      final res = await ref.read(engineIpcProvider).request('scan.start', {
+        'path': path,
+        'quarantine': quarantine,
+      });
       final jobId = (res as Map)['job_id'] as String?;
       state = ScannerState(
         report: state.report,
@@ -252,9 +267,9 @@ class ScannerNotifier extends Notifier<ScannerState> {
   /// Pulls the persisted job (works even if the engine restarted mid-scan).
   Future<void> _loadCompletedJob(String jobId) async {
     try {
-      final res = await ref
-          .read(engineIpcProvider)
-          .request('job.get', {'job_id': jobId});
+      final res = await ref.read(engineIpcProvider).request('job.get', {
+        'job_id': jobId,
+      });
       final map = (res as Map).cast<String, dynamic>();
       final job = (map['job'] as Map).cast<String, dynamic>();
       final findings = (map['findings'] as List? ?? [])
@@ -262,7 +277,7 @@ class ScannerNotifier extends Notifier<ScannerState> {
           .toList();
       final durationMs =
           (((job['updated_at'] as num?)?.toInt() ?? 0) * 1000) -
-              (((job['created_at'] as num?)?.toInt() ?? 0) * 1000);
+          (((job['created_at'] as num?)?.toInt() ?? 0) * 1000);
       state = ScannerState(
         jobId: jobId,
         jobState: job['state'] as String?,
@@ -332,9 +347,9 @@ class ScannerNotifier extends Notifier<ScannerState> {
 
   Future<void> restore(String blobId) async {
     try {
-      await ref
-          .read(engineIpcProvider)
-          .request('quarantine.restore', {'blob_id': blobId});
+      await ref.read(engineIpcProvider).request('quarantine.restore', {
+        'blob_id': blobId,
+      });
       await refreshQuarantine();
     } catch (e) {
       _patch(error: e.toString());
@@ -343,9 +358,9 @@ class ScannerNotifier extends Notifier<ScannerState> {
 
   Future<void> delete(String blobId) async {
     try {
-      await ref
-          .read(engineIpcProvider)
-          .request('quarantine.delete', {'blob_id': blobId});
+      await ref.read(engineIpcProvider).request('quarantine.delete', {
+        'blob_id': blobId,
+      });
       await refreshQuarantine();
     } catch (e) {
       _patch(error: e.toString());
@@ -371,8 +386,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
   void initState() {
     super.initState();
     final handed = ref.read(handedScanProvider)?.path;
-    _pathController.text = handed ??
-        '${Platform.environment['USERPROFILE'] ?? ''}\\Downloads';
+    _pathController.text =
+        handed ?? '${Platform.environment['USERPROFILE'] ?? ''}\\Downloads';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(scannerProvider.notifier).refreshQuarantine();
       // A scan may already be running (engine restart or the service resuming
@@ -395,37 +410,48 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       if (next != null) _pathController.text = next.path;
     });
     final st = ref.watch(scannerProvider);
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: SegmentedButton<int>(
-            segments: [
-              ButtonSegment(
+    return AppPage(
+      titleKey: 'nav.scanner',
+      subtitleKey: 'scanner.hint',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          // The plain scanner and the quarantine are two views of one job, so
+          // they are a segmented switch rather than two pages. It stays a
+          // `SegmentedButton` (not `AppFilterChips`) because it selects a view,
+          // it is not a filter.
+          Align(
+            alignment: AlignmentDirectional.center,
+            child: SegmentedButton<int>(
+              segments: <ButtonSegment<int>>[
+                ButtonSegment<int>(
                   value: 0,
                   label: Text(context.tr('nav.scanner')),
-                  icon: const Icon(Icons.bug_report)),
-              ButtonSegment(
+                  icon: const Icon(Icons.bug_report),
+                ),
+                ButtonSegment<int>(
                   value: 1,
                   label: Text(context.tr('scanner.tabQuarantine')),
-                  icon: const Icon(Icons.lock_outline)),
-            ],
-            selected: {_tab},
-            onSelectionChanged: (s) => setState(() => _tab = s.first),
+                  icon: const Icon(Icons.lock_outline),
+                ),
+              ],
+              selected: <int>{_tab},
+              onSelectionChanged: (s) => setState(() => _tab = s.first),
+            ),
           ),
-        ),
-        Expanded(
-          child: _tab == 0
-              ? _ScanTab(
-                  st: st,
-                  pathController: _pathController,
-                  quarantine: _quarantine,
-                  onQuarantineChanged: (v) =>
-                      setState(() => _quarantine = v ?? true),
-                )
-              : _QuarantineTab(st: st),
-        ),
-      ],
+          AppSpace.gapXl,
+          if (_tab == 0)
+            _ScanTab(
+              st: st,
+              pathController: _pathController,
+              quarantine: _quarantine,
+              onQuarantineChanged: (v) =>
+                  setState(() => _quarantine = v ?? true),
+            )
+          else
+            _QuarantineTab(st: st),
+        ],
+      ),
     );
   }
 }
@@ -444,114 +470,91 @@ class _ScanTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
+    final report = st.report;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppTextField(
+          labelKey: 'scanner.folder',
+          hint: r'C:\Users\...\Downloads',
+          controller: pathController,
+        ),
+        AppSpace.gapLg,
+        AppSwitchRow(
+          labelKey: 'scanner.autoQuarantine',
+          value: quarantine,
+          onChanged: (v) => onQuarantineChanged(v),
+        ),
+        AppSpace.gapLg,
         Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: pathController,
-                style: AppTheme.mono(size: 12),
-                decoration: InputDecoration(
-                    labelText: context.tr('scanner.folder'),
-                    hintText: r'C:\Users\...\Downloads'),
+          children: <Widget>[
+            // `busy` is the action in flight: it disables the button and swaps
+            // the play arrow for a spinner, so the old inline spinner is gone.
+            AppButton(
+              labelKey: 'scanner.scan',
+              icon: Icons.play_arrow,
+              busy: st.scanning,
+              onPressed: () => ref
+                  .read(scannerProvider.notifier)
+                  .scan(pathController.text.trim(), quarantine),
+            ),
+            if (st.scanning) ...<Widget>[
+              AppSpace.gapHMd,
+              AppButton.secondary(
+                context.tr('scanner.stop'),
+                icon: Icons.stop,
+                onPressed: () => ref.read(scannerProvider.notifier).stop(),
               ),
-            ),
-            const SizedBox(width: 8),
-            Checkbox(
-              value: quarantine,
-              onChanged: onQuarantineChanged,
-            ),
-            Text(context.tr('scanner.autoQuarantine'),
-                style: TextStyle(fontSize: 12, color: AppColors.text)),
+            ],
           ],
         ),
-        const SizedBox(height: 8),
-        Row(children: [
-          FilledButton.icon(
-            onPressed: st.scanning
-                ? null
-                : () => ref
-                    .read(scannerProvider.notifier)
-                    .scan(pathController.text.trim(), quarantine),
-            icon: const Icon(Icons.play_arrow),
-            label: Text(context.tr('scanner.scan')),
-          ),
-          const SizedBox(width: 8),
-          if (st.scanning)
-            OutlinedButton.icon(
-              onPressed: () => ref.read(scannerProvider.notifier).stop(),
-              icon: const Icon(Icons.stop),
-              label: Text(context.tr('scanner.stop')),
-            ),
-          const SizedBox(width: 12),
-          if (st.scanning)
-            const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2)),
-        ]),
-        if (st.error != null) ...[
-          const SizedBox(height: 8),
-          Text(st.error!,
-              style: TextStyle(color: AppColors.orange, fontSize: 12)),
+        if (st.error != null) ...<Widget>[
+          AppSpace.gapXl,
+          AppInlineNotice(message: st.error!, tone: AppNoticeTone.error),
         ],
-        if (st.scanning) ...[
-          const SizedBox(height: 16),
-          _ScanProgress(st: st),
-        ],
-        const SizedBox(height: 16),
-        if (st.report != null) ...[
+        if (st.scanning) ...<Widget>[AppSpace.gapXl, _ScanProgress(st: st)],
+        if (report != null) ...<Widget>[
+          AppSpace.gapXl,
           Text(
             context
                 .tr('scanner.stats')
-                .replaceAll('{scanned}', '${st.report!.filesScanned}')
-                .replaceAll('{skipped}', '${st.report!.filesSkipped}')
-                .replaceAll('{ms}', '${st.report!.durationMs}')
+                .replaceAll('{scanned}', '${report.filesScanned}')
+                .replaceAll('{skipped}', '${report.filesSkipped}')
+                .replaceAll('{ms}', '${report.durationMs}')
                 .replaceAll(
-                    '{stopped}',
-                    st.report!.stopped
-                        ? ' · ${context.tr('scanner.stoppedSuffix')}'
-                        : ''),
-            style: AppTheme.mono(size: 12, color: AppColors.muted),
-          ),
-          const SizedBox(height: 8),
-          if (st.report!.findings.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.green.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
-                border:
-                    Border.all(color: AppColors.green.withValues(alpha: 0.3)),
-              ),
-              child: Row(children: [
-                Icon(Icons.check_circle, color: AppColors.green),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                      context.tr('scanner.clean'),
-                      style: TextStyle(color: AppColors.text, fontSize: 13)),
+                  '{stopped}',
+                  report.stopped
+                      ? ' · ${context.tr('scanner.stoppedSuffix')}'
+                      : '',
                 ),
-              ]),
-            ),
-          for (final f in st.report!.findings) _FindingTile(finding: f),
-        ] else
-          Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              context.tr('scanner.hint'),
-              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+            style: AppTheme.mono(
+              size: AppTypography.caption,
+              color: AppColors.muted,
             ),
           ),
+          AppSpace.gapMd,
+          if (report.findings.isEmpty)
+            AppInlineNotice(
+              messageKey: 'scanner.clean',
+              icon: Icons.check_circle,
+              tone: AppNoticeTone.success,
+            )
+          else
+            for (final f in report.findings) ...<Widget>[
+              _FindingTile(finding: f),
+              AppSpace.gapMd,
+            ],
+        ],
       ],
     );
   }
 }
 
 /// Live job progress, driven by engine `progress` notifications (no polling).
+///
+/// Left as a hand-built bar rather than [AppMeter]: a meter is a labelled
+/// ratio, and this one is indeterminate ("preparing the queue", no total yet)
+/// and carries an icon the meter has no slot for.
 class _ScanProgress extends StatelessWidget {
   const _ScanProgress({required this.st});
   final ScannerState st;
@@ -559,49 +562,51 @@ class _ScanProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = st.pct.clamp(0, 100);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cyan.withValues(alpha: 0.35)),
-      ),
+    final queue = st.total > 0
+        ? context
+              .tr('scanner.queue')
+              .replaceAll('{scanned}', '${st.scanned}')
+              .replaceAll('{total}', '${st.total}')
+        : context.tr('scanner.queuePreparing');
+    final findings = context
+        .tr('scanner.findingsSoFar')
+        .replaceAll('{count}', '${st.findingsCount}');
+    final job = st.jobId;
+    return AppCard(
+      borderColor: AppColors.cyan,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Icon(Icons.radar, size: 16, color: AppColors.cyan),
-            const SizedBox(width: 8),
-            Text(
-              st.total > 0
-                  ? context
-                      .tr('scanner.queue')
-                      .replaceAll('{scanned}', '${st.scanned}')
-                      .replaceAll('{total}', '${st.total}')
-                  : context.tr('scanner.queuePreparing'),
-              style: TextStyle(color: AppColors.text, fontSize: 12.5),
-            ),
-            const Spacer(),
-            Text('$pct%',
-                style: AppTheme.mono(size: 12, color: AppColors.cyan)),
-          ]),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: st.total > 0 ? pct / 100 : null,
-              minHeight: 6,
-              backgroundColor: AppColors.background,
-              valueColor: AlwaysStoppedAnimation(AppColors.cyan),
-            ),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.radar, size: AppIconSize.xs, color: AppColors.cyan),
+              AppSpace.gapHMd,
+              Expanded(
+                child: AppText.body(queue, overflow: TextOverflow.ellipsis),
+              ),
+              AppSpace.gapHMd,
+              AppNumber(
+                '$pct%',
+                slot: AppTextSlot.caption,
+                color: AppColors.cyan,
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
+          AppSpace.gapMd,
+          LinearProgressIndicator(
+            value: st.total > 0 ? pct / 100 : null,
+            minHeight: AppSpace.sm,
+            color: AppColors.cyan,
+            backgroundColor: AppColors.surfaceSunken,
+            borderRadius: AppRadius.borderPill,
+          ),
+          AppSpace.gapMd,
           Text(
-            context
-                    .tr('scanner.findingsSoFar')
-                    .replaceAll('{count}', '${st.findingsCount}') +
-                (st.jobId != null ? ' · ${st.jobId}' : ''),
-            style: AppTheme.mono(size: 10, color: AppColors.muted),
+            job == null ? findings : '$findings · $job',
+            style: AppTheme.mono(
+              size: AppTypography.micro,
+              color: AppColors.muted,
+            ),
           ),
         ],
       ),
@@ -609,56 +614,85 @@ class _ScanProgress extends StatelessWidget {
   }
 }
 
+/// One finding: the path, the engine's reason as a severity pill, and the hash.
 class _FindingTile extends StatelessWidget {
   const _FindingTile({required this.finding});
   final ScanFinding finding;
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        finding.severity == 'critical' ? AppColors.red : AppColors.orange;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
+    final critical = finding.severity == 'critical';
+    final color = critical ? AppColors.red : AppColors.orange;
+    return AppCard(
+      borderColor: color,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Container(
-                width: 4,
-                height: 28,
-                decoration: BoxDecoration(
-                    color: color, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(finding.path,
-                  style: TextStyle(color: AppColors.text, fontSize: 12.5),
-                  overflow: TextOverflow.ellipsis),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          AppText.body(finding.path, overflow: TextOverflow.ellipsis),
+          AppSpace.gapSm,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AppBadge(
+              label: finding.reason,
+              tone: critical ? AppBadgeTone.error : AppBadgeTone.warning,
             ),
-          ]),
-          const SizedBox(height: 6),
-          Row(children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: color.withValues(alpha: 0.12),
+          ),
+          AppSpace.gapSm,
+          Text(
+            finding.sha256,
+            style: AppTheme.mono(
+              size: AppTypography.micro,
+              color: AppColors.muted,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuarantineRow extends ConsumerWidget {
+  const _QuarantineRow({required this.entry});
+  final QuarantineEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AppCard(
+      tight: true,
+      borderColor: entry.restored ? AppColors.border : AppColors.red,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: AppText.body(
+                  entry.originalPath,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              child: Text(finding.reason,
-                  style: TextStyle(color: color, fontSize: 10)),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(finding.sha256,
-                  style: AppTheme.mono(size: 10, color: AppColors.muted),
-                  overflow: TextOverflow.ellipsis),
-            ),
-          ]),
+              if (!entry.restored) ...<Widget>[
+                AppIconAction(
+                  icon: Icons.undo,
+                  color: AppColors.green,
+                  tooltip: context.tr('scanner.restore'),
+                  onPressed: () =>
+                      ref.read(scannerProvider.notifier).restore(entry.blobId),
+                ),
+                AppIconAction(
+                  icon: Icons.delete_forever,
+                  color: AppColors.red,
+                  tooltip: context.tr('scanner.deleteForever'),
+                  onPressed: () =>
+                      ref.read(scannerProvider.notifier).delete(entry.blobId),
+                ),
+              ] else
+                AppText.caption(context.tr('scanner.restored')),
+            ],
+          ),
+          AppSpace.gapXs,
+          _QuarantineMeta(entry: entry),
         ],
       ),
     );
@@ -672,81 +706,35 @@ class _QuarantineTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = st.quarantine;
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
-        Row(children: [
-          Text(
-              context
-                  .tr('scanner.quarantineCount')
-                  .replaceAll('{count}',
-                      '${items.where((e) => !e.restored).length}'),
-              style: TextStyle(
-                  color: AppColors.text, fontWeight: FontWeight.w700)),
-          const Spacer(),
-          OutlinedButton.icon(
+    final active = items.where((e) => !e.restored).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppSectionHeader(
+          title: context
+              .tr('scanner.quarantineCount')
+              .replaceAll('{count}', '$active'),
+          action: AppButton.secondary(
+            context.tr('common.refresh'),
+            icon: Icons.refresh,
             onPressed: () =>
                 ref.read(scannerProvider.notifier).refreshQuarantine(),
-            icon: const Icon(Icons.refresh, size: 16),
-            label: Text(context.tr('common.refresh')),
           ),
-        ]),
-        const SizedBox(height: 8),
+        ),
+        AppSpace.gapLg,
         if (items.isEmpty)
-          Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              context.tr('scanner.quarantineEmpty'),
-              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+          AppCard(
+            child: AppEmptyState(
+              icon: Icons.lock_outline,
+              titleKey: 'scanner.quarantineEmptyTitle',
+              bodyKey: 'scanner.quarantineEmpty',
             ),
-          ),
-        for (final e in items)
-          Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                  color: e.restored
-                      ? AppColors.border
-                      : AppColors.red.withValues(alpha: 0.4)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: Text(e.originalPath,
-                        style: TextStyle(
-                            color: AppColors.text, fontSize: 12),
-                        overflow: TextOverflow.ellipsis),
-                  ),
-                  if (!e.restored) ...[
-                    IconButton(
-                      tooltip: context.tr('scanner.restore'),
-                      icon: Icon(Icons.undo,
-                          size: 16, color: AppColors.green),
-                      onPressed: () => ref
-                          .read(scannerProvider.notifier)
-                          .restore(e.blobId),
-                    ),
-                    IconButton(
-                      tooltip: context.tr('scanner.deleteForever'),
-                      icon: Icon(Icons.delete_forever,
-                          size: 16, color: AppColors.red),
-                      onPressed: () =>
-                          ref.read(scannerProvider.notifier).delete(e.blobId),
-                    ),
-                  ] else
-                    Text(context.tr('scanner.restored'),
-                        style:
-                            TextStyle(color: AppColors.muted, fontSize: 10)),
-                ]),
-                _QuarantineMeta(entry: e),
-              ],
-            ),
-          ),
+          )
+        else
+          for (final e in items) ...<Widget>[
+            _QuarantineRow(entry: e),
+            AppSpace.gapMd,
+          ],
       ],
     );
   }

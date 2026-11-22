@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/network_models.dart';
+import 'package:mics_app/widgets/widgets.dart';
 
-final vulnProvider =
-    NotifierProvider<VulnNotifier, VulnState>(VulnNotifier.new);
+final vulnProvider = NotifierProvider<VulnNotifier, VulnState>(
+  VulnNotifier.new,
+);
 
 /// Live state of the vulnerability scan: it is a job (NVD rate-limits it to
 /// minutes), so the screen shows progress and can cancel instead of sitting on
@@ -38,7 +41,9 @@ class VulnState {
 
   /// A job is in flight while its state is not terminal.
   bool get scanning =>
-      jobState == 'running' || jobState == 'queued' || jobState == 'interrupted';
+      jobState == 'running' ||
+      jobState == 'queued' ||
+      jobState == 'interrupted';
 
   bool get cancelled => jobState == 'cancelled';
   bool get failed => jobState == 'failed';
@@ -65,15 +70,19 @@ class VulnNotifier extends Notifier<VulnState> {
   /// the service kept alive while this screen was closed).
   Future<void> attachRunningJob() async {
     try {
-      final jobs =
-          await ref.read(engineIpcProvider).request('job.list', {'limit': 10});
+      final jobs = await ref.read(engineIpcProvider).request('job.list', {
+        'limit': 10,
+      });
       final running = (jobs as List).cast<Map<String, dynamic>>().firstWhere(
-            (j) =>
-                j['kind'] == 'vuln_scan' &&
-                const {'running', 'queued', 'interrupted'}
-                    .contains(j['state'] as String?),
-            orElse: () => const {},
-          );
+        (j) =>
+            j['kind'] == 'vuln_scan' &&
+            const {
+              'running',
+              'queued',
+              'interrupted',
+            }.contains(j['state'] as String?),
+        orElse: () => const {},
+      );
       if (running.isEmpty) return;
       state = VulnState(
         results: state.results,
@@ -91,9 +100,9 @@ class VulnNotifier extends Notifier<VulnState> {
   Future<void> scan({int maxApps = 10}) async {
     state = VulnState(results: state.results, jobState: 'running');
     try {
-      final res = await ref
-          .read(engineIpcProvider)
-          .request('vuln.scan.start', {'max_apps': maxApps});
+      final res = await ref.read(engineIpcProvider).request('vuln.scan.start', {
+        'max_apps': maxApps,
+      });
       state = VulnState(
         results: state.results,
         jobId: (res as Map)['job_id'] as String?,
@@ -116,7 +125,7 @@ class VulnNotifier extends Notifier<VulnState> {
       checked: (p['scanned'] as num?)?.toInt() ?? state.checked,
       total: total,
       cveCount: (p['findings'] as num?)?.toInt() ?? state.cveCount,
-      // The phase labels the engine sends at the start and the end are not
+      // The first progress notification arrives before NVD has matched any
       // application names, so only keep one once the target list exists.
       current: total > 0 ? detail : null,
     );
@@ -133,13 +142,15 @@ class VulnNotifier extends Notifier<VulnState> {
   /// scan went, so a cancelled job still shows everything it checked.
   Future<void> _loadCompletedJob(String jobId) async {
     try {
-      final res = await ref
-          .read(engineIpcProvider)
-          .request('job.get', {'job_id': jobId});
+      final res = await ref.read(engineIpcProvider).request('job.get', {
+        'job_id': jobId,
+      });
       final map = (res as Map).cast<String, dynamic>();
       final job = (map['job'] as Map).cast<String, dynamic>();
       final findings = (map['findings'] as List? ?? [])
-          .map((f) => SoftwareVulns.fromJson((f as Map).cast<String, dynamic>()))
+          .map(
+            (f) => SoftwareVulns.fromJson((f as Map).cast<String, dynamic>()),
+          )
           .toList();
       state = VulnState(
         results: findings,
@@ -149,7 +160,9 @@ class VulnNotifier extends Notifier<VulnState> {
         total: (job['total'] as num?)?.toInt() ?? 0,
         checked: (job['processed'] as num?)?.toInt() ?? 0,
         cveCount: findings.fold<int>(
-            0, (sum, item) => sum + item.vulnerabilities.length),
+          0,
+          (sum, item) => sum + item.vulnerabilities.length,
+        ),
         current: null,
       );
     } catch (e) {
@@ -201,85 +214,51 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
   @override
   Widget build(BuildContext context) {
     final st = ref.watch(vulnProvider);
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            Text(context.tr('nav.vulns'),
-                style: TextStyle(
-                    color: AppColors.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800)),
-            const Spacer(),
-            FilledButton.icon(
-              onPressed: st.scanning
-                  ? null
-                  : () => ref.read(vulnProvider.notifier).scan(),
-              icon: const Icon(Icons.radar, size: 18),
-              label: Text(context.tr('vulns.scan')),
-            ),
-            if (st.scanning) ...[
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: () => ref.read(vulnProvider.notifier).stop(),
-                icon: const Icon(Icons.stop, size: 18),
-                label: Text(context.tr('vulns.cancel')),
-              ),
-            ],
-          ]),
+    return AppPage(
+      titleKey: 'nav.vulns',
+      subtitleKey: 'vulns.hint',
+      actions: <Widget>[
+        // Both actions live in the header: starting a scan and cancelling the
+        // one in flight are the page's two verbs, and the NVD job is minutes
+        // long, so cancelling must stay reachable wherever the page is scrolled.
+        AppButton(
+          labelKey: 'vulns.scan',
+          icon: Icons.radar,
+          onPressed: st.scanning
+              ? null
+              : () => ref.read(vulnProvider.notifier).scan(),
         ),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              context.tr('vulns.hint'),
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
-            ),
+        if (st.scanning)
+          AppButton.secondary(
+            context.tr('vulns.cancel'),
+            icon: Icons.stop,
+            onPressed: () => ref.read(vulnProvider.notifier).stop(),
           ),
-        ),
-        if (st.error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(st.error!,
-                  style: TextStyle(color: AppColors.orange, fontSize: 12)),
-            ),
-          ),
-        if (st.scanning) _VulnProgress(st: st),
-        if (st.cancelled)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(context.tr('vulns.cancelled'),
-                  style: TextStyle(color: AppColors.orange, fontSize: 12)),
-            ),
-          ),
-        Expanded(
-          child: st.scanning && st.results.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircularProgressIndicator(),
-                      SizedBox(height: 12),
-                      Text(context.tr('vulns.loading'),
-                          style: TextStyle(color: AppColors.muted)),
-                    ],
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    for (final item in st.results) _SoftwareCard(item: item),
-                  ],
-                ),
-        ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (st.error != null) ...<Widget>[
+            AppInlineNotice(message: st.error!, tone: AppNoticeTone.error),
+            AppSpace.gapXl,
+          ],
+          if (st.scanning) ...<Widget>[_VulnProgress(st: st), AppSpace.gapXl],
+          if (st.cancelled) ...<Widget>[
+            AppInlineNotice(
+              messageKey: 'vulns.cancelled',
+              tone: AppNoticeTone.warning,
+            ),
+            AppSpace.gapXl,
+          ],
+          if (st.scanning && st.results.isEmpty)
+            AppLoadingState(labelKey: 'vulns.loading')
+          else
+            for (final item in st.results) ...<Widget>[
+              _SoftwareCard(item: item),
+              AppSpace.gapMd,
+            ],
+        ],
+      ),
     );
   }
 }
@@ -292,67 +271,50 @@ class _VulnProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = st.pct.clamp(0, 100);
-    // Built here, not inline: the copy goes through context.tr (and the i18n
-    // lint requires any literal inside Text(...) to be interpolation only).
     final queue = st.total > 0
         ? context
-            .tr('vulns.progress')
-            .replaceAll('{done}', '${st.checked}')
-            .replaceAll('{total}', '${st.total}')
+              .tr('vulns.progress')
+              .replaceAll('{done}', '${st.checked}')
+              .replaceAll('{total}', '${st.total}')
         : context.tr('vulns.loading');
     final cves = context
         .tr('vulns.cvesSoFar')
         .replaceAll('{count}', '${st.cveCount}');
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cyan.withValues(alpha: 0.35)),
-      ),
+    final current = st.current;
+    return AppCard(
+      borderColor: AppColors.cyan,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Icon(Icons.radar, size: 16, color: AppColors.cyan),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                st.current != null
-                    ? context
-                        .tr('vulns.current')
-                        .replaceAll('{app}', st.current!)
-                    : context.tr('vulns.loading'),
-                style: TextStyle(color: AppColors.text, fontSize: 12.5),
-                overflow: TextOverflow.ellipsis,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.radar, size: AppIconSize.xs, color: AppColors.cyan),
+              AppSpace.gapHMd,
+              Expanded(
+                child: AppText.body(
+                  current == null
+                      ? context.tr('vulns.loading')
+                      : context
+                            .tr('vulns.current')
+                            .replaceAll('{app}', current),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text('$pct%',
-                style: AppTheme.mono(size: 12, color: AppColors.cyan)),
-          ]),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: st.total > 0 ? pct / 100 : null,
-              minHeight: 6,
-              backgroundColor: AppColors.background,
-              valueColor: AlwaysStoppedAnimation(AppColors.cyan),
-            ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '$queue · $cves',
-            style: AppTheme.mono(size: 10, color: AppColors.muted),
-          ),
+          AppSpace.gapLg,
+          // The queue position is a labelled ratio, so the shared meter draws
+          // it: label, percentage and bar in one place.
+          AppMeter(label: queue, value: pct / 100),
+          AppSpace.gapSm,
+          AppText.caption(cves),
         ],
       ),
     );
   }
 }
 
+/// One installed application and the CVEs matched against it.
 class _SoftwareCard extends StatelessWidget {
   const _SoftwareCard({required this.item});
   final SoftwareVulns item;
@@ -360,119 +322,143 @@ class _SoftwareCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vulns = item.vulnerabilities;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
           Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(children: [
-              Text(item.software,
-                  style: TextStyle(
-                      color: AppColors.text,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14)),
-              if (item.version.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Text(item.version,
-                    style: AppTheme.mono(size: 11, color: AppColors.cyan)),
-              ],
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: AppColors.border),
+            padding: AppSpace.card,
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: AppText.title(
+                    item.software,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                child: Text(
-                    item.fromCache
-                        ? context.tr('vulns.cache')
-                        : context.tr('vulns.live'),
+                if (item.version.isNotEmpty) ...<Widget>[
+                  AppSpace.gapHMd,
+                  Text(
+                    item.version,
                     style: AppTheme.mono(
-                        size: 9,
-                        color: item.fromCache
-                            ? AppColors.muted
-                            : AppColors.green)),
-              ),
-              const SizedBox(width: 8),
-              Text(
+                      size: AppTypography.caption,
+                      color: AppColors.cyan,
+                    ),
+                  ),
+                ],
+                AppSpace.gapHMd,
+                AppBadge(
+                  label: context.tr(
+                    item.fromCache ? 'vulns.cache' : 'vulns.live',
+                  ),
+                  tone: item.fromCache
+                      ? AppBadgeTone.neutral
+                      : AppBadgeTone.success,
+                ),
+                AppSpace.gapHMd,
+                Text(
                   context
                       .tr('vulns.count')
                       .replaceAll('{count}', '${vulns.length}'),
-                  style: AppTheme.mono(size: 11, color: AppColors.muted)),
-            ]),
-          ),
-          for (final v in vulns.take(5))
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: AppColors.border))),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 4,
-                    height: 30,
-                    decoration: BoxDecoration(
-                        color: cvssColor(v.cvss),
-                        borderRadius: BorderRadius.circular(2)),
+                  style: AppTheme.mono(
+                    size: AppTypography.caption,
+                    color: AppColors.muted,
                   ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 110,
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(v.cveId,
-                              style: AppTheme.mono(
-                                  size: 11, color: AppColors.text)),
-                          Text(
-                              context.tr('vulns.cvss').replaceAll(
-                                  '{score}', v.cvss.toStringAsFixed(1)),
-                              style: AppTheme.mono(
-                                  size: 10, color: cvssColor(v.cvss))),
-                          if (v.knownExploited)
-                            Tooltip(
-                              message: v.kevDue == null
-                                  ? context.tr('vulns.kevTooltipNoDue')
-                                  : context.tr('vulns.kevTooltip').replaceAll(
-                                      '{due}', v.kevDue!),
-                              child: Container(
-                                margin: const EdgeInsets.only(top: 3),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(
-                                      color: AppColors.red
-                                          .withValues(alpha: 0.7)),
-                                ),
-                                child: Text(context.tr('vulns.kev'),
-                                    style: AppTheme.mono(
-                                        size: 9, color: AppColors.red)),
-                              ),
-                            ),
-                        ]),
-                  ),
-                  Expanded(
-                    child: Text(v.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: AppColors.muted, fontSize: 11.5)),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
+          for (final v in vulns.take(5)) _VulnRow(vuln: v),
         ],
       ),
+    );
+  }
+}
+
+/// One CVE: the id and its score, the exploited-in-the-wild flag, and the
+/// description. The 4 px rule on the start edge carries the score's hue.
+class _VulnRow extends StatelessWidget {
+  const _VulnRow({required this.vuln});
+  final Vuln vuln;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = cvssColor(vuln.cvss);
+    final due = vuln.kevDue;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppDivider(),
+        Padding(
+          padding: AppSpace.cardTight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                width: AppSpace.xs,
+                height: AppIconSize.lg,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: AppRadius.borderXs,
+                ),
+              ),
+              AppSpace.gapHMd,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          vuln.cveId,
+                          style: AppTheme.mono(
+                            size: AppTypography.caption,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        AppSpace.gapHMd,
+                        Text(
+                          context
+                              .tr('vulns.cvss')
+                              .replaceAll(
+                                '{score}',
+                                vuln.cvss.toStringAsFixed(1),
+                              ),
+                          style: AppTheme.mono(
+                            size: AppTypography.micro,
+                            color: color,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (vuln.knownExploited) ...<Widget>[
+                      AppSpace.gapXs,
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Tooltip(
+                          message: due == null
+                              ? context.tr('vulns.kevTooltipNoDue')
+                              : context
+                                    .tr('vulns.kevTooltip')
+                                    .replaceAll('{due}', due),
+                          child: AppBadge.error(context.tr('vulns.kev')),
+                        ),
+                      ),
+                    ],
+                    AppSpace.gapXs,
+                    AppText.caption(
+                      vuln.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

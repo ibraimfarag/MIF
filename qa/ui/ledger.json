@@ -73,7 +73,7 @@
       "OutlinedButton(Refresh)",
       "SegmentedButton<int>(Malware Scanner)",
       "TextField(C:\\Users\\...\\Downloads)",
-      "_SelectionKeepAlive/Checkbox"
+      "_ScanTab/Switch"
     ],
     "screens.settings": [
       "DropdownButton<AppLang>(العربية)",
