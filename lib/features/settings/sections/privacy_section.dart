@@ -6,6 +6,7 @@ import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/sync/sync_status.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/widgets.dart';
+
 import '../settings_sections.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/settings_text_field.dart';
@@ -47,7 +48,8 @@ class PrivacySection extends ConsumerWidget {
                 ? s.syncIntervalHours
                 : 6,
             items: <AppSelectItem<int>>[
-              for (final hours in _syncHours) AppSelectItem<int>(hours, '$hours h'),
+              for (final hours in _syncHours)
+                AppSelectItem<int>(hours, '$hours h'),
             ],
             onChanged: (value) {
               if (value != null) notifier.setSyncHours(value);
@@ -133,20 +135,12 @@ class SyncLive extends ConsumerWidget {
     final color = status.online ? AppColors.green : AppColors.orange;
     final text = status.neverSynced
         ? context.tr('sync.never')
-        : context
-            .tr('sync.intel')
-            .replaceAll('{age}', status.ageLabel);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-      const SizedBox(width: 6),
-      Text(
-        '${status.online ? context.tr('sync.online') : context.tr('sync.offline')}'
-        ' · $text · ${context.tr('sync.hashes').replaceAll('{count}', '${status.iocHashes}')}',
-        style: TextStyle(color: AppColors.muted, fontSize: 10.5),
-      ),
-    ]);
+        : context.tr('sync.intel').replaceAll('{age}', status.ageLabel);
+    return AppSeverityDot(
+      color: color,
+      label:
+          '${status.online ? context.tr('sync.online') : context.tr('sync.offline')}'
+          ' · $text · ${context.tr('sync.hashes').replaceAll('{count}', '${status.iocHashes}')}',
+    );
   }
 }

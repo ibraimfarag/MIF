@@ -5,6 +5,7 @@ import 'package:mics_app/core/ipc/package_integrity.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/widgets.dart';
+
 import '../settings_sections.dart';
 import '../widgets/settings_layout.dart';
 
@@ -30,13 +31,13 @@ class AboutSection extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text('MI CS — Mourad Ibrahim Cyber Security',
-                  style: TextStyle(color: AppColors.text, fontSize: 12.5)),
+              AppText.body('MI CS — Mourad Ibrahim Cyber Security'),
               AppSpace.gapXs,
               AppText.caption(context.tr('app.tagline')),
               AppSpace.gapXs,
-              Text('GPL-3.0-or-later · no telemetry · offline-first',
-                  style: TextStyle(color: AppColors.muted, fontSize: 10.5)),
+              AppText.caption(
+                'GPL-3.0-or-later · no telemetry · offline-first',
+              ),
             ],
           ),
         ),
@@ -90,27 +91,23 @@ class IntegrityLine extends ConsumerWidget {
         break;
     }
 
-    final line = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(copy, style: TextStyle(color: color, fontSize: 10.5)),
-        ),
-      ],
-    );
-    if (!integrity.warns) return line;
-    // The notice wears the error banner's pair - orange on the red 8 % fill -
-    // which is the contrast the audit already measures.
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: AppColors.red.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.red.withValues(alpha: 0.4)),
-      ),
-      child: line,
+    if (!integrity.warns) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: AppIconSize.xs, color: color),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(child: AppText.caption(copy, color: color)),
+        ],
+      );
+    }
+    // The alert wears the warning pair — `warningWash` under the body ink, the
+    // hue in the icon — so every colour of it is a pair the audit measures
+    // instead of a blend composed here.
+    return AppInlineNotice(
+      tone: AppNoticeTone.warning,
+      message: copy,
+      icon: icon,
     );
   }
 }

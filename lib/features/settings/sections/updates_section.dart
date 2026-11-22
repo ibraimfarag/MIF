@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/widgets.dart';
+
 import '../settings_sections.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/settings_text_field.dart';
@@ -81,7 +83,11 @@ class UpdatesSection extends ConsumerWidget {
 
 /// Update flow: check → show version + notes → download → apply.
 class UpdatePanel extends ConsumerStatefulWidget {
-  const UpdatePanel({super.key, required this.manifestUrl, required this.channel});
+  const UpdatePanel({
+    super.key,
+    required this.manifestUrl,
+    required this.channel,
+  });
   final String manifestUrl;
   final String channel;
 
@@ -124,14 +130,15 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
           .request('update.download', null, const Duration(minutes: 10));
       await ref.read(engineIpcProvider).request('update.apply');
       if (!mounted) return;
-      messenger.showSnackBar(
-          SnackBar(content: Text(context.tr('update.installed'))));
+      showSettingsSnack(messenger, context.tr('update.installed'));
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '$e');
-      messenger.showSnackBar(SnackBar(
-          content: Text('${context.tr('update.failed')}: $e'),
-          backgroundColor: AppColors.red.withValues(alpha: 0.85)));
+      showSettingsSnack(
+        messenger,
+        '${context.tr('update.failed')}: $e',
+        error: true,
+      );
     } finally {
       if (mounted) setState(() => _installing = false);
     }
@@ -150,84 +157,102 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          OutlinedButton.icon(
-            onPressed: _checking ? null : _check,
-            icon: _checking
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.cloud_download_outlined, size: 16),
-            label: Text(context.tr('settings.checkNow')),
-          ),
-          const SizedBox(width: 10),
-          Text(widget.channel,
-              style: AppTheme.mono(size: 10, color: AppColors.muted)),
-        ]),
-        if (_error != null) ...[
-          const SizedBox(height: 8),
-          Text(_error!, style: TextStyle(color: AppColors.orange, fontSize: 11)),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            AppButton.secondary(
+              context.tr('settings.checkNow'),
+              icon: Icons.cloud_download_outlined,
+              busy: _checking,
+              onPressed: _check,
+            ),
+            const SizedBox(width: AppSpace.md),
+            Text(
+              widget.channel,
+              style: AppTheme.mono(
+                size: AppTypography.micro,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+        ),
+        if (_error != null) ...<Widget>[
+          AppSpace.gapMd,
+          AppText.caption(_error!, color: AppColors.orange),
         ],
-        if (status == 'disabled') ...[
-          const SizedBox(height: 8),
+        if (status == 'disabled') ...<Widget>[
+          AppSpace.gapMd,
           // The engine's own reason: the only way to reach this state is the
           // MICS_UPDATE_MANIFEST_URL=off hook, and inventing a second wording for
           // it here would be one more sentence to keep true.
-          Text(_info?['detail']?.toString() ?? '',
-              style: TextStyle(color: AppColors.muted, fontSize: 11)),
+          AppText.caption(
+            _info?['detail']?.toString() ?? '',
+            color: AppColors.muted,
+          ),
         ],
-        if (status != null && status != 'disabled' && feed.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text('${context.tr('settings.manifestUrl')}: $feed',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.mono(size: 10, color: AppColors.muted)),
-        ],
-        if (status == 'up_to_date') ...[
-          const SizedBox(height: 8),
-          Row(children: [
-            Icon(Icons.check_circle, size: 14, color: AppColors.green),
-            const SizedBox(width: 6),
-            Text(
-                '${context.tr('update.upToDate')} · '
-                '${context.tr('update.current').replaceAll('{version}', current)}',
-                style: TextStyle(color: AppColors.text, fontSize: 11.5)),
-          ]),
-        ],
-        if (status == 'available') ...[
-          const SizedBox(height: 8),
+        if (status != null &&
+            status != 'disabled' &&
+            feed.isNotEmpty) ...<Widget>[
+          AppSpace.gapSm,
           Text(
-              context
-                  .tr('update.available')
-                  .replaceAll('{version}', latest),
-              style: TextStyle(
-                  color: AppColors.cyan,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(context.tr('update.current').replaceAll('{version}', current),
-              style: AppTheme.mono(size: 10.5, color: AppColors.muted)),
-          if (notes.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(context.tr('update.notes'),
-                style: TextStyle(color: AppColors.text, fontSize: 11)),
-            Text(notes,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: AppColors.muted, fontSize: 10.5)),
+            '${context.tr('settings.manifestUrl')}: $feed',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.mono(
+              size: AppTypography.micro,
+              color: AppColors.muted,
+            ),
+          ),
+        ],
+        if (status == 'up_to_date') ...<Widget>[
+          AppSpace.gapMd,
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.check_circle,
+                size: AppIconSize.xs,
+                color: AppColors.green,
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: AppText.caption(
+                  '${context.tr('update.upToDate')} · '
+                  '${context.tr('update.current').replaceAll('{version}', current)}',
+                  color: AppColors.text,
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (status == 'available') ...<Widget>[
+          AppSpace.gapMd,
+          AppText.label(
+            context.tr('update.available').replaceAll('{version}', latest),
+            color: AppColors.cyan,
+          ),
+          AppSpace.gapXs,
+          Text(
+            context.tr('update.current').replaceAll('{version}', current),
+            style: AppTheme.mono(
+              size: AppTypography.caption,
+              color: AppColors.muted,
+            ),
+          ),
+          if (notes.isNotEmpty) ...<Widget>[
+            AppSpace.gapSm,
+            AppText.caption(context.tr('update.notes'), color: AppColors.text),
+            AppText.caption(
+              notes,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: _installing ? null : _install,
-            icon: _installing
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.system_update_alt, size: 16),
-            label: Text(context.tr('update.download')),
+          AppSpace.gapMd,
+          AppButton.primary(
+            context.tr('update.download'),
+            icon: Icons.system_update_alt,
+            busy: _installing,
+            onPressed: _install,
           ),
         ],
       ],

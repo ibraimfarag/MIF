@@ -6,6 +6,7 @@ import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/widgets.dart';
+
 import '../settings_sections.dart';
 import '../widgets/settings_layout.dart';
 
@@ -15,11 +16,7 @@ import '../widgets/settings_layout.dart';
 /// This is the section a user is sent to when the app says «engine missing», so
 /// everything the engine said about a refusal is here, in its own words.
 class EngineSection extends ConsumerWidget {
-  const EngineSection({
-    super.key,
-    required this.highlight,
-    required this.ipc,
-  });
+  const EngineSection({super.key, required this.highlight, required this.ipc});
 
   final String? highlight;
   final EngineIpc ipc;
@@ -35,7 +32,10 @@ class EngineSection extends ConsumerWidget {
           highlight: highlight,
           child: SelectableText(
             ipc.resolveEnginePath(),
-            style: AppTheme.mono(size: 11, color: AppColors.cyan),
+            style: AppTheme.mono(
+              size: AppTypography.caption,
+              color: AppColors.cyan,
+            ),
           ),
         ),
         settingsField(
@@ -126,7 +126,10 @@ class EngineSection extends ConsumerWidget {
               AppSpace.gapXs,
               SelectableText(
                 r'C:\ProgramData\MICS\settings.json',
-                style: AppTheme.mono(size: 10.5, color: AppColors.muted),
+                style: AppTheme.mono(
+                  size: AppTypography.caption,
+                  color: AppColors.muted,
+                ),
               ),
             ],
           ),
@@ -161,15 +164,22 @@ class EngineFailureLine extends StatelessWidget {
           return const SizedBox.shrink();
         }
         return Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.only(top: AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(context.tr('settings.engine.lastError'),
-                  style: TextStyle(color: AppColors.red, fontSize: 12)),
-              const SizedBox(height: 3),
-              SelectableText(reason,
-                  style: AppTheme.mono(size: 11, color: AppColors.muted)),
+            children: <Widget>[
+              AppText.body(
+                context.tr('settings.engine.lastError'),
+                color: AppColors.red,
+              ),
+              AppSpace.gapXs,
+              SelectableText(
+                reason,
+                style: AppTheme.mono(
+                  size: AppTypography.caption,
+                  color: AppColors.muted,
+                ),
+              ),
             ],
           ),
         );
@@ -194,58 +204,54 @@ class HelperCardState extends ConsumerState<HelperCard> {
 
   @override
   Widget build(BuildContext context) {
-    final status =
-        ref.watch(helperStatusProvider).value ?? HelperStatus.empty;
+    final status = ref.watch(helperStatusProvider).value ?? HelperStatus.empty;
     final color = status.usable
         ? AppColors.green
         : status.installed
-            ? AppColors.orange
-            : AppColors.muted;
+        ? AppColors.orange
+        : AppColors.muted;
     final state = context.tr('helper.state.${helperStateKey(status)}');
     final version = status.version == null ? '' : ' · v${status.version}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          Icon(
-            status.usable ? Icons.verified_user : Icons.shield_outlined,
-            size: 14,
-            color: color,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              '${context.tr('helper.title')}: $state$version',
-              style: TextStyle(color: color, fontSize: 12),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Icon(
+              status.usable ? Icons.verified_user : Icons.shield_outlined,
+              size: AppIconSize.xs,
+              color: color,
             ),
-          ),
-        ]),
-        const SizedBox(height: 6),
-        Text(
-          context.tr('helper.hint'),
-          style: TextStyle(color: AppColors.muted, fontSize: 10.5),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: AppText.body(
+                '${context.tr('helper.title')}: $state$version',
+                color: color,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, children: [
-          FilledButton.icon(
-            onPressed: _busy ? null : () => _run(install: true),
-            icon: _busy
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.admin_panel_settings_outlined, size: 16),
-            label: Text(context.tr(
-                status.installed ? 'helper.repair' : 'helper.install')),
-          ),
-          if (status.installed)
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _run(install: false),
-              icon: const Icon(Icons.delete_outline, size: 16),
-              label: Text(context.tr('helper.remove')),
+        AppSpace.gapSm,
+        AppText.caption(context.tr('helper.hint'), color: AppColors.muted),
+        AppSpace.gapMd,
+        Wrap(
+          spacing: AppSpace.md,
+          children: <Widget>[
+            AppButton.primary(
+              context.tr(status.installed ? 'helper.repair' : 'helper.install'),
+              icon: Icons.admin_panel_settings_outlined,
+              busy: _busy,
+              onPressed: () => _run(install: true),
             ),
-        ]),
+            if (status.installed)
+              AppButton.secondary(
+                context.tr('helper.remove'),
+                icon: Icons.delete_outline,
+                onPressed: () => _run(install: false),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -261,7 +267,9 @@ class HelperCardState extends ConsumerState<HelperCard> {
   Future<void> _run({required bool install}) async {
     final messenger = ScaffoldMessenger.of(context);
     final notifier = ref.read(helperStatusProvider.notifier);
-    final done = context.tr(install ? 'helper.installDone' : 'helper.removeDone');
+    final done = context.tr(
+      install ? 'helper.installDone' : 'helper.removeDone',
+    );
     setState(() => _busy = true);
     try {
       if (install) {
@@ -269,12 +277,9 @@ class HelperCardState extends ConsumerState<HelperCard> {
       } else {
         await notifier.remove();
       }
-      messenger.showSnackBar(SnackBar(content: Text(done)));
+      showSettingsSnack(messenger, done);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
-        content: Text('$e', maxLines: 3, overflow: TextOverflow.ellipsis),
-        backgroundColor: AppColors.red.withValues(alpha: 0.85),
-      ));
+      showSettingsSnack(messenger, '$e', error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

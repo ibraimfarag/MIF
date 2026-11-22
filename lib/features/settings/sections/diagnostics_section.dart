@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/crash_reports.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/crash_models.dart';
+import 'package:mics_app/widgets/widgets.dart';
+
 import '../settings_sections.dart';
 import '../widgets/settings_layout.dart';
 
@@ -14,10 +17,7 @@ import '../widgets/settings_layout.dart';
 /// engine writes locally; the id is what support asks for, and the report is the
 /// only thing here that is never sent anywhere.
 class DiagnosticsSection extends ConsumerWidget {
-  const DiagnosticsSection({
-    super.key,
-    required this.highlight,
-  });
+  const DiagnosticsSection({super.key, required this.highlight});
 
   final String? highlight;
 
@@ -74,8 +74,9 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
       _open = null;
     });
     try {
-      final report =
-          await ref.read(crashReportsProvider.notifier).open(row.bugId);
+      final report = await ref
+          .read(crashReportsProvider.notifier)
+          .open(row.bugId);
       if (!mounted || _openId != row.bugId) return;
       setState(() => _open = report);
     } catch (e) {
@@ -84,7 +85,7 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
         _openId = null;
         _open = null;
       });
-      _failed(messenger, '$failed: $e');
+      showSettingsSnack(messenger, '$failed: $e', error: true);
     }
   }
 
@@ -94,9 +95,9 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
     final failed = context.tr('diagnostics.copyFailed');
     try {
       await Clipboard.setData(ClipboardData(text: report.pasteText));
-      _inform(messenger, copied);
+      showSettingsSnack(messenger, copied);
     } catch (e) {
-      _failed(messenger, '$failed: $e');
+      showSettingsSnack(messenger, '$failed: $e', error: true);
     }
   }
 
@@ -112,47 +113,37 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
           _open = null;
         });
       }
-      _inform(messenger, done);
+      showSettingsSnack(messenger, done);
     } catch (e) {
-      _failed(messenger, '$e');
+      showSettingsSnack(messenger, '$e', error: true);
     }
-  }
-
-  /// The messengers are handed in from a frame that had a `BuildContext`: no
-  /// context is touched after an await.
-  void _inform(ScaffoldMessengerState messenger, String message) {
-    messenger.showSnackBar(SnackBar(
-      content: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
-    ));
-  }
-
-  void _failed(ScaffoldMessengerState messenger, String message) {
-    messenger.showSnackBar(SnackBar(
-      content: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
-      backgroundColor: AppColors.red.withValues(alpha: 0.85),
-    ));
   }
 
   @override
   Widget build(BuildContext context) {
-    return ref.watch(crashReportsProvider).when(
+    return ref
+        .watch(crashReportsProvider)
+        .when(
           loading: () => const Padding(
-            padding: EdgeInsets.symmetric(vertical: 4),
+            padding: EdgeInsets.symmetric(vertical: AppSpace.xs),
             child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2)),
+              width: AppIconSize.xs,
+              height: AppIconSize.xs,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
           ),
-          error: (e, _) => Text(
+          error: (e, _) => AppText.caption(
             '${context.tr('diagnostics.loadFailed')}: $e',
-            style: TextStyle(color: AppColors.orange, fontSize: 11),
+            color: AppColors.orange,
           ),
           data: (reports) => reports.isEmpty
-              ? Text(context.tr('diagnostics.empty'),
-                  style: TextStyle(color: AppColors.muted, fontSize: 11.5))
+              ? AppText.caption(
+                  context.tr('diagnostics.empty'),
+                  color: AppColors.muted,
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [for (final row in reports) _row(row)],
+                  children: <Widget>[for (final row in reports) _row(row)],
                 ),
         );
   }
@@ -161,75 +152,106 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
     final open = _openId == row.bugId;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+      children: <Widget>[
         ListTile(
           contentPadding: EdgeInsets.zero,
           onTap: () => _toggle(row),
-          leading: Icon(_icon(row.kind), size: 18, color: _kindColor(row.kind)),
-          title: Text(row.bugId,
-              style: AppTheme.mono(size: 11.5, color: AppColors.text)),
+          leading: Icon(
+            _icon(row.kind),
+            size: AppIconSize.xs,
+            color: _kindColor(row.kind),
+          ),
+          title: Text(
+            row.bugId,
+            style: AppTheme.mono(
+              size: AppTypography.caption,
+              color: AppColors.text,
+            ),
+          ),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(row.message,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.muted, fontSize: 11)),
-              const SizedBox(height: 2),
-              Text(_meta(row),
-                  style: AppTheme.mono(size: 10, color: AppColors.muted)),
+            children: <Widget>[
+              AppText.caption(
+                row.message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                color: AppColors.muted,
+              ),
+              const SizedBox(height: AppSpace.xxs),
+              Text(
+                _meta(row),
+                style: AppTheme.mono(
+                  size: AppTypography.micro,
+                  color: AppColors.muted,
+                ),
+              ),
             ],
           ),
-          trailing: Icon(open ? Icons.expand_less : Icons.expand_more,
-              size: 18, color: AppColors.muted),
+          trailing: Icon(
+            open ? Icons.expand_less : Icons.expand_more,
+            size: AppIconSize.xs,
+            color: AppColors.muted,
+          ),
         ),
-        if (open)
-          _open == null ? _opening() : _detail(_open!),
-        const Divider(height: 8),
+        if (open) _open == null ? _opening() : _detail(_open!),
+        const AppDivider(),
       ],
     );
   }
 
   Widget _opening() => const Padding(
-        padding: EdgeInsets.only(left: 2, top: 2, bottom: 8),
-        child: SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2)),
-      );
+    padding: EdgeInsetsDirectional.only(
+      start: AppSpace.xxs,
+      top: AppSpace.xxs,
+      bottom: AppSpace.md,
+    ),
+    child: SizedBox(
+      width: AppIconSize.xs,
+      height: AppIconSize.xs,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    ),
+  );
 
   /// The whole report as the user will paste it - the first line is the bug id
   /// - with the two actions the section promises.
   Widget _detail(CrashReport report) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 2, bottom: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SelectableText(report.pasteText,
-              style: AppTheme.mono(size: 10.5, color: AppColors.text)),
-          const SizedBox(height: 4),
-          Row(children: [
-            IconButton(
-              tooltip: context.tr('diagnostics.copy'),
-              onPressed: () => _copy(report),
-              icon: const Icon(Icons.copy_all_outlined, size: 16),
-              color: AppColors.cyan,
-            ),
-            IconButton(
-              tooltip: context.tr('diagnostics.delete'),
-              onPressed: () => _delete(report.bugId),
-              icon: const Icon(Icons.delete_outline, size: 16),
-              color: AppColors.red,
-            ),
-          ]),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.xxs, bottom: AppSpace.md),
+      child: SizedBox(
+        width: double.infinity,
+        child: AppCard(
+          variant: AppCardVariant.sunken,
+          padding: AppSpace.cardTight,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SelectableText(
+                report.pasteText,
+                style: AppTheme.mono(
+                  size: AppTypography.caption,
+                  color: AppColors.text,
+                ),
+              ),
+              AppSpace.gapXs,
+              Row(
+                children: <Widget>[
+                  AppIconAction(
+                    tooltip: context.tr('diagnostics.copy'),
+                    onPressed: () => _copy(report),
+                    icon: Icons.copy_all_outlined,
+                    color: AppColors.cyan,
+                  ),
+                  AppIconAction(
+                    tooltip: context.tr('diagnostics.delete'),
+                    onPressed: () => _delete(report.bugId),
+                    icon: Icons.delete_outline,
+                    color: AppColors.red,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -245,16 +267,16 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
   }
 
   IconData _icon(String kind) => switch (kind) {
-        'panic' => Icons.error_outline,
-        'unclean-exit' => Icons.power_off,
-        'hang' => Icons.hourglass_bottom,
-        _ => Icons.bug_report_outlined,
-      };
+    'panic' => Icons.error_outline,
+    'unclean-exit' => Icons.power_off,
+    'hang' => Icons.hourglass_bottom,
+    _ => Icons.bug_report_outlined,
+  };
 
   Color _kindColor(String kind) => switch (kind) {
-        'panic' => AppColors.red,
-        'unclean-exit' => AppColors.orange,
-        'hang' => AppColors.yellow,
-        _ => AppColors.muted,
-      };
+    'panic' => AppColors.red,
+    'unclean-exit' => AppColors.orange,
+    'hang' => AppColors.yellow,
+    _ => AppColors.muted,
+  };
 }

@@ -13,10 +13,11 @@ worst remaining drift, and the one this document used to leave unnamed: type siz
 12.5 and 15, radii 11 and 20, spacing 9/10/18, one hand-built `TextStyle` per label), the
 shell's own chrome (`app_shell.dart`: the three traffic-light hexes, a notification card
 built by hand at radius 12 where `AppCard` is 14, a `Color.lerp(...)` tint no audit can
-name), and five of the ten `lib/features/settings/sections/` files — `about`,
-`diagnostics`, `engine`, `privacy`, `updates`, which hold sixteen font sizes, five
-recomposed tints, seven raw insets and two radii between them. The thirteen routed
-screens are done, and `test/ui_type_scale_test.dart` pins the scale they read.
+name). The thirteen routed screens are done — all ten
+`lib/features/settings/sections/` files with them (the last five, `about` through
+`updates`, held sixteen font sizes, five recomposed tints, seven raw insets and two
+radii between them; all of that is gone) — and `test/ui_type_scale_test.dart` pins
+the scale they read. The tray and the shell chrome above are everything left.
 
 ## The rule
 
