@@ -87,16 +87,20 @@ class Mounted {
 /// first - with empty tables - renders raw keys (`settings.dnd`) until
 /// something rebuilds it. That startup ordering is worth its own test; here it
 /// would only make every label depend on which future won, so the harness
-/// starts from the steady state.
+/// starts from the steady state — including past the first-run welcome
+/// (`shell.onboarded`): a test that wants the *first run* passes `prefs: {}`
+/// and the shell opens its welcome over the same chrome.
 Future<Mounted> openScreen(
   WidgetTester tester,
   Widget screen, {
   FakeEngine? engine,
   List<String> otherRoutes = const [],
   I18nLoader Function()? i18n,
+  Map<String, Object>? prefs,
 }) async {
   // ignore: invalid_use_of_visible_for_testing_member
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(
+      prefs ?? <String, Object>{'shell.onboarded': true});
   mockWindowChannels();
   final fake = engine ?? FakeEngine();
   tester.view.physicalSize = _viewport;

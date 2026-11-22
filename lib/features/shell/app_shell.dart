@@ -21,6 +21,7 @@ import 'shell_prefs.dart';
 import 'shortcut_help.dart';
 import 'shortcuts.dart';
 import 'sidebar.dart';
+import 'welcome_flow.dart';
 
 /// MI CS shell — the window chrome (traffic lights, drag area), the grouped
 /// module sidebar, the header controls, and the overlays they open (the command
@@ -60,6 +61,10 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   /// close-overlay shortcut.
   bool _panelOpen = false;
 
+  /// True while the first-run welcome is up. It opens once, from the stored
+  /// preference, and every exit marks it shown (see `_closeWelcome`).
+  bool _welcomeOpen = false;
+
   /// Ids run from the palette this session, most recent first.
   final List<String> _recent = <String>[];
 
@@ -88,9 +93,14 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     super.dispose();
   }
 
-  /// Reads the two remembered window-chrome choices. Async and unawaited: the
+  /// Reads the remembered window-chrome choices. Async and unawaited: the
   /// shell paints expanded and all-groups-open for the frame or two this takes,
   /// which is the same state a first start has.
+  ///
+  /// The welcome opens only when the store answers: a start with no preference
+  /// store (a locked-down profile, a widget test) cannot remember that the
+  /// welcome was shown, so it would nag on every start — the shell does not
+  /// open it there at all.
   Future<void> _restorePrefs() async {
     try {
       final prefs = await ShellPrefs.load();
@@ -98,6 +108,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
       setState(() {
         _sidebarCollapsed = prefs.sidebarCollapsed;
         _collapsedGroups = prefs.collapsedGroups;
+        _welcomeOpen = !prefs.onboarded;
       });
     } catch (_) {
       // No preference store (a locked-down profile, a widget test): expanded and
@@ -168,6 +179,11 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
                     onClose: _closePalette,
                   ),
                 ),
+              // The first-run welcome is the topmost overlay: nothing else can
+              // be open on the start it appears on, and every exit marks it
+              // shown.
+              if (_welcomeOpen)
+                Positioned.fill(child: WelcomeFlow(onClose: _closeWelcome)),
             ],
           ),
         ),
@@ -335,6 +351,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   void _closeOverlays() {
     if (_paletteOpen) _closePalette();
     if (_panelOpen) _closeNotifications();
+    if (_welcomeOpen) _closeWelcome();
   }
 
   void _runEntry(PaletteEntry entry) {
@@ -366,6 +383,17 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     // The panel's own focus node is going away, so focus has to come back
     // here — the same hand-back the palette does.
     _rootFocus.requestFocus();
+  }
+
+  /// Every exit from the welcome — the last step, the skip button, Escape, the
+  /// scrim — ends here, so it is the one place that marks it shown. The write
+  /// is best-effort like the other shell preferences: a failed write costs the
+  /// welcome at the next start, not the click.
+  void _closeWelcome() {
+    if (!_welcomeOpen) return;
+    setState(() => _welcomeOpen = false);
+    _rootFocus.requestFocus();
+    _remember(ShellPrefs.saveOnboarded());
   }
 
   // ---------------- sidebar state ----------------
@@ -484,10 +512,16 @@ class _TrafficLightState extends State<_TrafficLight> {
             shape: BoxShape.circle,
             color: _hover ? widget.color : widget.color.withValues(alpha: 0.55),
             border: Border.all(
-                color: AppColors.border.withValues(alpha: 0.6), width: 0.5),
+              color: AppColors.border.withValues(alpha: 0.6),
+              width: 0.5,
+            ),
           ),
           child: _hover
-              ? Icon(Icons.close, size: 8, color: Colors.black.withValues(alpha: 0.55))
+              ? Icon(
+                  Icons.close,
+                  size: 8,
+                  color: Colors.black.withValues(alpha: 0.55),
+                )
               : null,
         ),
       ),

@@ -184,8 +184,11 @@ Future<Uint8List> _render(
   required bool shell,
   FakeEngine? engine,
 }) async {
+  // The steady state: past the first-run welcome, so the captures paint the
+  // shell the operator sees on an ordinary start.
+  const steadyPrefs = <String, Object>{'shell.onboarded': true};
   // ignore: invalid_use_of_visible_for_testing_member
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(steadyPrefs);
   mockWindowChannels();
 
   (mode == VisualMode.dark ? AppColors.applyDark : AppColors.applyLight)();

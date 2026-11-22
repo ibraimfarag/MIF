@@ -19,7 +19,7 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 | Languages | 2 languages, 38 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
-| Dart tests | 35 files | 177 declared cases (a floor: loops add more at run time) | `flutter.test` step |
+| Dart tests | 36 files | 180 declared cases (a floor: loops add more at run time) | `flutter.test` step |
 | Engine tests | 26 modules | 219 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
@@ -245,8 +245,9 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/version_agreement_test.dart` | 2 |
 | `test/vuln_model_test.dart` | 3 |
 | `test/vuln_screen_test.dart` | 2 |
+| `test/welcome_flow_test.dart` | 3 |
 | `test/widget_test.dart` | 1 |
-| **total** | **177** in 35 files |
+| **total** | **180** in 36 files |
 
 ### Engine: the modules under engine/src with tests
 
