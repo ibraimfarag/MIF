@@ -58,8 +58,8 @@
       "IconButton(Remove)#2",
       "OutlinedButton(Refresh)",
       "SegmentedButton<int>(Network & Firewall)",
-      "SwitchListTile(Default-Deny Outbound)",
-      "TextField(e.g. RU)"
+      "TextField(e.g. RU)",
+      "_InkFeatures/Switch"
     ],
     "screens.reports": [
       "FilledButton(Export now)"

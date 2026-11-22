@@ -15,5 +15,16 @@
     "network.noBlock":  "This row has no peer port to match (a UDP socket or a listener), so there is no exact filter to write. Block the program from the Firewall tab instead.",
     "network.rules":  "MI CS rules ({count})",
     "network.suspicious":  "{count} suspicious",
-    "network.noRules":  "No MICS-* rules yet. Rules created from MI CS appear in wf.msc with the MICS- prefix."
+    "network.noRules":  "No MICS-* rules yet. Rules created from MI CS appear in wf.msc with the MICS- prefix.",
+    "network.action":  "Action",
+    "network.any":  "any",
+    "network.loadFailed":  "Could not read the live connections.",
+    "network.local":  "Local",
+    "network.noConnections":  "No connections to show.",
+    "network.process":  "Process",
+    "network.protocol":  "Protocol",
+    "network.remote":  "Remote",
+    "network.ruleName":  "Rule",
+    "network.state":  "State",
+    "network.target":  "Target"
 }

@@ -15,5 +15,16 @@
     "network.noBlock":  "هذا الصف ليس له منفذ للطرف الآخر (مقبس UDP أو مستمع)، فلا يوجد فلتر دقيق يمكن كتابته. احجب البرنامج من تبويب جدار الحماية بدلًا من ذلك.",
     "network.rules":  "قواعد MI CS ({count})",
     "network.suspicious":  "{count} مريب",
-    "network.noRules":  "لا توجد قواعد MICS-* بعد. أي قاعدة يُنشئها MI CS تظهر في wf.msc بالبادئة MICS-."
+    "network.noRules":  "لا توجد قواعد MICS-* بعد. أي قاعدة يُنشئها MI CS تظهر في wf.msc بالبادئة MICS-.",
+    "network.action":  "الإجراء",
+    "network.any":  "أي",
+    "network.loadFailed":  "تعذّرت قراءة الاتصالات الحالية.",
+    "network.local":  "محلي",
+    "network.noConnections":  "لا توجد اتصالات لعرضها.",
+    "network.process":  "العملية",
+    "network.protocol":  "البروتوكول",
+    "network.remote":  "بعيد",
+    "network.ruleName":  "القاعدة",
+    "network.state":  "الحالة",
+    "network.target":  "الهدف"
 }
