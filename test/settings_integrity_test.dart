@@ -7,7 +7,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/features/settings/screens/settings_screen.dart';
@@ -19,9 +18,9 @@ import '../qa/ui/harness.dart';
 /// test. `null` leaves the field out, which is what a build with no manifest (and
 /// any engine older than ج2) looks like on the wire.
 FakeEngine engineSaying(String? integrity) {
-  final decoded =
-      (jsonDecode(File('qa/ui/fixtures.json').readAsStringSync()) as Map)
-          .cast<String, dynamic>();
+  final decoded = (jsonDecode(
+    File('qa/ui/fixtures.json').readAsStringSync(),
+  ) as Map).cast<String, dynamic>();
   final methods = (decoded['methods'] as Map).cast<String, dynamic>();
   final status = <String, dynamic>{
     ...?(methods['status'] as Map?)?.cast<String, dynamic>(),
@@ -31,15 +30,16 @@ FakeEngine engineSaying(String? integrity) {
   return FakeEngine(fixtures: methods);
 }
 
-/// Mounts Settings and scrolls to the About card at the bottom of the page.
+/// Mounts Settings with the About group open.
 ///
-/// The screen is a lazy list: the last section is not built until the page is
-/// scrolled to it, so a test that only pumps the first frame asserts against a
-/// tree the user never sees.
+/// The page shows one group at a time, so the deep link is what puts the About
+/// facts on screen; there is nothing to scroll to first.
 Future<Mounted> openAbout(WidgetTester tester, String? integrity) async {
-  final mounted = await openScreen(tester, const SettingsScreen(),
-      engine: engineSaying(integrity));
-  await tester.drag(find.byType(Scrollable).first, const Offset(0, -4000));
+  final mounted = await openScreen(
+    tester,
+    const SettingsScreen(section: 'about'),
+    engine: engineSaying(integrity),
+  );
   await settle(tester);
   return mounted;
 }
@@ -54,34 +54,46 @@ void main() {
     ['untrusted-certificate', 'settings.integrityUntrusted'],
     ['unverified', 'settings.integrityUnverified'],
   ]) {
-    testWidgets('About says what the engine reported: ${pair[0]}',
-        (tester) async {
+    testWidgets('About says what the engine reported: ${pair[0]}', (
+      tester,
+    ) async {
       final mounted = await openAbout(tester, pair[0]);
-      expect(find.text(aboutLine(mounted, pair[1])), findsOneWidget,
-          reason: 'the engine said "${pair[0]}" and About did not say '
-              '${pair[1]}');
+      expect(
+        find.text(aboutLine(mounted, pair[1])),
+        findsOneWidget,
+        reason:
+            'the engine said "${pair[0]}" and About did not say '
+            '${pair[1]}',
+      );
       for (final other in const [
         'settings.integrityOk',
         'settings.integrityUntrusted',
         'settings.integrityUnverified',
       ]) {
         if (other == pair[1]) continue;
-        expect(find.text(aboutLine(mounted, other)), findsNothing,
-            reason: 'About showed two verdicts at once');
+        expect(
+          find.text(aboutLine(mounted, other)),
+          findsNothing,
+          reason: 'About showed two verdicts at once',
+        );
       }
     });
   }
 
-  testWidgets('About claims no verdict when the engine sent none',
-      (tester) async {
+  testWidgets('About claims no verdict when the engine sent none', (
+    tester,
+  ) async {
     final mounted = await openAbout(tester, null);
     for (final key in const [
       'settings.integrityOk',
       'settings.integrityUntrusted',
       'settings.integrityUnverified',
     ]) {
-      expect(find.text(aboutLine(mounted, key)), findsNothing,
-          reason: 'a copy that was told nothing must not claim $key');
+      expect(
+        find.text(aboutLine(mounted, key)),
+        findsNothing,
+        reason: 'a copy that was told nothing must not claim $key',
+      );
     }
   });
 }

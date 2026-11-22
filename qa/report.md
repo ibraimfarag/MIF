@@ -15,7 +15,7 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 | JSON-RPC methods | 72 rows in `qa/methods.json` | 72 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
 | Contract cases | 72 declared in the registry, 16 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
 | Screens | 13 screens, 1 surface and the shell | every screen swept, `qa/ui/ledger.json` agrees | `test/ui_screens_test.dart` |
-| Controls | 103 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
+| Controls | 140 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
 | Languages | 2 languages, 38 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
@@ -137,13 +137,13 @@ Each of these is a recorded decision, not a gap: the class decides what the harn
 | `update.download` | `network` | downloads the configured update manifest |
 | `vuln.scan.start` | `network` | starts a durable job that queries NVD |
 
-## The screens: 13 screens and the shell, 103 controls
+## The screens: 13 screens and the shell, 140 controls
 
 The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with `qa/ui/ledger.json`. The ledger is a ratchet in both directions.
 
 - `screens.audit` - 4 controls
 - `screens.canaries` - 6 controls
-- `screens.dashboard` - 1 control
+- `screens.dashboard` - 11 controls
 - `screens.guard` - 3 controls
 - `screens.hardening` - 3 controls
 - `screens.ids` - 5 controls
@@ -152,9 +152,9 @@ The sweep mounts each screen the way the router does, taps every control once ag
 - `screens.network` - 8 controls
 - `screens.reports` - 1 control
 - `screens.scanner` - 9 controls
-- `screens.settings` - 33 controls
+- `screens.settings` - 39 controls
 - `screens.vulns` - 2 controls
-- `shell` - 20 controls (rail, window buttons, command box)
+- `shell` - 41 controls (rail, window buttons, command box)
 
 ## The languages: 2
 

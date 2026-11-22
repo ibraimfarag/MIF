@@ -1,6 +1,12 @@
 {
     "dashboard.liveFeed":  "Layer Health (L1–L5)",
     "dashboard.summary":  "Findings Summary",
+    "dashboard.findings":  "Findings",
+    "dashboard.col.issue":  "Check",
+    "dashboard.col.severity":  "Severity",
+    "dashboard.col.status":  "Status",
+    "dashboard.noFindings":  "This report has no findings.",
+    "dashboard.layersPending":  "Live subsystem state has not arrived yet.",
     "score.doFirst":  "Fix the highest-impact finding first:",
     "score.title":  "Security Score",
     "score.whatNow":  "What should I do now?",

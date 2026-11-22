@@ -269,6 +269,15 @@ comes out dark):
 flutter test --no-pub tool\write_screenshots_test.dart
 ```
 
+For the whole surface rather than four README images, `qa/ui/visual_gate_test.dart`
+renders every screen, the shell and the tray panel in both palettes into
+`build/visual/`, in Arabic RTL over the fake engine the sweep uses — see
+[`qa/README.md`](qa/README.md):
+
+```powershell
+flutter test --no-pub qa/ui/visual_gate_test.dart
+```
+
 ## Requirements
 
 | | |
@@ -726,7 +735,7 @@ those ten frames, `app_icon.ico` and `mics.ico` are byte-identical, and
 | `assets/sounds/` | In-house notification cues. |
 | `assets/icons/` | Icon sources (`task.svg`, `Desktop.svg`) and the generated `.ico` files. |
 | `scripts/` | User-facing helpers and acceptance probes: code signing (identity discovered from the environment, `verify-signing.ps1`), the release and installer builds, `verify-manifest.ps1`, `verify-tamper.ps1`, `verify-opsec.ps1`, `verify-reproducible.ps1`, `verify-toast.ps1`, `verify-helper.ps1`, `verify-pipe-acl.ps1`, `pipeline.ps1`. |
-| `qa/` | The QA registries and the committed report (`report.md` / `report.html`), the JSON-RPC contract harness and the UI fixtures/ledger. |
+| `qa/` | The QA registries and the committed report (`report.md` / `report.html`), the JSON-RPC contract harness, the UI fixtures/ledger, and the on-demand visual gate (`qa/ui/visual_gate_test.dart`, which writes `build/visual/`). |
 | `docs/` | `ROADMAP.md` (what is left, priorities and estimates), `TODO.md` (live status and the done log), `OPEN-DECISIONS.md` (the answers that are waiting for you — four of the six briefs, with the measured cost of each option), `SIGNING.md` (every route to a trusted signature, free and paid, with the source and date for each), `PRIVACY.md` (the complete outbound list and everything stored on this computer — the Store requires it, and it is shorter than you expect), `STORE.md` (the submission playbook: what Partner Center assigns, the listing copy, the certification notes and the measurement that follows), `DECISIONS.md` (why things are the way they are), `THREAT-MODEL.md` + `PROTECTION-MATRIX.md` (what is defended, what is not, and the evidence), `PRIVILEGED-OPS.md` (the helper's complete operation list), `CONTRAST.md`, `DESIGN.md` (the design-system contract: surfaces, inks, type scale, grid, motion and the rule that a screen reads a token instead of a number), `REPRODUCIBLE.md` (how a stranger rebuilds the published bytes and compares them). |
 | `tool/` | Developer probes, icon pipeline and one-off helpers (not shipped). |
 

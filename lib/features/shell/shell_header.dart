@@ -1,0 +1,199 @@
+// The header's control cluster — everything to the right of the brand mark.
+//
+// The window chrome itself (the traffic lights, the drag area, the brand mark)
+// stays in `app_shell.dart`, because those read OS colours and plugin channels
+// rather than the product palette. This file is the part that is ours: the live
+// posture score, the status dot, and the buttons that open the command palette,
+// the notification centre, the theme, the language and the sidebar.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/ipc/helper_status.dart';
+import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/sync/sync_status.dart';
+import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+import 'package:mics_app/providers/providers.dart';
+import 'package:mics_app/widgets/app_badge.dart';
+
+/// The buttons and live chips in the title bar.
+class ShellHeaderControls extends ConsumerWidget {
+  const ShellHeaderControls({
+    super.key,
+    required this.sidebarCollapsed,
+    required this.onOpenPalette,
+    required this.onOpenNotifications,
+    required this.onToggleSidebar,
+  });
+
+  /// Whether the sidebar is folded, so the toggle points the right way.
+  final bool sidebarCollapsed;
+
+  final VoidCallback onOpenPalette;
+  final VoidCallback onOpenNotifications;
+  final VoidCallback onToggleSidebar;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider).value;
+    final lang = settings?.lang ?? AppLang.ar;
+    final dark = (settings?.themeMode ?? ThemeMode.dark) == ThemeMode.dark;
+    final next = lang == AppLang.ar ? AppLang.en : AppLang.ar;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const _ShellScoreChip(),
+        SizedBox(width: AppSpace.sm),
+        const _StatusDot(),
+        SizedBox(width: AppSpace.sm),
+        _HeaderButton(
+          icon: Icons.search,
+          tooltip: context.tr('shell.palette.open'),
+          onTap: onOpenPalette,
+        ),
+        _HeaderButton(
+          icon: Icons.notifications_none,
+          tooltip: context.tr('shell.notifications'),
+          onTap: onOpenNotifications,
+        ),
+        _HeaderButton(
+          icon: sidebarCollapsed ? Icons.menu : Icons.menu_open,
+          tooltip: context.tr('shell.sidebar.toggle'),
+          onTap: onToggleSidebar,
+        ),
+        _HeaderButton(
+          icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          tooltip: context.tr('shell.theme'),
+          onTap: () {
+            final current = ref.read(settingsProvider).value?.themeMode ??
+                ThemeMode.dark;
+            ref.read(settingsProvider.notifier).setThemeMode(
+                current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
+          },
+        ),
+        _HeaderButton(
+          icon: Icons.translate,
+          // The language name is data, not copy: it is the same in every pack.
+          tooltip: next.nativeName,
+          onTap: () => ref.read(settingsProvider.notifier).setLang(next),
+        ),
+        SizedBox(width: AppSpace.sm),
+      ],
+    );
+  }
+}
+
+/// The posture score from the last audit, as a compact chip. With no audit yet
+/// it shows a dash rather than a zero, which would read as a real score.
+class _ShellScoreChip extends ConsumerWidget {
+  const _ShellScoreChip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = ref.watch(auditProvider).report;
+    final chip = report == null
+        ? AppBadge.neutral('—', icon: Icons.speed_outlined)
+        : AppBadge(
+            label: '${report.score}',
+            icon: Icons.speed_outlined,
+            tone: switch (report.score) {
+              >= 80 => AppBadgeTone.success,
+              >= 50 => AppBadgeTone.warning,
+              _ => AppBadgeTone.error,
+            },
+          );
+    return Tooltip(message: context.tr('shell.score.tooltip'), child: chip);
+  }
+}
+
+/// One dot for the three things that decide whether the app is working right
+/// now: the engine, the privileged helper and the intelligence sync. Green only
+/// when all three are healthy; the tooltip names each one.
+class _StatusDot extends ConsumerWidget {
+  const _StatusDot();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final engine = ref.watch(engineStateProvider).value ?? EngineState.stopped;
+    final helper = ref.watch(helperStatusProvider).value;
+    final sync = ref.watch(syncStatusProvider).value ?? SyncStatus.empty;
+
+    final (engineHue, engineKey) = switch (engine) {
+      EngineState.running => (AppColors.green, 'engine.running'),
+      EngineState.reconnecting => (AppColors.orange, 'engine.reconnecting'),
+      EngineState.engineMissing => (AppColors.red, 'engine.missing'),
+      EngineState.stopped => (AppColors.muted, 'engine.stopped'),
+    };
+    final helperKey = switch (helper?.state) {
+      null => 'common.unknown',
+      'running' =>
+        (helper?.elevated ?? false) ? 'helper.state.ready' : 'helper.state.unelevated',
+      'not_installed' => 'helper.state.missing',
+      'unknown' => 'common.unknown',
+      _ => 'helper.state.not_running',
+    };
+    final hue = engine != EngineState.running
+        ? engineHue
+        : (helper?.usable ?? false)
+            ? AppColors.green
+            : AppColors.orange;
+
+    final freshness = sync.neverSynced
+        ? context.tr('sync.never')
+        : context.tr('sync.intel').replaceAll('{age}', sync.ageLabel);
+    final message = '${context.tr('state.engine')}: ${context.tr(engineKey)}\n'
+        '${context.tr('helper.title')}: ${context.tr(helperKey)}\n'
+        '$freshness';
+
+    return Tooltip(
+      message: message,
+      child: Container(
+        width: AppSpace.md,
+        height: AppSpace.md,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: hue),
+      ),
+    );
+  }
+}
+
+/// A compact header button. Every one carries a tooltip, so an icon-only
+/// control still names itself.
+class _HeaderButton extends StatefulWidget {
+  const _HeaderButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_HeaderButton> createState() => _HeaderButtonState();
+}
+
+class _HeaderButtonState extends State<_HeaderButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      // The tooltip goes on the button rather than in a `Tooltip` around it:
+      // `IconButton` does the same thing with the theme's tooltip shape and it
+      // also names the button for a screen reader - which is the only name an
+      // icon-only control has.
+      child: IconButton(
+        tooltip: widget.tooltip,
+        onPressed: widget.onTap,
+        icon: Icon(widget.icon, size: AppIconSize.sm),
+        color: _hover ? AppColors.text : AppColors.muted,
+        visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+}

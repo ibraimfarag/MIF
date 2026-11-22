@@ -1,14 +1,15 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
-import 'package:mics_app/core/theme/app_theme.dart';
-import 'package:mics_app/models/audit_models.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+import 'package:mics_app/models/audit_models.dart';
 import 'package:mics_app/providers/providers.dart';
+import 'package:mics_app/widgets/widgets.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -55,12 +56,7 @@ class LayersNotifier extends Notifier<AsyncValue<Map<String, double>>> {
   }
 }
 
-class _DashboardScreenState extends ConsumerState<DashboardScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _gauge =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-        ..forward();
-
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   void initState() {
     super.initState();
@@ -91,7 +87,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       }
     });
     // Refresh the L2–L5 live state the moment a report lands, so the layer
-    // cards never sit on "idle" until the safety-net timer fires.
+    // meters never sit on "not reporting" until the safety-net timer fires.
     _auditSub = ref.listenManual(auditProvider, (prev, next) {
       if (next.report != null) {
         ref.read(layersProvider.notifier).refresh();
@@ -108,7 +104,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     _retryTimer?.cancel();
     _engineSub?.close();
     _auditSub?.close();
-    _gauge.dispose();
     super.dispose();
   }
 
@@ -138,245 +133,160 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(auditProvider);
-    final report = state.report;
 
     return RefreshIndicator(
       onRefresh: () => ref.read(auditProvider.notifier).runAudit(),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (state.loading && report == null)
-            _LoadingCard(label: context.tr('audit.loading'))
-          else if (state.error != null && report == null)
-            _ErrorCard(
-                message: state.error!,
-                refusal: _engineRefusal(context),
-                onRetry: () => ref.read(auditProvider.notifier).runAudit())
-          else if (report != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _ScoreCard(score: report.score, gauge: _gauge),
-                const SizedBox(width: 16),
-                Expanded(child: _WhatNowCard(top: report.topAction)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _FindingsSummary(report: report),
-            const SizedBox(height: 16),
-            _LayerHealth(report: report),
-          ],
+      child: AppPage(
+        titleKey: 'nav.dashboard',
+        subtitleKey: 'app.tagline',
+        actions: <Widget>[
+          AppButton.secondary(context.tr('common.refresh'),
+              icon: Icons.refresh,
+              onPressed: () => ref.read(auditProvider.notifier).runAudit()),
+          AppButton(
+              labelKey: 'reports.exportNow',
+              icon: Icons.file_download_outlined,
+              onPressed: () => context.go('/reports')),
         ],
+        child: _DashboardBody(
+          state: state,
+          refusal: _engineRefusal(context),
+          onRetry: () => ref.read(auditProvider.notifier).runAudit(),
+        ),
       ),
     );
   }
 }
 
-class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({required this.score, required this.gauge});
-  final int score;
-  final AnimationController gauge;
+/// The dashboard's four states behind one switch: not-yet-checked and running
+/// both paint the same skeleton, a failure paints the error panel, and a report
+/// paints the console.
+class _DashboardBody extends StatelessWidget {
+  const _DashboardBody({
+    required this.state,
+    required this.refusal,
+    required this.onRetry,
+  });
+
+  final AuditState state;
+  final ({String what, String fix})? refusal;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final color = AppColors.scoreColor(score);
-    return Container(
-      width: 220,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          Text(context.tr('score.title'),
-              style: TextStyle(color: AppColors.muted, fontSize: 13)),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: 150,
-            height: 150,
-            child: AnimatedBuilder(
-              animation: gauge,
-              builder: (_, _) => CustomPaint(
-                painter: _GaugePainter(
-                  progress: CurvedAnimation(
-                          parent: gauge, curve: Curves.easeOutCubic)
-                      .value,
-                  score: score,
-                  color: color,
-                ),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('${(score * gauge.value).round()}',
-                          style: AppTheme.mono(size: 40, color: color)),
-                      // Numeric scores stay LTR even in an RTL layout.
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text('/100',
-                            style:
-                                AppTheme.mono(size: 12, color: AppColors.muted)),
-                      ),
-                    ],
-                  ),
-                ),
+    final report = state.report;
+    if (report == null) {
+      if (state.error == null) return const _DashboardSkeleton();
+      final symptom = state.error!;
+      final refusal = this.refusal;
+      return AppErrorState(
+        title: refusal?.what,
+        titleKey: refusal == null ? 'audit.error' : null,
+        reason: '${context.tr('engine.fail.detail')}: $symptom',
+        fix: refusal?.fix,
+        retry: onRetry,
+        retryLabelKey: 'common.refresh',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppCard(
+          child: AppSplit(
+            primary: Center(
+              child: AppScoreRing(
+                score: report.score,
+                captionKey: 'score.title',
               ),
             ),
+            secondary: _LayerHealth(report: report),
           ),
-        ],
-      ),
+        ),
+        AppSpace.gapXl,
+        _FindingsSummary(report: report),
+        AppSpace.gapXl,
+        _WhatNow(top: report.topAction),
+        AppSpace.gapXl,
+        _Findings(report: report),
+      ],
     );
   }
 }
 
-class _GaugePainter extends CustomPainter {
-  _GaugePainter(
-      {required this.progress, required this.score, required this.color});
-  final double progress;
-  final int score;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 10;
-    const startAngle = math.pi * 0.75;
-    final sweep = math.pi * 1.5;
-
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..strokeCap = StrokeCap.round
-      ..color = AppColors.border;
-    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), startAngle,
-        sweep, false, track);
-
-    final value = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    canvas.drawArc(Rect.fromCircle(center: center, radius: radius), startAngle,
-        sweep * progress * (score / 100), false, value);
-  }
-
-  @override
-  bool shouldRepaint(_GaugePainter old) =>
-      old.progress != progress || old.score != score;
-}
-
-class _WhatNowCard extends StatelessWidget {
-  const _WhatNowCard({required this.top});
-  final AuditFinding? top;
+class _DashboardSkeleton extends StatelessWidget {
+  const _DashboardSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Icon(Icons.auto_awesome, color: AppColors.cyan, size: 18),
-            const SizedBox(width: 8),
-            Text(context.tr('score.whatNow'),
-                style: TextStyle(
-                    color: AppColors.cyan,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15)),
-          ]),
-          const SizedBox(height: 12),
-          if (top == null)
-            Text('✅ ${context.tr('status.secure')} — ${context.tr('app.tagline')}',
-                style: TextStyle(color: AppColors.green))
-          else ...[
-            Text(context.tr('score.doFirst'),
-                style: TextStyle(color: AppColors.muted, fontSize: 13)),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 2),
-                  width: 4,
-                  height: 40,
-                  decoration: BoxDecoration(
-                      color: top!.severityColor,
-                      borderRadius: BorderRadius.circular(2)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${top!.section} :: ${top!.item}',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.text)),
-                      const SizedBox(height: 4),
-                      Text(top!.description,
-                          style: TextStyle(
-                              color: AppColors.muted, fontSize: 13)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (top!.fixAvailable) ...[
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => context.go('/hardening'),
-                icon: const Icon(Icons.build_circle_outlined, size: 18),
-                label: Text(context.tr('common.fix')),
-              ),
-            ],
-          ],
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(children: const <Widget>[
+          Expanded(flex: 2, child: AppSkeleton(height: 220)),
+          SizedBox(width: AppSpace.xxxl),
+          Expanded(child: AppSkeleton(height: 220)),
+        ]),
+        AppSpace.gapXl,
+        const Row(children: <Widget>[
+          Expanded(child: AppSkeleton(height: 96)),
+          AppSpace.gapHMd,
+          Expanded(child: AppSkeleton(height: 96)),
+          AppSpace.gapHMd,
+          Expanded(child: AppSkeleton(height: 96)),
+          AppSpace.gapHMd,
+          Expanded(child: AppSkeleton(height: 96)),
+        ]),
+        AppSpace.gapXl,
+        const AppSkeleton(height: 168),
+      ],
     );
   }
 }
 
+/// The four finding buckets, one stat each. Tapping a bucket opens the Audit
+/// screen, which owns the list behind the number.
 class _FindingsSummary extends StatelessWidget {
   const _FindingsSummary({required this.report});
   final AuditReport report;
 
   @override
   Widget build(BuildContext context) {
-    final buckets = [
-      ('common.vulnerable', 'Vulnerable', report.countByStatus('Vulnerable')),
-      ('common.warning', 'Warning', report.countByStatus('Warning')),
-      ('common.secure', 'Secure', report.countByStatus('Secure')),
-      ('common.unknown', 'Unknown', report.countByStatus('Unknown')),
-    ];
+    void openAudit() => context.go('/audit');
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(context.tr('dashboard.summary'),
-            style: TextStyle(
-                color: AppColors.text,
-                fontWeight: FontWeight.w700,
-                fontSize: 16)),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            for (final (key, status, count) in buckets) ...[
-              Expanded(
-                child: _SummaryTile(
-                  label: context.tr(key),
-                  count: count,
-                  color: statusColor(status),
-                ),
-              ),
-              const SizedBox(width: 10),
-            ],
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppText.title(context.tr('dashboard.summary')),
+        AppSpace.gapSm,
+        AppStatGrid(
+          stats: <AppStat>[
+            AppStat(
+              value: '${report.countByStatus('Vulnerable')}',
+              labelKey: 'common.vulnerable',
+              accent: AppColors.red,
+              icon: Icons.dangerous_outlined,
+              onTap: openAudit,
+            ),
+            AppStat(
+              value: '${report.countByStatus('Warning')}',
+              labelKey: 'common.warning',
+              accent: AppColors.orange,
+              icon: Icons.warning_amber_outlined,
+              onTap: openAudit,
+            ),
+            AppStat(
+              value: '${report.countByStatus('Secure')}',
+              labelKey: 'common.secure',
+              accent: AppColors.green,
+              icon: Icons.verified_outlined,
+              onTap: openAudit,
+            ),
+            AppStat(
+              value: '${report.countByStatus('Unknown')}',
+              labelKey: 'common.unknown',
+              accent: AppColors.muted,
+              icon: Icons.help_outline,
+              onTap: openAudit,
+            ),
           ],
         ),
       ],
@@ -384,270 +294,179 @@ class _FindingsSummary extends StatelessWidget {
   }
 }
 
-Color statusColor(String status) => switch (status) {
-      'Secure' => AppColors.green,
-      'Warning' => AppColors.orange,
-      'Vulnerable' => AppColors.red,
-      _ => AppColors.muted,
-    };
-
-class _SummaryTile extends StatelessWidget {
-  const _SummaryTile(
-      {required this.label, required this.count, required this.color});
-  final String label;
-  final int count;
-  final Color color;
+/// The single highest-impact finding, with the one action that clears it.
+class _WhatNow extends StatelessWidget {
+  const _WhatNow({required this.top});
+  final AuditFinding? top;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
+    final finding = top;
+    return AppCard(
       child: Column(
-        children: [
-          Text('$count', style: AppTheme.mono(size: 24, color: color)),
-          const SizedBox(height: 4),
-          Text(label,
-              style: TextStyle(color: AppColors.muted, fontSize: 12)),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(children: <Widget>[
+            Icon(Icons.auto_awesome,
+                size: AppIconSize.sm, color: AppColors.cyan),
+            AppSpace.gapHMd,
+            AppText.title(context.tr('score.whatNow'), color: AppColors.cyan),
+          ]),
+          AppSpace.gapMd,
+          if (finding == null)
+            AppInlineNotice(
+              messageKey: 'status.secure',
+              icon: Icons.verified_outlined,
+              tone: AppNoticeTone.success,
+            )
+          else ...<Widget>[
+            AppText.caption(context.tr('score.doFirst')),
+            AppSpace.gapSm,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      AppText.subtitle('${finding.section} :: ${finding.item}'),
+                      AppSpace.gapXs,
+                      AppText.caption(finding.description),
+                    ],
+                  ),
+                ),
+                AppSpace.gapMd,
+                AppBadge.severity(
+                  context.tr('common.${finding.severity.toLowerCase()}'),
+                  severity: finding.severity,
+                ),
+              ],
+            ),
+            if (finding.fixAvailable) ...<Widget>[
+              AppSpace.gapLg,
+              AppButton(
+                labelKey: 'common.fix',
+                icon: Icons.build_circle_outlined,
+                onPressed: () => context.go('/hardening'),
+              ),
+            ],
+          ],
         ],
       ),
     );
   }
 }
 
+/// Every finding in the last report. A row opens the Audit screen, which owns
+/// the same records with the full detail pane.
+class _Findings extends StatelessWidget {
+  const _Findings({required this.report});
+  final AuditReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppText.title(context.tr('dashboard.findings')),
+        AppSpace.gapSm,
+        AppTable(
+          columns: <AppColumn>[
+            AppColumn(context.tr('dashboard.col.issue'), flex: 3),
+            // Pinned, not flexible: a badge is a chip of a fixed metric, and a
+            // column that shrinks under it clips the longest label ("Vulnerable"
+            // needs 126 px at the caption scale, so 140 leaves the room a wider
+            // translation needs).
+            AppColumn(context.tr('dashboard.col.severity'),
+                fixedWidth: 140),
+            AppColumn(context.tr('dashboard.col.status'), fixedWidth: 140),
+          ],
+          rows: <List<AppTableCell>>[
+            for (final finding in report.findings)
+              <AppTableCell>[
+                AppTableCell.text('${finding.section} :: ${finding.item}'),
+                AppTableCell.custom(AppBadge.severity(
+                  context.tr('common.${finding.severity.toLowerCase()}'),
+                  severity: finding.severity,
+                )),
+                AppTableCell.badge(
+                  context.tr(_statusKey(finding.status)),
+                  badgeTone: _statusTone(finding.status),
+                ),
+              ],
+          ],
+          emptyLabelKey: 'dashboard.noFindings',
+          onTapRow: (_) => context.go('/audit'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The L1–L5 meters. L1 comes from the audit posture; L2–L5 come from the
+/// engine's live subsystem state (`layersProvider` -> guard.status /
+/// ids.status / incident.list). A layer the engine has not reported yet is
+/// *unknown*, not zero: the meters are replaced by a notice rather than drawn
+/// at 0%.
 class _LayerHealth extends ConsumerWidget {
   const _LayerHealth({required this.report});
   final AuditReport report;
 
+  static const List<String> _liveIds = <String>['L2', 'L3', 'L4', 'L5'];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // L1 comes from the audit posture; L2–L5 come from the engine's live
-    // subsystem state (`layersProvider` -> guard.status / ids.status /
-    // incident.list). A missing value means "not reporting yet", never
-    // "planned for a later phase".
-    final live = ref.watch(layersProvider).value ?? const <String, double>{};
+    final live = ref.watch(layersProvider);
+    final values = live.value ?? const <String, double>{};
     final vulnerable = report.countByStatus('Vulnerable');
     final warning = report.countByStatus('Warning');
-    final layers = [
-      ('L1', context.tr('layer.l1'), vulnerable + warning > 0 ? 0.6 : 1.0),
-      ('L2', context.tr('layer.l2'), live['L2'] ?? 0.0),
-      ('L3', context.tr('layer.l3'), live['L3'] ?? 0.0),
-      ('L4', context.tr('layer.l4'), live['L4'] ?? 0.0),
-      ('L5', context.tr('layer.l5'), live['L5'] ?? 0.0),
-    ];
+    final l1 = vulnerable + warning > 0 ? 0.6 : 1.0;
+    final liveReady = _liveIds.every(values.containsKey);
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(context.tr('dashboard.liveFeed'),
-            style: TextStyle(
-                color: AppColors.text,
-                fontWeight: FontWeight.w700,
-                fontSize: 16)),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            for (final (id, name, health) in layers) ...[
-              Expanded(
-                child: _LayerTile(id: id, name: name, health: health),
-              ),
-              const SizedBox(width: 10),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _LayerTile extends StatelessWidget {
-  const _LayerTile({required this.id, required this.name, required this.health});
-  final String id;
-  final String name;
-  final double health;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = health >= 0.9
-        ? AppColors.green
-        : health > 0
-            ? AppColors.orange
-            : AppColors.muted;
-    final status = health >= 1.0
-        ? context.tr('layer.active')
-        : health > 0
-            ? context.tr('layer.partial')
-            : context.tr('layer.idle');
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          Text(id, style: AppTheme.mono(size: 16, color: color)),
-          const SizedBox(height: 4),
-          Text(name,
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
-              textAlign: TextAlign.center,
-              maxLines: 2),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: health.clamp(0.0, 1.0),
-              minHeight: 4,
-              backgroundColor: AppColors.border,
-              valueColor: AlwaysStoppedAnimation(color),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppText.title(context.tr('dashboard.liveFeed')),
+        AppSpace.gapXl,
+        if (liveReady)
+          for (final id in <String>['L1', ..._liveIds]) ...<Widget>[
+            AppMeter(
+              label: context.tr('layer.l${id.substring(1)}'),
+              value: id == 'L1' ? l1 : values[id]!,
+              color: _healthColor(id == 'L1' ? l1 : values[id]!),
             ),
+            if (id != _liveIds.last) AppSpace.gapMd,
+          ]
+        else ...<Widget>[
+          AppMeter(
+            label: context.tr('layer.l1'),
+            value: l1,
+            color: _healthColor(l1),
           ),
-          const SizedBox(height: 6),
-          Text(status,
-              style: TextStyle(fontSize: 8.5, color: color)),
+          AppSpace.gapLg,
+          const AppInlineNotice(messageKey: 'dashboard.layersPending'),
         ],
-      ),
-    );
-  }
-}
-
-class _LoadingCard extends StatelessWidget {
-  const _LoadingCard({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    // Skeleton cards: the dashboard shows structure immediately instead of a
-    // bare spinner while the engine collects live data.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          _SkeletonBox(width: 220, height: 214, radius: 16),
-          const SizedBox(width: 16),
-          Expanded(child: _SkeletonBox(width: double.infinity, height: 214, radius: 16)),
-        ]),
-        const SizedBox(height: 16),
-        Row(children: [
-          for (var i = 0; i < 4; i++) ...[
-            Expanded(child: _SkeletonBox(width: double.infinity, height: 76, radius: 12)),
-            if (i < 3) const SizedBox(width: 10),
-          ],
-        ]),
-        const SizedBox(height: 16),
-        Row(children: [
-          for (var i = 0; i < 5; i++) ...[
-            Expanded(child: _SkeletonBox(width: double.infinity, height: 96, radius: 12)),
-            if (i < 4) const SizedBox(width: 10),
-          ],
-        ]),
-        const SizedBox(height: 16),
-        Center(
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(width: 14, height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2)),
-            const SizedBox(width: 8),
-            Text(label, style: TextStyle(color: AppColors.muted, fontSize: 12)),
-          ]),
-        ),
       ],
     );
   }
 }
 
-class _SkeletonBox extends StatefulWidget {
-  const _SkeletonBox(
-      {required this.width, required this.height, required this.radius});
-  final double width;
-  final double height;
-  final double radius;
+Color _healthColor(double health) => health >= 0.9
+    ? AppColors.green
+    : health > 0
+        ? AppColors.orange
+        : AppColors.muted;
 
-  @override
-  State<_SkeletonBox> createState() => _SkeletonBoxState();
-}
+String _statusKey(String status) => switch (status) {
+      'Vulnerable' => 'common.vulnerable',
+      'Warning' => 'common.warning',
+      'Secure' => 'common.secure',
+      _ => 'common.unknown',
+    };
 
-class _SkeletonBoxState extends State<_SkeletonBox>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1100))
-    ..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, _) => Container(
-        width: widget.width,
-        height: widget.height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(widget.radius),
-          border: Border.all(color: AppColors.border),
-          color: Color.lerp(AppColors.surface, AppColors.border,
-              0.25 + 0.25 * _c.value),
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.message, this.refusal, required this.onRetry});
-  final String message;
-
-  /// The engine's own refusal, translated, shown *above* [message] when this app
-  /// has one: "engine not running" is the symptom, this is the reason and the way
-  /// out. Null keeps the card as it always was.
-  final ({String what, String fix})? refusal;
-  final VoidCallback onRetry;
-  @override
-  Widget build(BuildContext context) {
-    final refusal = this.refusal;
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.red.withValues(alpha: 0.4)),
-      ),
-      child: Column(children: [
-        Icon(Icons.error_outline, color: AppColors.red, size: 36),
-        const SizedBox(height: 12),
-        if (refusal == null)
-          Text(message,
-              style: TextStyle(color: AppColors.muted),
-              textAlign: TextAlign.center)
-        else ...[
-          Text(refusal.what,
-              style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600),
-              textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Text(refusal.fix,
-              style: TextStyle(color: AppColors.muted),
-              textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          // Kept verbatim and quiet: it is what a bug report needs, not what the
-          // user is meant to read first.
-          Text('${context.tr('engine.fail.detail')}: $message',
-              style: TextStyle(color: AppColors.muted, fontSize: 12),
-              textAlign: TextAlign.center),
-        ],
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
-          label: Text(context.tr('common.refresh')),
-        ),
-      ]),
-    );
-  }
-}
+AppBadgeTone _statusTone(String status) => switch (status) {
+      'Vulnerable' => AppBadgeTone.error,
+      'Warning' => AppBadgeTone.warning,
+      'Secure' => AppBadgeTone.success,
+      _ => AppBadgeTone.neutral,
+    };

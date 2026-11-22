@@ -1,96 +1,168 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
-import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/notify/alert_cards.dart';
-import 'package:mics_app/core/sync/sync_status.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/alert_card.dart';
-import 'package:mics_app/providers/providers.dart';
+import 'package:mics_app/widgets/app_button.dart';
+import 'package:mics_app/widgets/app_dialog.dart';
+import 'package:mics_app/widgets/app_text.dart';
 import 'package:window_manager/window_manager.dart';
 
-/// MI CS shell — macOS-style custom title bar (traffic lights + drag area),
-/// branded header with live score and quick controls, and a
-/// 13-module navigation rail.
+import 'command_palette.dart';
+import 'nav_destinations.dart';
+import 'nav_history.dart';
+import 'shell_header.dart';
+import 'shell_prefs.dart';
+import 'shortcut_help.dart';
+import 'shortcuts.dart';
+import 'sidebar.dart';
+
+/// MI CS shell — the window chrome (traffic lights, drag area), the grouped
+/// module sidebar, the header controls, and the overlays they open (the command
+/// palette, the shortcut sheet, the alert cards).
+///
+/// The shell owns no module logic: it decides what the operator can reach, the
+/// router decides what is on screen, and every module paints itself into
+/// [child].
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.child});
+
   final Widget child;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _NavDest {
-  final String route;
-  final IconData icon;
-  final String labelKey;
-  final Color accent;
-  const _NavDest(this.route, this.icon, this.labelKey, this.accent);
-}
-
-final _navItems = [
-  _NavDest('/dashboard', Icons.shield_outlined, 'nav.dashboard', AppColors.cyan),
-  _NavDest('/audit', Icons.fact_check_outlined, 'nav.audit', AppColors.green),
-  _NavDest('/scanner', Icons.bug_report_outlined, 'nav.scanner', AppColors.red),
-  _NavDest('/network', Icons.lan_outlined, 'nav.network', AppColors.orange),
-  _NavDest('/ids', Icons.radar_outlined, 'nav.ids', AppColors.orange),
-  _NavDest('/vulns', Icons.gpp_maybe_outlined, 'nav.vulns', AppColors.red),
-  _NavDest('/guard', Icons.monitor_heart_outlined, 'nav.guard', AppColors.green),
-  _NavDest('/canaries', Icons.egg_outlined, 'nav.canaries', AppColors.orange),
-  _NavDest('/hardening', Icons.lock_reset_outlined, 'nav.hardening', AppColors.cyan),
-  _NavDest('/incidents', Icons.timeline_outlined, 'nav.incidents', AppColors.red),
-  _NavDest('/reports', Icons.description_outlined, 'nav.reports', AppColors.cyan),
-  _NavDest('/intel', Icons.cloud_sync_outlined, 'nav.intel', AppColors.cyan),
-  _NavDest('/settings', Icons.settings_outlined, 'nav.settings', AppColors.muted),
-];
-
 class _AppShellState extends ConsumerState<AppShell> with WindowListener {
+  /// The shell's own focus. The root of the key handling sits here so the
+  /// shortcuts work whenever no field or overlay has taken focus, and so
+  /// closing an overlay can hand focus straight back.
+  final FocusNode _rootFocus = FocusNode(debugLabel: 'shell-root');
+
+  /// Where Alt+Left / Alt+Right walk (see `nav_history.dart`).
+  final NavHistory _history = NavHistory();
+
+  /// The ids of the folded sidebar groups, from `shared_preferences`.
+  Set<String> _collapsedGroups = <String>{};
+
+  /// True when the operator folded the sidebar to the icons-only rail.
+  bool _sidebarCollapsed = false;
+
+  bool _paletteOpen = false;
+
+  /// Ids run from the palette this session, most recent first.
+  final List<String> _recent = <String>[];
+
+  /// How many recent entries the palette lists. Session-only, so a fresh start
+  /// offers pages and actions rather than a stale shortlist.
+  static const int _recentLimit = 6;
+
   @override
   void initState() {
     super.initState();
     windowManager.addListener(this);
+    // On the hardware keyboard rather than on the focus tree: the shortcuts have
+    // to work whatever currently holds focus (an alert card, a module's table),
+    // and a focus-tree handler only runs when the shell itself happens to own
+    // focus. The handler below declines while a text field is focused, so typing
+    // is untouched.
+    HardwareKeyboard.instance.addHandler(_onKey);
+    _restorePrefs();
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     windowManager.removeListener(this);
+    _rootFocus.dispose();
     super.dispose();
+  }
+
+  /// Reads the two remembered window-chrome choices. Async and unawaited: the
+  /// shell paints expanded and all-groups-open for the frame or two this takes,
+  /// which is the same state a first start has.
+  Future<void> _restorePrefs() async {
+    try {
+      final prefs = await ShellPrefs.load();
+      if (!mounted) return;
+      setState(() {
+        _sidebarCollapsed = prefs.sidebarCollapsed;
+        _collapsedGroups = prefs.collapsedGroups;
+      });
+    } catch (_) {
+      // No preference store (a locked-down profile, a widget test): expanded and
+      // all groups open is exactly what is already painted, so there is nothing
+      // to fall back to.
+    }
+  }
+
+  /// Writes a window-chrome preference, unawaited and never fatal: the sidebar
+  /// has already moved on screen, so a failed write costs the choice at the next
+  /// start, not the click.
+  void _remember(Future<void> write) async {
+    try {
+      await write;
+    } catch (_) {
+      // See above.
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final engineAsync = ref.watch(engineStateProvider);
-    final engineState =
-        engineAsync.value ?? ref.read(engineIpcProvider).state;
     final rtl = ref.watch(rtlProvider);
-
+    // `rtlProvider` follows the language, so watching it is also what rebuilds
+    // the chrome when the operator switches language.
     final loc = GoRouterState.of(context).uri.path;
-    final selectedIndex =
-        _navItems.indexWhere((d) => loc.startsWith(d.route)).clamp(0, 12);
+    // Recorded here rather than from a router listener: every location the
+    // router lands on passes through build, including the ones a module
+    // navigates to on its own. History is never rendered, and `record` ignores
+    // a location it already points at, so a back/forward step - which moves the
+    // cursor before navigating - is not stored a second time.
+    _history.record(loc);
+    // Below [AppBreak.compact] the window has no room for labels, so the
+    // sidebar is the icon rail whatever the preference says.
+    final compact = MediaQuery.sizeOf(context).width < AppBreak.compact;
+    final collapsed = compact || _sidebarCollapsed;
 
     return Directionality(
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        body: Stack(
-          children: [
-            Positioned.fill(child: _chrome(engineState, selectedIndex)),
-            // The in-app alert cards (D-024) sit in the bottom corner: `end` is
-            // the right in LTR and the left in RTL, and it comes from the
-            // Directionality above — which is `rtlProvider`, never a language
-            // name.
-            const PositionedDirectional(
-              end: 18,
-              bottom: 18,
-              child: _AlertCards(),
-            ),
-          ],
+      child: Focus(
+        focusNode: _rootFocus,
+        autofocus: true,
+        child: Scaffold(
+          body: Stack(
+            children: <Widget>[
+              Positioned.fill(child: _chrome(context, loc, collapsed)),
+              // The in-app alert cards (D-024) sit in the bottom corner: `end` is
+              // the right in LTR and the left in RTL, and it comes from the
+              // Directionality above — which is `rtlProvider`, never a language
+              // name.
+              const PositionedDirectional(
+                end: 18,
+                bottom: 18,
+                child: _AlertCards(),
+              ),
+              if (_paletteOpen)
+                Positioned.fill(
+                  child: CommandPalette(
+                    entries: _paletteEntries(context),
+                    recentIds: _recent,
+                    onRun: _runEntry,
+                    onClose: _closePalette,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _chrome(EngineState engineState, int selectedIndex) {
+  Widget _chrome(BuildContext context, String loc, bool collapsed) {
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -103,12 +175,18 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         ),
       ),
       child: Column(
-        children: [
-          _TitleBar(engineState: engineState),
+        children: <Widget>[
+          _titleBar(context),
           Expanded(
             child: Row(
-              children: [
-                _BrandRail(selectedIndex: selectedIndex),
+              children: <Widget>[
+                AppSidebar(
+                  activeRoute: loc,
+                  collapsed: collapsed,
+                  collapsedGroups: _collapsedGroups,
+                  onNavigate: _go,
+                  onToggleGroup: _toggleGroup,
+                ),
                 VerticalDivider(width: 1, color: AppColors.border),
                 Expanded(child: widget.child),
               ],
@@ -116,6 +194,322 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
           ),
         ],
       ),
+    );
+  }
+
+  /// The title bar: window controls and the brand, then the header controls.
+  ///
+  /// The whole bar drags the window except where a control sits on it, which is
+  /// why the drag is a gesture on the bar rather than a hit-test on a background.
+  Widget _titleBar(BuildContext context) {
+    return GestureDetector(
+      onPanStart: (_) => windowManager.startDragging(),
+      onDoubleTap: _toggleMaximize,
+      child: Container(
+        height: _titleBarHeight,
+        color: AppColors.surface,
+        child: Row(
+          children: <Widget>[
+            SizedBox(width: AppSpace.lg),
+            _TrafficLight(color: _dotClose, onTap: () => windowManager.close()),
+            SizedBox(width: AppSpace.md),
+            _TrafficLight(
+                color: _dotMinimize, onTap: () => windowManager.minimize()),
+            SizedBox(width: AppSpace.md),
+            _TrafficLight(color: _dotMaximize, onTap: _toggleMaximize),
+            SizedBox(width: AppSpace.lg),
+            _BrandMark(),
+            SizedBox(width: AppSpace.md),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                AppText.label('MI CS', color: AppColors.textStrong),
+                AppText.micro(context.tr('app.tagline'),
+                    color: AppColors.muted),
+              ],
+            ),
+            const Spacer(),
+            ShellHeaderControls(
+              sidebarCollapsed: _sidebarCollapsed,
+              onOpenPalette: _openPalette,
+              onOpenNotifications: _openNotifications,
+              onToggleSidebar: _toggleSidebar,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------- keyboard ----------------
+
+  /// Whether the focused widget is a text field.
+  ///
+  /// A field owns every key it can use: `Ctrl+K` inside the canary-path field
+  /// must insert nothing and open nothing, and `?` must be typeable. The check
+  /// walks up from the primary focus because `EditableText` puts the field's
+  /// node on a `Focus` it builds itself, not on the widget the caller holds.
+  bool get _typing {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null || !context.mounted) return false;
+    return context.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// The shell's key handler, registered on [HardwareKeyboard].
+  ///
+  /// Returns false for everything it does not act on, so an event it declines
+  /// still reaches the widget that wanted it.
+  bool _onKey(KeyEvent event) {
+    // Repeats are not accepted: holding `Ctrl+B` should not flicker the sidebar.
+    if (event is! KeyDownEvent) return false;
+    if (_typing) return false;
+    final hit = resolveShortcut(event);
+    if (hit == null) return false;
+    _runShortcut(hit);
+    return true;
+  }
+
+  void _runShortcut(ShortcutHit hit) {
+    if (hit.id == 'module') {
+      final destinations = navDestinations;
+      final index = hit.moduleIndex;
+      if (index == null || index < 0 || index >= destinations.length) return;
+      _go(destinations[index].route);
+      return;
+    }
+    final action = <String, VoidCallback>{
+      'palette': _openPalette,
+      'sidebar': _toggleSidebar,
+      'settings': () => _go('/settings'),
+      'back': _goBack,
+      'forward': _goForward,
+      'help': () => showShortcutHelp(context),
+      'closeOverlay': _closeOverlays,
+    }[hit.id];
+    action?.call();
+  }
+
+  // ---------------- navigation ----------------
+
+  void _go(String route) => context.go(route);
+
+  /// Steps back through [NavHistory] when this session has been anywhere else.
+  void _goBack() {
+    final target = _history.back();
+    if (target != null) _go(target);
+  }
+
+  /// Steps forward again after a back step, until the newest location.
+  void _goForward() {
+    final target = _history.forward();
+    if (target != null) _go(target);
+  }
+
+  // ---------------- overlays ----------------
+
+  void _openPalette() {
+    if (_paletteOpen) {
+      // Re-focus rather than toggle: `Ctrl+K` is documented as "open", and
+      // `Esc` is the documented way out.
+      _rootFocus.requestFocus();
+      return;
+    }
+    setState(() => _paletteOpen = true);
+  }
+
+  void _closePalette() {
+    if (!_paletteOpen) return;
+    setState(() => _paletteOpen = false);
+    // The palette's own node is going away, so focus has to come back here or
+    // the next `Ctrl+K` would reach nothing.
+    _rootFocus.requestFocus();
+  }
+
+  /// Closes whatever overlay is open. Bound to `Esc`, and a no-op when nothing
+  /// is open - the shell's overlays never consume the key of another screen's.
+  void _closeOverlays() {
+    if (_paletteOpen) _closePalette();
+  }
+
+  void _runEntry(PaletteEntry entry) {
+    setState(() {
+      _paletteOpen = false;
+      _recent.remove(entry.id);
+      _recent.insert(0, entry.id);
+      if (_recent.length > _recentLimit) _recent.removeLast();
+    });
+    _rootFocus.requestFocus();
+    entry.onRun();
+  }
+
+  /// SEAM (notification centre): the header bell opens this, and today it says
+  /// that the centre is scheduled rather than doing nothing. The
+  /// notification-centre work replaces the body with `showDialog` of the real
+  /// centre; the button, its tooltip and its position do not change.
+  Future<void> _openNotifications() {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AppDialog(
+        titleKey: 'shell.notifications.title',
+        icon: Icons.notifications_none,
+        actions: <Widget>[
+          AppButton(
+            labelKey: 'shell.help.close',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+        child: AppText.body(context.tr('shell.notifications.body')),
+      ),
+    );
+  }
+
+  // ---------------- sidebar state ----------------
+
+  void _toggleSidebar() {
+    setState(() => _sidebarCollapsed = !_sidebarCollapsed);
+    _remember(ShellPrefs.saveSidebarCollapsed(_sidebarCollapsed));
+  }
+
+  void _toggleGroup(String id) {
+    setState(() {
+      if (!_collapsedGroups.remove(id)) _collapsedGroups.add(id);
+    });
+    _remember(ShellPrefs.saveCollapsedGroups(_collapsedGroups));
+  }
+
+  Future<void> _toggleMaximize() async {
+    if (await windowManager.isMaximized()) {
+      await windowManager.unmaximize();
+    } else {
+      await windowManager.maximize();
+    }
+  }
+
+  // ---------------- palette ----------------
+
+  /// Everything the palette offers: the modules, then the chrome actions.
+  ///
+  /// Entries take their label from the same key the sidebar uses, so a module
+  /// cannot be called one thing in the sidebar and another in the palette.
+  List<PaletteEntry> _paletteEntries(BuildContext context) {
+    return <PaletteEntry>[
+      for (final destination in navDestinations)
+        PaletteEntry(
+          id: 'go:${destination.route}',
+          groupKey: 'shell.palette.group.pages',
+          labelKey: destination.labelKey,
+          english: _english(destination.labelKey),
+          route: destination.route,
+          icon: destination.icon,
+          onRun: () => _go(destination.route),
+        ),
+      PaletteEntry(
+        id: 'action:sidebar',
+        groupKey: 'shell.palette.group.actions',
+        labelKey: 'shell.action.sidebar',
+        english: _english('shell.action.sidebar'),
+        icon: Icons.vertical_split_outlined,
+        onRun: _toggleSidebar,
+      ),
+      PaletteEntry(
+        id: 'action:settings',
+        groupKey: 'shell.palette.group.actions',
+        labelKey: 'nav.settings',
+        english: _english('nav.settings'),
+        route: '/settings',
+        icon: Icons.settings_outlined,
+        onRun: () => _go('/settings'),
+      ),
+      PaletteEntry(
+        id: 'action:shortcuts',
+        groupKey: 'shell.palette.group.actions',
+        labelKey: 'shell.action.shortcuts',
+        english: _english('shell.action.shortcuts'),
+        icon: Icons.keyboard_outlined,
+        onRun: () => showShortcutHelp(context),
+      ),
+    ];
+  }
+
+  /// The English label for [key], so a search finds `settings` on the Arabic
+  /// pack too. Null when the key has no English string (then only the localized
+  /// label is matched).
+  String? _english(String key) {
+    final tables = ref.read(i18nProvider).value;
+    if (tables == null) return null;
+    final value = lookup(tables, AppLang.en, key);
+    return value == key ? null : value;
+  }
+}
+
+/// The title bar's height. Window chrome, not a spacing step.
+const double _titleBarHeight = 52;
+
+// The three window-control dots are macOS window chrome, not product colour:
+// they are deliberately outside [AppColors], which is the palette a screen may
+// draw with. Nothing else in the shell should reach for these.
+const Color _dotClose = Color(0xFFFF5F57);
+const Color _dotMinimize = Color(0xFFFEBC2E);
+const Color _dotMaximize = Color(0xFF28C840);
+
+// ---------------- window controls ----------------
+
+class _TrafficLight extends StatefulWidget {
+  const _TrafficLight({required this.color, required this.onTap});
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  State<_TrafficLight> createState() => _TrafficLightState();
+}
+
+class _TrafficLightState extends State<_TrafficLight> {
+  bool _hover = false;
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _hover ? widget.color : widget.color.withValues(alpha: 0.55),
+            border: Border.all(
+                color: AppColors.border.withValues(alpha: 0.6), width: 0.5),
+          ),
+          child: _hover
+              ? Icon(Icons.close, size: 8, color: Colors.black.withValues(alpha: 0.55))
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _BrandMark extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.cyan, AppColors.green],
+        ),
+        borderRadius: BorderRadius.circular(9),
+        boxShadow: [
+          BoxShadow(
+              color: AppColors.cyan.withValues(alpha: 0.35), blurRadius: 10),
+        ],
+      ),
+      child: const Icon(Icons.shield, color: Colors.white, size: 17),
     );
   }
 }
@@ -232,350 +626,6 @@ class _AlertCardTile extends ConsumerWidget {
               visualDensity: VisualDensity.compact,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------- intel / connectivity chip ----------------
-
-/// OFFLINE badge + intelligence freshness (spec section 6/7).
-///
-/// Offline is a first-class state: the app keeps working with the last synced
-/// intel, and the chip says exactly how old that intel is.
-class _IntelChip extends ConsumerWidget {
-  const _IntelChip();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(syncStatusProvider).value ?? SyncStatus.empty;
-    final online = status.online;
-    final color = online ? AppColors.green : AppColors.orange;
-    final label = online ? context.tr('sync.online') : context.tr('sync.offline');
-    final freshness = status.neverSynced
-        ? context.tr('sync.never')
-        : context.tr('sync.intel').replaceAll('{age}', status.ageLabel);
-
-    return Tooltip(
-      message: '${context.tr('sync.tooltip')}\n'
-          '${context.tr('sync.hashes').replaceAll('{count}', '${status.iocHashes}')}\n'
-          '${context.tr('sync.every').replaceAll('{hours}', '${status.intervalHours}')}',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: () async {
-          final messenger = ScaffoldMessenger.of(context);
-          final done = context.tr('sync.done');
-          try {
-            await ref.read(syncStatusProvider.notifier).syncNow();
-            messenger.showSnackBar(SnackBar(
-                content: Text(done), duration: const Duration(seconds: 2)));
-          } catch (e) {
-            messenger.showSnackBar(SnackBar(content: Text('$e')));
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: color.withValues(alpha: 0.45)),
-            color: color.withValues(alpha: 0.08),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: color, fontSize: 11)),
-            const SizedBox(width: 8),
-            Container(width: 1, height: 11, color: AppColors.border),
-            const SizedBox(width: 8),
-            Icon(Icons.storage_outlined, size: 11, color: AppColors.muted),
-            const SizedBox(width: 4),
-            Text(freshness,
-                style: TextStyle(color: AppColors.muted, fontSize: 10.5)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------- title bar (macOS style) ----------------
-
-class _TitleBar extends ConsumerWidget {
-  const _TitleBar({required this.engineState});
-  final EngineState engineState;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final (color, label) = switch (engineState) {
-      EngineState.running => (AppColors.green, 'engine.running'),
-      EngineState.reconnecting => (AppColors.orange, 'engine.reconnecting'),
-      EngineState.engineMissing => (AppColors.red, 'engine.missing'),
-      EngineState.stopped => (AppColors.muted, 'engine.stopped'),
-    };
-
-    return GestureDetector(
-      onPanStart: (_) => windowManager.startDragging(),
-      onDoubleTap: () async {
-        (await windowManager.isMaximized())
-            ? windowManager.unmaximize()
-            : windowManager.maximize();
-      },
-      child: Container(
-        height: 52,
-        color: AppColors.surface,
-        child: Row(
-          children: [
-            const SizedBox(width: 14),
-            // macOS traffic lights.
-            _TrafficLight(
-                color: const Color(0xFFFF5F57), onTap: () => windowManager.close()),
-            const SizedBox(width: 8),
-            _TrafficLight(
-                color: const Color(0xFFFEBC2E), onTap: () => windowManager.minimize()),
-            const SizedBox(width: 8),
-            _TrafficLight(
-                color: const Color(0xFF28C840),
-                onTap: () async {
-                  (await windowManager.isMaximized())
-                      ? windowManager.unmaximize()
-                      : windowManager.maximize();
-                }),
-            const SizedBox(width: 14),
-            _BrandMark(),
-            const SizedBox(width: 10),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('MI CS',
-                    style: TextStyle(
-                        color: AppColors.text,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
-                        height: 1.0)),
-                Text(context.tr('app.tagline'),
-                    style: TextStyle(
-                        color: AppColors.muted, fontSize: 8.5, height: 1.2)),
-              ],
-            ),
-            const SizedBox(width: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: color.withValues(alpha: 0.5)),
-                color: color.withValues(alpha: 0.08),
-              ),
-              child: Row(children: [
-                Container(width: 7, height: 7,
-                    decoration:
-                        BoxDecoration(color: color, shape: BoxShape.circle)),
-                const SizedBox(width: 6),
-                Text('${context.tr('state.engine')}: ${context.tr(label)}',
-                    style: TextStyle(color: color, fontSize: 11)),
-              ]),
-            ),
-            const Spacer(),
-            const _IntelChip(),
-            const SizedBox(width: 8),
-            _HeaderIcon(
-              icon: (ref.watch(settingsProvider).value?.themeMode ??
-                          ThemeMode.dark) ==
-                      ThemeMode.dark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-              tooltip: context.tr('shell.theme'),
-              onTap: () {
-                final cur = ref.read(settingsProvider).value?.themeMode ??
-                    ThemeMode.dark;
-                ref.read(settingsProvider.notifier).setThemeMode(
-                    cur == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
-              },
-            ),
-            const SizedBox(width: 10),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TrafficLight extends StatefulWidget {
-  const _TrafficLight({required this.color, required this.onTap});
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  State<_TrafficLight> createState() => _TrafficLightState();
-}
-
-class _TrafficLightState extends State<_TrafficLight> {
-  bool _hover = false;
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _hover ? widget.color : widget.color.withValues(alpha: 0.55),
-            border: Border.all(
-                color: AppColors.border.withValues(alpha: 0.6), width: 0.5),
-          ),
-          child: _hover
-              ? Icon(Icons.close, size: 8, color: Colors.black.withValues(alpha: 0.55))
-              : null,
-        ),
-      ),
-    );
-  }
-}
-
-class _BrandMark extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 30,
-      height: 30,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.cyan, AppColors.green],
-        ),
-        borderRadius: BorderRadius.circular(9),
-        boxShadow: [
-          BoxShadow(
-              color: AppColors.cyan.withValues(alpha: 0.35), blurRadius: 10),
-        ],
-      ),
-      child: const Icon(Icons.shield, color: Colors.white, size: 17),
-    );
-  }
-}
-
-class _HeaderIcon extends StatelessWidget {
-  const _HeaderIcon(
-      {required this.icon, required this.tooltip, required this.onTap});
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Icon(icon, size: 17, color: AppColors.muted),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------- brand rail ----------------
-
-class _BrandRail extends StatelessWidget {
-  const _BrandRail({required this.selectedIndex});
-  final int selectedIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 96,
-      color: AppColors.surface,
-      child: SingleChildScrollView(
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            for (final (i, d) in _navItems.indexed)
-              _RailItem(dest: d, selected: i == selectedIndex),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RailItem extends StatefulWidget {
-  const _RailItem({required this.dest, required this.selected});
-  final _NavDest dest;
-  final bool selected;
-
-  @override
-  State<_RailItem> createState() => _RailItemState();
-}
-
-class _RailItemState extends State<_RailItem> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = widget.dest;
-    final active = widget.selected;
-    final color = active ? d.accent : (_hover ? AppColors.text : AppColors.muted);
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: () => context.go(d.route),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            color: active
-                ? d.accent.withValues(alpha: 0.12)
-                : _hover
-                    ? AppColors.border.withValues(alpha: 0.3)
-                    : Colors.transparent,
-            border: Border.all(
-                color: active ? d.accent.withValues(alpha: 0.35) : Colors.transparent),
-          ),
-          child: Column(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Icon(d.icon, size: 20, color: color),
-                  if (active)
-                    PositionedDirectional(
-                      start: -8,
-                      top: 2,
-                      bottom: 2,
-                      child: Container(width: 3,
-                          decoration: BoxDecoration(
-                              color: d.accent,
-                              borderRadius: BorderRadius.circular(2))),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(context.tr(d.labelKey),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: color,
-                      fontSize: 9.5,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-            ],
-          ),
         ),
       ),
     );

@@ -205,6 +205,55 @@ ring is visible for all of them.
 * Use `yellow` as a fill, a border, or text outside a severity badge.
 * Animate without `AppMotion.of`.
 
+## Migrating a screen — the checklist
+
+A migration is a **visual** change: providers, IPC calls, timers and the engine
+contract stay exactly as they are. If a test of the screen's behaviour changes,
+the migration went too far.
+
+1. **The frame.** The screen's body becomes `AppPage(title:, subtitle:, eyebrow:,
+   actions:, child:)`. The page owns the padding and the title; the screen stops
+   drawing either.
+2. **Text.** Every `Text(...)` becomes an `AppText.<slot>(...)`. Page title →
+   `headline`, card title → `title`, a row's primary line → `subtitle`, prose →
+   `body`, a timestamp or unit → `caption`, a column header → `label`, an
+   overline → `micro`. No `fontSize:` survives.
+3. **Containers.** Every `Container`/`Material` that draws a ground becomes an
+   `AppCard` — `surface` for something on the page, `raised` for something that
+   floats, `sunken` for a well (log output, code, a zebra row). A card has a
+   border and no shadow.
+4. **Pills and banners.** An inline label becomes an `AppBadge`; a multi-line
+   message becomes an `AppInlineNotice`. Neither is hand-built from a `Container`
+   with a radius and an alpha.
+5. **Tables and rows.** A hand-built table becomes `AppTable` with `AppColumn`s; a
+   single dense line becomes `AppListRow`. Zebra striping, the sticky header and
+   the hover ground come from the widget, not the screen.
+6. **Numbers.** A headline figure becomes `AppStat` (`AppNumber` inside, so it
+   does not jitter), a labelled ratio becomes `AppMeter`, a label/value pair
+   becomes `AppKeyValue`.
+7. **The three states.** Empty → `AppEmptyState`; loading → `AppLoadingState`;
+   failed → `AppErrorState`, which must carry both the reason *and* what fixes it
+   (this app already classifies engine failures — do not lose that). A screen that
+   renders a raw `CircularProgressIndicator` or a bare `Text('error')` is not
+   migrated.
+8. **Destructive actions** go through `showAppConfirmDialog(danger: true)`, and
+   the confirm button names the action ("Delete the rule"), not "OK".
+9. **Transient feedback** — the `SnackBar`s — moves to the notification surface.
+   A migrated screen does not show a raw `SnackBar`.
+10. **Tints.** Every `withValues(alpha: …)` wash becomes the matching token:
+    `accentWash`, `errorWash`, `successWash`, `warningWash`. A tint that no token
+    covers is a token that is missing — say so rather than keeping the alpha.
+11. **Space and shape.** Gaps and paddings are `AppSpace` steps, corners are
+    `AppRadius` steps, icons are `AppIconSize` steps, durations go through
+    `AppMotion.of`.
+12. **Translations stay put.** New keys go in that module's own i18n file
+    (`lib/core/i18n/*`), never inline English, never inline Arabic.
+
+**Done means:** `flutter analyze` clean; the screen's existing tests still pass
+unchanged; it renders in both modes and in RTL without overflow; and these four
+greps come back empty for that file —
+`fontSize:`, `Colors.`, `withValues(alpha`, `EdgeInsets.all(`.
+
 ## Where this is enforced
 
 | Claim | Test |

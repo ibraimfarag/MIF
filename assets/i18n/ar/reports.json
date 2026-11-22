@@ -1,4 +1,5 @@
 {
+    "reports.exportFailed":  "فشل التصدير",
     "reports.exportNow":  "صدّر الآن",
     "reports.intro":  "صدّر درجة الفحص الحية وكل الملاحظات وعناصر بدء التشغيل وسلاسل الحوادث في تقرير Markdown.",
     "reports.markdownTitle":  "تقرير أمني Markdown",

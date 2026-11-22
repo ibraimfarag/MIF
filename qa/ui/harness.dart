@@ -97,7 +97,7 @@ Future<Mounted> openScreen(
 }) async {
   // ignore: invalid_use_of_visible_for_testing_member
   SharedPreferences.setMockInitialValues({});
-  _mockWindowChannels();
+  mockWindowChannels();
   final fake = engine ?? FakeEngine();
   tester.view.physicalSize = _viewport;
   tester.view.devicePixelRatio = 1.0;
@@ -168,7 +168,10 @@ Future<Mounted> openScreen(
 /// and toggles the tray. Those calls are plugin channels that do not exist in a
 /// widget test, and without an answer the corresponding buttons throw instead
 /// of doing nothing — which would hide whether the button itself works.
-void _mockWindowChannels() {
+///
+/// Public because the visual gate (`qa/ui/visual_capture.dart`) mounts the same
+/// shell outside a sweep and needs the same answers.
+void mockWindowChannels() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   for (final name in const [

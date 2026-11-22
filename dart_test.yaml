@@ -1,0 +1,8 @@
+# dart_test.yaml
+#
+# The visual gate (`qa/ui/visual_gate_test.dart`) is tagged `visual`. It lives
+# outside `test/`, which `flutter test` does not scan, so a plain run never
+# collects it. The tag is declared here so that running it directly — the only
+# way to run it — does not warn about an undeclared tag.
+tags:
+  visual:

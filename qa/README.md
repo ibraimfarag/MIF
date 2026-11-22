@@ -57,6 +57,37 @@ change. It does not prove a button does the right thing on a real machine
 normalises to English between taps so labels are comparable — RTL is covered by
 `test/i18n_parity_test.dart` and `test/dark_contrast_audit_test.dart`, not here.
 
+### Seeing it: the visual gate
+The sweep proves a screen's controls exist and answer; it says nothing about what
+the screen *looks like*, and a green build is not something a designer can
+review. `qa/ui/visual_gate_test.dart` paints the whole app instead — every
+screen, the shell, and the tray panel, in both palettes — and writes one PNG per
+surface:
+```powershell
+flutter test --no-pub qa/ui/visual_gate_test.dart
+```
+| | |
+|---|---|
+| Output | `build/visual/dark/<name>.png` and `build/visual/light/<name>.png` — 15 per palette: the 13 routes by name, plus `shell` and `tray`. `build/` is git-ignored: the PNGs are a review artefact, regenerated on demand, not a committed source of truth. |
+| Viewport | 1440x900 for the screens and the shell. The tray is captured at its own window size, 392x486, because the panel is a separate window (`TrayPanelController.panelSize`), not a smaller app. |
+| Language | Arabic, the app's real default (`rtlProvider` falls back to `AppLang.ar`), so every capture is laid out right-to-left. |
+| Content | The same fake engine and fixtures the sweep uses, driven to its healthy steady state (`goLive`), so a screen shows real rows instead of a placeholder. |
+`qa/ui/visual_capture.dart` is the machinery, and it is the sweep's mount again:
+`fake_engine.dart`, `harness.dart`, a throw-away router, the same preload before
+the frame that is captured. It also loads the app's real fonts (Cairo, JetBrains
+Mono) and Material's icon font first: `flutter test` forces every glyph onto a
+square test font, and a screenshot you cannot read is not a gate. The type scale
+is built colour-only, so the capture re-applies the brand face to the theme;
+without that every label would come out as a box.
+It deliberately does **not** use `matchesGoldenFile`. A golden fails the build the
+moment an intended redesign moves a pixel, which is exactly backwards for a gate
+whose job is to *show* that change: the gate reports, a human decides. The one
+thing it asserts is that a real PNG came out (a signature check), so a broken
+generator is red while a redesign is green.
+A plain `flutter test` never collects it — `flutter test` scans only `test/`, and
+this lives in `qa/`. The `visual` tag (`dart_test.yaml`) is declared so that the
+direct run above does not warn about an undeclared tag.
+
 ## The report: `report.md` and `report.html`
 
 The registries above describe a surface; the report is what a human reads to see

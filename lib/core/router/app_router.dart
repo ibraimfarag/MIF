@@ -24,19 +24,24 @@ final appRouter = GoRouter(
         GoRoute(path: '/audit', builder: (_, _) => const AuditScreen()),
         GoRoute(path: '/scanner', builder: (_, _) => const ScannerScreen()),
         GoRoute(
-            path: '/network', builder: (_, _) => const NetworkMonitorScreen()),
+          path: '/network',
+          builder: (_, _) => const NetworkMonitorScreen(),
+        ),
         GoRoute(path: '/ids', builder: (_, _) => const IdsScreen()),
-        GoRoute(
-            path: '/vulns', builder: (_, _) => const VulnScannerScreen()),
+        GoRoute(path: '/vulns', builder: (_, _) => const VulnScannerScreen()),
         GoRoute(path: '/guard', builder: (_, _) => const GuardScreen()),
         GoRoute(path: '/canaries', builder: (_, _) => const CanariesScreen()),
-        GoRoute(
-            path: '/hardening', builder: (_, _) => const HardeningScreen()),
-        GoRoute(
-            path: '/incidents', builder: (_, _) => const IncidentsScreen()),
+        GoRoute(path: '/hardening', builder: (_, _) => const HardeningScreen()),
+        GoRoute(path: '/incidents', builder: (_, _) => const IncidentsScreen()),
         GoRoute(path: '/reports', builder: (_, _) => const ReportsScreen()),
         GoRoute(path: '/intel', builder: (_, _) => const IntelScreen()),
-        GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+        // ?section=<id> opens one group of the settings page directly, which is
+        // what the command palette and any deep link use.
+        GoRoute(
+          path: '/settings',
+          builder: (_, state) =>
+              SettingsScreen(section: state.uri.queryParameters['section']),
+        ),
       ],
     ),
   ],
