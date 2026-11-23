@@ -65,6 +65,13 @@ binary, and a `%TEMP%\mics-target` left by an earlier session is itself a trap.
    assets unless the user typed another feed, and is fetched only when they press
    *Check now*, D-046). Any other destination is a decision for
    `docs/DECISIONS.md`, not a detail to slip into a commit.
+9. **Keep the project memory current — it is part of the phase, not an extra.**
+   Every phase (one commit) pushes its details to FlyEnv memory in the same session:
+   what landed, the commit hash, what was **measured**, and what it leaves open. A new
+   session **reads the memory back before touching anything**, and refreshes it
+   periodically while it works. The memory is a shortcut to the right row in
+   `docs/TODO.md`; it never replaces these documents. The mechanism is in
+   *Project memory protocol* below.
 
 ---
 
@@ -76,6 +83,34 @@ Project context for this repository: confirmed project root
 `H:\FlyEnv\PhpWebStudy-Data\server\www\MIF`, registered in FlyEnv memory as
 projectId `4dceed53-3d82-418f-b3bb-c4e1e0ed7638`. Pass that exact root as
 `project_path`; the shell's current subdirectory is not the project root.
+
+## Project memory protocol (this repository)
+
+This is the project's own rule, on top of the generic ones below. It is mandatory
+for every session, and it is the thing that makes a cold session warm.
+
+1. **A new session reads memory first.** Before the first edit, search the project
+   scope with the task's keywords (and browse with an empty query when the task is
+   still vague). Treat every hit as **context to verify against the live tree**, never
+   as truth: memory can be stale, so check the file, the commit and the process that
+   the record talks about.
+2. **Every phase pushes its details.** One phase = one commit = one memory write, in
+   the same session as the commit. The record carries: the phase and what landed, the
+   commit hash, what was **measured** (counts, timings, probe results), the files it
+   touched, and the open work it leaves behind. If the topic already exists, update
+   that record (`get` for the revision, then `update` with a real reason) instead of
+   storing a near-duplicate.
+3. **Refresh periodically.** In a long session, re-store the moving state
+   (`project_state`: `current-state`, `open-work`, `release-status`) as soon as the
+   tree moves, so the next session is not handed stale facts. Never store secrets,
+   tokens, credentials or raw sensitive logs.
+4. **Record the traps too.** A defect reproduced, a probe that lied, a hook that was
+   missing, a command that failed for a machine-specific reason — those are the
+   records that save the most time. Cite the evidence and say what it was measured
+   against.
+5. **The documents stay the source of truth.** Memory routes a new session to the
+   right row faster; it does not replace `docs/TODO.md`, `docs/ROADMAP.md` or
+   `docs/DECISIONS.md`, and it is never cited in place of a measurement.
 
 ## Read for the current task
 

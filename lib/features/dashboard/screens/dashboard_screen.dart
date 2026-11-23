@@ -192,14 +192,61 @@ class _DashboardBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppCard(
-          child: AppSplit(
-            primary: Center(
-              child: AppScoreRing(
-                score: report.score,
-                captionKey: 'score.title',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              AppSplit(
+                primary: Center(
+                  child: AppScoreRing(
+                    score: report.score,
+                    captionKey: 'score.title',
+                    variant: AppRingVariant.shield,
+                    size: AppSpace.giant * 4,
+                    strokeWidth: AppSpace.lg,
+                  ),
+                ),
+                secondary: _LayerHealth(report: report),
               ),
-            ),
-            secondary: _LayerHealth(report: report),
+              AppSpace.gapXl,
+              Container(
+                height: 1,
+                color: AppColors.border.withValues(alpha: 0.22),
+              ),
+              AppSpace.gapXl,
+              AppText.title(context.tr('dashboard.actions')),
+              AppSpace.gapMd,
+              // The three places a report usually sends someone, plus a re-run.
+              // Labels and icons are the rail's own, so a tile reads as the
+              // destination it opens.
+              AppActionBar(
+                actions: <Widget>[
+                  AppActionTile(
+                    labelKey: 'nav.scanner',
+                    icon: Icons.bug_report_outlined,
+                    accent: AppColors.cyan,
+                    onTap: () => context.go('/scanner'),
+                  ),
+                  AppActionTile(
+                    labelKey: 'nav.vulns',
+                    icon: Icons.gpp_maybe_outlined,
+                    accent: AppColors.red,
+                    onTap: () => context.go('/vulns'),
+                  ),
+                  AppActionTile(
+                    labelKey: 'nav.audit',
+                    icon: Icons.analytics_outlined,
+                    accent: AppColors.orange,
+                    onTap: () => context.go('/audit'),
+                  ),
+                  AppActionTile(
+                    labelKey: 'common.refresh',
+                    icon: Icons.refresh,
+                    accent: AppColors.green,
+                    onTap: onRetry,
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
         AppSpace.gapXl,
@@ -434,6 +481,7 @@ class _LayerHealth extends ConsumerWidget {
               label: context.tr('layer.l${id.substring(1)}'),
               value: id == 'L1' ? l1 : values[id]!,
               color: _healthColor(id == 'L1' ? l1 : values[id]!),
+              animate: true,
             ),
             if (id != _liveIds.last) AppSpace.gapMd,
           ]
@@ -442,6 +490,7 @@ class _LayerHealth extends ConsumerWidget {
             label: context.tr('layer.l1'),
             value: l1,
             color: _healthColor(l1),
+            animate: true,
           ),
           AppSpace.gapLg,
           const AppInlineNotice(messageKey: 'dashboard.layersPending'),

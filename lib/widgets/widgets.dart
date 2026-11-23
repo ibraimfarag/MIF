@@ -7,6 +7,7 @@
 /// `widgets/app_*.dart` is the first sign the two have drifted.
 library;
 
+export 'app_action.dart';
 export 'app_badge.dart';
 export 'app_button.dart';
 export 'app_card.dart';

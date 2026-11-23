@@ -236,7 +236,11 @@ the migration went too far.
    the hover ground come from the widget, not the screen.
 6. **Numbers.** A headline figure becomes `AppStat` (`AppNumber` inside, so it
    does not jitter), a labelled ratio becomes `AppMeter`, a label/value pair
-   becomes `AppKeyValue`.
+   becomes `AppKeyValue`. A **hero score** is `AppScoreRing` —
+   `variant: AppRingVariant.shield` when the ring *is* the screen's answer and
+   plain when it is one figure among many — and the screen's "what do I do now?"
+   is an `AppActionBar` of `AppActionTile`s, each naming its destination with the
+   rail's own `nav.*` key so a tile and the rail row it opens cannot drift apart.
 7. **The three states.** Empty → `AppEmptyState`; loading → `AppLoadingState`;
    failed → `AppErrorState`, which must carry both the reason *and* what fixes it
    (this app already classifies engine failures — do not lose that). A screen that
@@ -268,6 +272,7 @@ greps come back empty for that file —
 | Component themes are built from tokens (card radius, rail indicator, focus border, divider, dialog and popup grounds) | `test/ui_type_scale_test.dart` |
 | Spacing, radius and type tokens are ordered | `test/ui_type_scale_test.dart` |
 | Reduced motion yields a zero duration | `test/ui_type_scale_test.dart` |
+| A score's face fits its ring at any score or size, the verdict word agrees with the band colour, and a tile with no action is announced once and does nothing | `test/widgets/app_shield_test.dart` |
 | Every colour pairing in this document clears WCAG 2.2 | `test/dark_contrast_audit_test.dart`, `test/light_contrast_audit_test.dart` |
 | Every palette token appears in a measured pair | both audits' coverage test |
 | Nothing in a screen is a raw number or a literal | review — no automated check exists for this, and pretending otherwise would be worse than saying so |

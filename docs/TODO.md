@@ -542,6 +542,9 @@ Open a fresh session and paste exactly this:
 > لحد ما §0.0b يتنفّذ. القاعدة اللي اتّبعتت في كل شاشة: **مفاتيح المحرك وردود الـengine
 > تفضل بايت-بايت زي ما هي**، الشكل بس اللي بيتغيّر (الـdiff على `request(` و`['key']` كان
 > فاضي في كل مرة). المرجع لأي شاشة جديدة: `canaries_screen.dart` (أصغر) و`reports_screen.dart`.
+> اتحدّث 2026-11-15: الـdashboard خد هيرو جديد (**الدرع الحي**) + صف **Quick Actions**
+> بأربع مربّعات، وعدادات الـL1–L5 بقت بتتفل بارتفاع مرة واحدة — التفاصيل في
+> الـDone log، والـledger زاد 4 كنترولز (`GestureDetector(...)`) لحد ما §0.0b يتنفّذ.
 
 | # | الجزء | ملاحظة |
 |---|-------|--------|
@@ -1639,6 +1642,70 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 | P6 | Full QA harness + HTML report, malware lab (later) | **the harness is done**: **د1** (the `qa/` contract harness over all 67 methods (row 14 added `shutdown`)), **د2** (every screen and control swept, ledger committed — and since D-040 the tray panel is swept the same way, as a *surface* rather than a screen) and **د4** (the generated `qa/report.md` + `report.html`, byte-gated so the fast tier fails when it drifts) all landed; **د3** (the E2E acceptance on the per-machine installer) **ran on 2026-11-07 and is closed** — §0.6 row 2, §0.2 item 1. The malware lab stays "later" by design |
 
 ### Done log (append only)
+
+- **The dashboard's hero becomes a shield, and the report gets four ways out of it — 2026-11-15**
+  - **What was built.** `AppScoreRing` grew `variant: AppRingVariant.shield`: the
+    arc is a sweep that fades along its length with a soft copy of the band
+    riding under it as a glow, the number counts up from zero to the score, and
+    the verdict word under it (`score.verdict.good` / `.fair` / `.poor`) comes
+    from `AppScoreRing.verdictKeyFor`, which shares its thresholds with
+    `AppColors.scoreColor` so the word and the colour can never disagree. One
+    animation drives both the arc and the digits, so the ring never shows a
+    number its band does not.
+  - `lib/widgets/app_action.dart` (new): `AppActionTile` (icon in a tinted well,
+    label under it, accent colour, 2 % lift on hover and 3 % dip while pressed,
+    both through `AppMotion.of` so reduced motion gets the colour change
+    instead), and `AppActionBar` (equal-width row, `IntrinsicHeight` so the
+    tiles stay the same height when one label wraps).
+  - The dashboard's score card now reads: shield hero on the left, the L1–L5
+    meters on the right, a hairline, then **Quick Actions** — `nav.scanner`,
+    `nav.vulns`, `nav.audit` and `common.refresh`, each tile reusing the rail's
+    own `nav.*` key so a tile and the rail row it opens cannot drift apart.
+    `AppMeter` gained `animate` (off by default: the hero's meters fill once,
+    every other meter paints its value on the first frame, which is what a
+    screenshot needs).
+  - **Three bugs the new tests found, each fixed here.** (1) The shield's face
+    overflowed its own dial by 33 px at a score of 100 — or at 97 on a narrow
+    card — so the face is now a `FittedBox(scaleDown)` and shrinks rather than
+    clips. (2) The action bar threw `BoxConstraints forces an infinite height`
+    inside the dashboard's `Column`: `CrossAxisAlignment.stretch` needs a
+    bounded height, so the bar wraps its row in `IntrinsicHeight`. (3) A tile
+    announced its label twice ("Later, Later") because the visible text merged
+    with the `Semantics` label — the wrapper now sets `excludeSemantics`.
+  - **Evidence.** `flutter analyze` clean. `test/widgets/app_shield_test.dart`
+    (new, 10 tests): the verdict word against the band colour, the count-up, the
+    score clamped at 100, reduced motion showing the final frame on the first
+    frame, a tile running its action, a tile with no action being inert and
+    announced once, equal tile widths, and both meter modes. 40 tests green
+    across that file plus `test/ui_screens_test.dart` and `test/ui_shell_test.dart`.
+    Ledger regenerated: `screens.dashboard` gains four pressables
+    (`GestureDetector(Malware Scanner)`, `(Vulnerabilities)`, `(System Audit)`,
+    `(Refresh)`) and loses nothing; the QA report was regenerated in the same
+    commit (`qa/report.md` + `report.html`: **144 controls**, was 140, 72 methods
+    unchanged).
+  - **i18n.** Four keys in both packs (`dashboard.actions`, `score.verdict.*`),
+    parity kept, and both files re-indented to the house 4-space form.
+  - **Also in this commit:** `AGENTS.md` rule 9 — the project memory protocol
+    (read the memory before touching anything, push the phase's details back in
+    the same session). This phase was pushed on completion: memory
+    `a73d2bc7-0d4f-8ae3-bd9c-6a22ff0d9bb4`, revision 1. The documents stay the
+    source of truth; the memory is the shortcut to the right row here.
+  - **Where a preview build may live.** The release was copied to
+    `%LOCALAPPDATA%\MICS-preview` and launched from there, **not** from the repo
+    tree. `server\www\` carries a Low integrity label (FlyEnv's web root), so a
+    copy under it runs at Low, the engine refuses to write its state database
+    and the window sits in its engine-offline state — the app's own output says
+    `explorer.menu.set failed (EngineException(-1): engine not running)`, and
+    the engine, run from that folder, says which folder is at fault. Same rule
+    as *run the copy in `%LOCALAPPDATA%\MI CS`, never the one under `dist`*
+    (§0.0a), same mechanism as D-058.
+  - **Left open.** The QA harness still names a tile `GestureDetector(...)`
+    rather than `AppActionTile(...)` (§0.0b); the re-shot dashboard captures
+    (`build/visual/{dark,light}/dashboard.png`, 30 written) have not been looked
+    at by a human eye — the session that wrote them could not display images.
+    The pre-commit Mimosa audit also did not finish
+    (`project_model/python_ast_unavailable`, `library_source_unavailable`), so
+    this entry makes no claim about the project's security posture.
 
 - **The UI gets a design system it can be held to — tokens, both `ThemeData`s, and a document that says what a screen may not do — 2026-11-14**
   - **What was built.** `lib/core/theme/tokens.dart` (new): `AppSpace` (10 steps,

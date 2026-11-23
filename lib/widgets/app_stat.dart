@@ -105,6 +105,10 @@ class AppStatGrid extends StatelessWidget {
 /// A labelled progress bar: [value] in 0..1 on a `surfaceSunken` track, filled
 /// with a token colour. The value is `LinearProgressIndicator`'s own, so it is
 /// RTL-aware and needs no animation of its own.
+///
+/// [animate] fills the bar from zero once on first paint. It is off by default:
+/// a meter that moves on a screen the user is comparing against another screen
+/// is noise, so only the dashboard's hero asks for it.
 class AppMeter extends StatelessWidget {
   const AppMeter({
     super.key,
@@ -113,6 +117,7 @@ class AppMeter extends StatelessWidget {
     required this.value,
     this.color,
     this.showValue = true,
+    this.animate = false,
   }) : assert(label != null || labelKey != null,
             'a meter needs a label or a labelKey');
 
@@ -121,6 +126,15 @@ class AppMeter extends StatelessWidget {
   final double value;
   final Color? color;
   final bool showValue;
+  final bool animate;
+
+  Widget _bar(double value, Color? colour) => LinearProgressIndicator(
+        value: value,
+        minHeight: AppSpace.sm,
+        color: colour ?? AppColors.cyan,
+        backgroundColor: AppColors.surfaceSunken,
+        borderRadius: AppRadius.borderPill,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -139,13 +153,16 @@ class AppMeter extends StatelessWidget {
           ],
         ),
         AppSpace.gapSm,
-        LinearProgressIndicator(
-          value: v,
-          minHeight: AppSpace.sm,
-          color: color ?? AppColors.cyan,
-          backgroundColor: AppColors.surfaceSunken,
-          borderRadius: AppRadius.borderPill,
-        ),
+        if (animate)
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: v),
+            duration: AppMotion.of(context, AppMotion.slow),
+            curve: Curves.easeOutCubic,
+            builder: (BuildContext context, double filled, Widget? _) =>
+                _bar(filled, color),
+          )
+        else
+          _bar(v, color),
       ],
     );
   }
