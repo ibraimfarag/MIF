@@ -111,6 +111,20 @@ class AppColors {
     if (score >= 50) return orange;
     return red;
   }
+
+  /// The colour a [health] reading is drawn in: [green] once the layer is
+  /// healthy, [orange] while it is degraded, [muted] at nothing.
+  ///
+  /// Two ladders on purpose, and they are not the same ladder. A score is a
+  /// report card (80 / 50, and anything above zero still counts); health is a
+  /// state (a layer at 40 % is not "fair", it is degraded). The dashboard, the
+  /// strata and the plates all read health, so the ladder lives here rather than
+  /// in whichever widget learned it first.
+  static Color healthColor(double health) {
+    if (health >= 0.9) return green;
+    if (health > 0) return orange;
+    return muted;
+  }
 }
 
 class AppTheme {

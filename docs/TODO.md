@@ -545,6 +545,16 @@ Open a fresh session and paste exactly this:
 > اتحدّث 2026-11-15: الـdashboard خد هيرو جديد (**الدرع الحي**) + صف **Quick Actions**
 > بأربع مربّعات، وعدادات الـL1–L5 بقت بتتفل بارتفاع مرة واحدة — التفاصيل في
 > الـDone log، والـledger زاد 4 كنترولز (`GestureDetector(...)`) لحد ما §0.0b يتنفّذ.
+> اتحدّث 2026-11-23: الهيرو بقى **بيتحرك**: `AppHeroDepth` (صف 13b) بيردّ على المؤشر
+> بتلات مسافات (`AppParallax.glow` 10، `orbit` 18، `motes` 28 px) والمدارات بتcounter-tilt
+> 8°، وكلها `Transform` فالتخطيط ونقط الضغط والنص مكانهم ما بياتحركش — و**المؤشر هو
+> الساعة الوحيدة** (مفيش ticker دائم، والسبب مكتوب في `tokens.dart`). وعدادات
+> L1–L5 (`AppMeter`) اتبدلت بـ**`AppLayerStrata`**: لوحة لكل طبقة (Attack Radar،
+> File Engines، Mind، Network Gate، Response) بسطر واحد — اسم + كلمة حكم + رقم فوق
+> لوح بيتفل بنسبة القراءة. الـledger: **144 → 149، صفر إزالة**، والـreport اتولّد
+> من جديد (72 method, 149 controls). ملاحظة تصميم: نغمة اللوحة سلّم **الصحة**
+> (`AppColors.healthColor`) مش سلّم الدرجة، و**"مفيش بيانات" ≠ 0%** — الاتنين
+> فاضيين والفرق في الكلام بس.
 
 | # | الجزء | ملاحظة |
 |---|-------|--------|
@@ -562,6 +572,7 @@ Open a fresh session and paste exactly this:
 | 12 | settings sections (5 من 10 ملفات) | **خلص** — `about`, `diagnostics`, `engine`, `privacy`, `updates` بقت على النظام: 0 `fontSize:` + 0 `withValues(alpha` + 0 `TextStyle(` + 0 حرفيات خام، و`Text('…')` المباشرة نزلت 5 → 0 (كلها من `context.tr`). الـ4 `EdgeInsets.` المتبقية كلها بتلف `AppSpace` توكنز (`symmetric(vertical: AppSpace.xs)`, `EdgeInsets.zero`, `only(top: …)`) — مش حرفيات. مفاتيح المحرك بايت-بايت زي ما هي في الخمسة (الـdiff على `request(`/`['key']` فاضي). الـgate: `flutter analyze` 0، **294** اختبار عدّوا، البوابة البصرية 30 لقطة جديدة |
 | 12b | settings_layout snackbar alpha | `showSettingsSnack` لسه بيستخدم `AppColors.red.withValues(alpha: 0.85)` (أول alpha خام في كود متهاجر) — محتاج توكن خطير مكتوم في `lib/widgets` قبل ما يتشال؛ مش جزء من صف 12 |
 | 13 | Slice 13: بوابة بصرية | **خلص** — البوابة اشتغلت: 30 لقطة (15 سطح × وضعين، 30/30) والتباين 94 زوج (47/47 في كل وضع)، و0 حرفيات خام في الـ13 شاشة. **اللي فاضل محتاج عين بني آدم**: موديل الجلسة مابيشوفش صور، فالـPNGs في `build\visual\{dark,light}\` تتفتح وتتراجع (مش متكومّة ✓ `build/` متجاهل) |
+| 13b | الـdashboard: هيرو بيتحرك + لوحات الطبقات بدل العدادات | **خلص** — `AppHeroDepth` و`AppLayerStrata`، التفاصيل في الـDone log |
 | 14 | النهاية | build release exe + portable copy + تحديث التوثيق |
 
 ### 0.0b مؤجَّل: الـsweep مش شايف بعض الكنترولز (محاولة اتتراجعت)
@@ -1642,6 +1653,65 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 | P6 | Full QA harness + HTML report, malware lab (later) | **the harness is done**: **د1** (the `qa/` contract harness over all 67 methods (row 14 added `shutdown`)), **د2** (every screen and control swept, ledger committed — and since D-040 the tray panel is swept the same way, as a *surface* rather than a screen) and **د4** (the generated `qa/report.md` + `report.html`, byte-gated so the fast tier fails when it drifts) all landed; **د3** (the E2E acceptance on the per-machine installer) **ran on 2026-11-07 and is closed** — §0.6 row 2, §0.2 item 1. The malware lab stays "later" by design |
 
 ### Done log (append only)
+
+- **The dashboard's hero answers the pointer, and the L1–L5 meters become five
+  ways in — 2026-11-23**
+  - **What was built.** `lib/widgets/app_hero_depth.dart` (new): `AppHeroDepth`
+    wraps the shield and follows the pointer — the halo drifts by
+    `AppParallax.glow` (10 px), the two orbit rings by `orbit` (18 px) and
+    counter-tilt by `orbitTilt` (8°), the motes by `motes` (28 px) at
+    `moteSize` (2 px). Every reach is a `Transform`, so the layout, the hit
+    targets and the text sit in the same place at every pointer position; the
+    entrance is a one-shot bloom from `AppParallax.bloomScale` (0.94). The halo
+    takes **the tone of the reading it surrounds** — the dashboard feeds it
+    `AppColors.scoreColor(report.score)`, the ring's own band, per the comment
+    that depth must agree with the reading — and the wash is mode-aware: 20 % of
+    the tone on the dark ground, 12 % on the light one (the same tone draws the
+    orbit rings at 20 % / 14 % and the motes at 34 % / 24 %).
+    **The pointer is the only clock.** A perpetual ticker is banned: on a console
+    that stays open for hours it is battery and attention spent on nothing, it
+    makes "did that change because the data changed?" unanswerable, and it would
+    hang every `pumpAndSettle()` and hand each QA capture a different phase.
+    `turn:` (the report) blooms once and never again for the same report.
+  - `lib/widgets/app_layer_strata.dart` (new): `AppLayerStrata` + `AppStratum`
+    replace the L1–L5 `AppMeter` rows with five plates — Attack Radar, File
+    Engines, Mind, Network Gate, Response — each one line: name, verdict word,
+    figure, over a plate that fills by the reading (clipped and rounded, never an
+    alpha: a colour diluted over another colour is a colour nobody measured, and
+    that is why `.fill` is not `withValues`). A plate **with** a route is a
+    control: focusable, an `ActivateIntent` action that answers Enter and Space
+    (not a click handler that happens to be reachable), `SystemMouseCursors.click`,
+    and one `_lit` flag shared by hover *and* focus — a reader who tabbed here is
+    being told the same thing as one who pointed here. A plate with nowhere to go
+    is inert on purpose and **not a dead button**: no hover light, no cursor
+    change, no press (`highlighted` is `enabled && _lit`), and `Semantics(enabled:
+    false)` tells a reader it is disabled instead of selling them a control that
+    does nothing — its status word is where the reason lives. A reader hears
+    `name: verdict` once with the figure as its value (`excludeSemantics`), not
+    five anonymous rows.
+  - **Two decisions worth keeping.** (1) The plate's tone is the **health**
+    ladder (`AppColors.healthColor`: green at ≥ 0.9, orange above 0, muted at
+    nothing), deliberately *not* the score ladder (`scoreColor`, 80 / 50) — a
+    score is a report card, health is a state. (2) **Nothing is not 0 %.** Both
+    fill nothing and both read muted; the difference lives in the words — an
+    unreported layer states the silence word and prints no figure, where a stopped
+    layer prints `0 %`.
+  - i18n: **zero new keys** — the silence word is the existing `common.unknown`
+    ("غير معروف"), so language parity is untouched. `lib/widgets/widgets.dart`
+    exports both files; `lib/widgets/README.md` and `docs/DESIGN.md` gained the
+    section that explains depth, the no-ticker rule and the strata.
+  - **Evidence.** `flutter analyze` clean. `test/widgets/app_hero_depth_test.dart`
+    and `test/widgets/app_layer_strata_test.dart` (new, 4 + 4 tests). The full
+    suite is **329/329 green** — it was 328 + 1 red before this entry was written:
+    `qa/report.md` / `.html` were stale, regenerated (72 methods, **149**
+    controls). `qa/ui/ledger.json` moved **144 → 149, zero removals** — five
+    `GestureDetector(<layer name>)` rows, which is how the sweep names a control
+    until §0.0b lands. The visual gate re-rendered all 30 captures and
+    `build/visual/{dark,light}/dashboard.png` were reviewed by eye.
+  - **Honest boundary.** `AppMeter` is not orphaned by this (the dashboard's own
+    disk meter and the vulns queue still use it), the density modes are still an
+    open design question, and a plate's inert state is the only row the sweep sees
+    as a non-control — it is inert by design, not by accident.
 
 - **The dashboard's hero becomes a shield, and the report gets four ways out of it — 2026-11-15**
   - **What was built.** `AppScoreRing` grew `variant: AppRingVariant.shield`: the

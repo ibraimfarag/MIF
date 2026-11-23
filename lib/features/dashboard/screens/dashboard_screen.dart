@@ -196,13 +196,20 @@ class _DashboardBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               AppSplit(
-                primary: Center(
-                  child: AppScoreRing(
-                    score: report.score,
-                    captionKey: 'score.title',
-                    variant: AppRingVariant.shield,
-                    size: AppSpace.giant * 4,
-                    strokeWidth: AppSpace.lg,
+                // The depth agrees with the reading it surrounds — the ring's
+                // own colour feeds the glow — and the report is the turn, so a
+                // fresh audit blooms once and the same one never re-blooms.
+                primary: AppHeroDepth(
+                  accent: AppColors.scoreColor(report.score),
+                  turn: report,
+                  child: Center(
+                    child: AppScoreRing(
+                      score: report.score,
+                      captionKey: 'score.title',
+                      variant: AppRingVariant.shield,
+                      size: AppSpace.giant * 4,
+                      strokeWidth: AppSpace.lg,
+                    ),
                   ),
                 ),
                 secondary: _LayerHealth(report: report),
@@ -476,20 +483,25 @@ class _LayerHealth extends ConsumerWidget {
         AppText.title(context.tr('dashboard.liveFeed')),
         AppSpace.gapXl,
         if (liveReady)
-          for (final id in <String>['L1', ..._liveIds]) ...<Widget>[
-            AppMeter(
-              label: context.tr('layer.l${id.substring(1)}'),
-              value: id == 'L1' ? l1 : values[id]!,
-              color: _healthColor(id == 'L1' ? l1 : values[id]!),
-              animate: true,
-            ),
-            if (id != _liveIds.last) AppSpace.gapMd,
-          ]
+          // Five plates instead of five bars: same figures, same colours, but
+          // each one now names its own destination, so a layer reading low is
+          // one tap from whatever measures it.
+          AppLayerStrata(
+            strata: <AppStratum>[
+              for (final id in <String>['L1', ..._liveIds])
+                AppStratum(
+                  labelKey: 'layer.l${id.substring(1)}',
+                  statusKey: _layerStatusKey(id == 'L1' ? l1 : values[id]!),
+                  health: id == 'L1' ? l1 : values[id]!,
+                  onTap: () => context.go(_layerRoute(id)),
+                ),
+            ],
+          )
         else ...<Widget>[
           AppMeter(
             label: context.tr('layer.l1'),
             value: l1,
-            color: _healthColor(l1),
+            color: AppColors.healthColor(l1),
             animate: true,
           ),
           AppSpace.gapLg,
@@ -500,11 +512,25 @@ class _LayerHealth extends ConsumerWidget {
   }
 }
 
-Color _healthColor(double health) => health >= 0.9
-    ? AppColors.green
+/// The word a layer's figure can honestly support: healthy, degraded, or
+/// nothing at all. Read off the number alone — each layer's own screen knows
+/// why 0.35 is 0.35, and this card only ever holds the number.
+String _layerStatusKey(double health) => health >= 0.9
+    ? 'layer.active'
     : health > 0
-        ? AppColors.orange
-        : AppColors.muted;
+        ? 'layer.partial'
+        : 'layer.idle';
+
+/// Where a layer's number comes from, and so where a tap on its plate lands:
+/// L1 is the audit posture, L2 the IDS blocklist, L3 the guard loop, L4 the
+/// built-in scanner, L5 the incident correlator.
+String _layerRoute(String id) => switch (id) {
+      'L1' => '/audit',
+      'L2' => '/ids',
+      'L3' => '/guard',
+      'L4' => '/scanner',
+      _ => '/incidents',
+    };
 
 String _statusKey(String status) => switch (status) {
       'Vulnerable' => 'common.vulnerable',

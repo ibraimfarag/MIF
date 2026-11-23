@@ -173,6 +173,53 @@ Five sizes: `xs` 16 (inside a chip or badge), `sm` 20 (beside body text, the
 control default), `md` 24 (a section title), `lg` 32 (a card's leading icon),
 `xl` 40 (an empty state's hero). An icon is never sized by the text around it.
 
+## Depth, and the strata
+
+Depth here is **light, not shadow**. A shadow on a card is banned (`What a screen
+may not do`); the same "this sits nearer" reading is carried by `surfaceRaised`, a
+1 px border that brightens when the thing is live (22 % → 45 %), and — where a
+reading deserves a halo — a radial glow in **the tone of the reading it
+surrounds**: the dashboard's hero wraps the shield and glows in
+`AppColors.scoreColor`, while a plate glows in `AppColors.healthColor`. What a
+glow never takes is the accent hue. A halo is the reading drawn a second time, so
+in `cyan` it would be decoration that happens to agree with the number.
+The glow is a wash, and a wash is mode-aware: 20 % of the tone on the dark ground,
+12 % on the light one. It may blend where a fill may not, because a glow is a
+light and a fill is a surface.
+
+`AppHeroDepth` owns that halo and the ambient layers behind it. As the pointer
+crosses the hero, each layer drifts by its own reach — `AppParallax.glow` 10 px,
+`orbit` 18, `motes` 28 — the two orbit rings counter-tilt by `orbitTilt` (8°), and
+the hero's own content moves not at all: every reach is a `Transform`, so the
+layout, the hit targets and the text position are the same at every pointer
+position. The arrival is a one-shot bloom from `AppParallax.bloomScale` (0.94).
+**The pointer is the only clock.** A perpetual ticker is banned: on a console that
+stays open for hours it is battery and attention spent on nothing, it makes "did
+that change because the data changed?" unanswerable, and it would hang every
+`pumpAndSettle()` and hand each QA capture a different phase. State that moves
+settles once, through `AppMotion.of` — so reduced motion makes it instant rather
+than endless.
+
+`AppLayerStrata` reads the same surface one line per layer: name, verdict word,
+figure, over a plate that fills by the reading. The fill is clipped and rounded,
+never an alpha, because a colour diluted over another colour is a colour nobody
+measured.
+
+* A plate **with** a destination is a control: focusable, answers Enter and Space
+  (an `ActivateIntent` action, not a click handler that happens to be reachable),
+  lights on hover or on focus, and presses on a click.
+* A plate with **nowhere to go** is inert *on purpose*, and not a dead button: no
+  hover light, no cursor change, no press, and a reader is told it is disabled
+  rather than sold a control that does nothing. Its status word is where the
+  reason lives.
+* **Nothing is not 0 %.** Both fill nothing, and the difference lives in the
+  words: an unreported layer states the silence word and prints no figure, where a
+  stopped layer prints `0 %`. Colouring them the same is deliberate — the tone
+  cannot carry a distinction the figure already carries.
+* The tone is the **health** ladder — `green` at ≥ 0.9, `orange` above 0, `muted`
+  at nothing — which is deliberately *not* the score ladder (`scoreColor`,
+  80 / 50). A score is a report card; health is a state.
+
 ## Motion
 
 | Token | ms | Use |
@@ -273,6 +320,8 @@ greps come back empty for that file —
 | Spacing, radius and type tokens are ordered | `test/ui_type_scale_test.dart` |
 | Reduced motion yields a zero duration | `test/ui_type_scale_test.dart` |
 | A score's face fits its ring at any score or size, the verdict word agrees with the band colour, and a tile with no action is announced once and does nothing | `test/widgets/app_shield_test.dart` |
+| The hero drifts by its token reaches and moves nothing else, and no layer animates without a state change | `test/widgets/app_hero_depth_test.dart` |
+| A plate states itself once to a reader, a plate with a route is a control, a plate without one is inert, and the tone is the health ladder | `test/widgets/app_layer_strata_test.dart` |
 | Every colour pairing in this document clears WCAG 2.2 | `test/dark_contrast_audit_test.dart`, `test/light_contrast_audit_test.dart` |
 | Every palette token appears in a measured pair | both audits' coverage test |
 | Nothing in a screen is a raw number or a literal | review — no automated check exists for this, and pretending otherwise would be worse than saying so |

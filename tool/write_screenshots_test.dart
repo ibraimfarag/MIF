@@ -28,7 +28,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/features/settings/settings_sections.dart';
 import 'package:mics_app/main.dart';
+import 'package:mics_app/widgets/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The window the shell is designed for (main.dart opens at 1440x860).
@@ -82,16 +84,35 @@ void main() {
     // Each screen is asserted before it is written: an image of an empty or
     // error state is worse than no image, because it looks like the product.
     _expectClean(tester);
-    expect(find.text('78'), findsOneWidget,
+    final Finder gaugeScore = find.descendant(
+        of: find.byType(AppScoreRing), matching: find.text('78'));
+    // Scoped to the gauge: the shell header carries its own score chip, so the
+    // same figure is legitimately on screen twice and a bare `find.text` would
+    // fail. What this guard is for is that *the gauge* stopped counting.
+    expect(gaugeScore, findsOneWidget,
         reason: 'the dashboard gauge should have settled on the score');
-    expect(find.text('L1'), findsOneWidget);
+    // `layer.l1` is a layer *name* in the app's own copy (the id stays `L1`),
+    // and the default language is Arabic, so the guard asks the app for the
+    // string rather than hard-coding what the design once rendered.
+    final BuildContext strata = tester.element(find.byType(AppLayerStrata));
+    expect(
+        find.descendant(
+            of: find.byType(AppLayerStrata),
+            matching: find.text(appLabel(strata, key: 'layer.l1'))),
+        findsOneWidget,
+        reason: 'the strata should name its first layer');
     await _capture(tester, boundaryKey, 'light-dashboard.png');
 
     final rtl = _isRtl(tester);
     await _tapRail(tester, Icons.fact_check_outlined, rtl: rtl);
     _expectClean(tester);
     expect(find.textContaining('SMBv1 Protocol'), findsWidgets);
-    expect(find.textContaining('3 local accounts'), findsWidgets);
+    // The page leads with the riskiest finding's own description and tables the
+    // rest as `code :: item`; a finding's description is only painted once its
+    // row is the open one. So the guard checks what the page paints: the lead
+    // description, and the `admins` row the sample payload carries.
+    expect(find.textContaining('SMBv1 is enabled'), findsWidgets);
+    expect(find.textContaining('admins :: Administrator Accounts'), findsWidgets);
     await _capture(tester, boundaryKey, 'light-audit.png');
 
     await _tapRail(tester, Icons.cloud_sync_outlined, rtl: rtl);
@@ -102,8 +123,14 @@ void main() {
 
     await _tapRail(tester, Icons.settings_outlined, rtl: rtl);
     _expectClean(tester);
+    // The page opens on one section and swaps them one at a time, so the theme
+    // control exists only while its own section is the open one.
+    await tester.tap(find
+        .text(appLabel(tester.element(find.byIcon(Icons.settings_outlined).first),
+            key: SettingsSection.appearance.titleKey))
+        .first);
+    await tester.pumpAndSettle();
     expect(find.byType(SegmentedButton<ThemeMode>), findsOneWidget);
-    expect(find.byType(SwitchListTile), findsAtLeastNWidgets(4));
     await _capture(tester, boundaryKey, 'light-settings.png');
 
     // The receipt is only worth anything if the hash function is right.

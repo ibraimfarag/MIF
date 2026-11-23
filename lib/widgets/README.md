@@ -34,6 +34,8 @@ variant; the screen does not get a `Border.all`.
 | A modal question | `AppDialog.showConfirm`, `AppDialog.showPrompt` |
 | A record's fields | `AppKvList` / `AppKvRow`, `AppCopyButton` |
 | A score | `AppScoreRing` (band from `AppColors.scoreColor`) |
+| A hero a pointer can move, without a clock | `AppHeroDepth` (drift by `AppParallax`, halo from `AppColors.healthColor`) |
+| One reading per layer, each a way in | `AppLayerStrata` + `AppStratum` (a route makes it a control) |
 
 ### `AppCard` vs `AppTable`
 

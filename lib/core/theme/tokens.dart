@@ -161,6 +161,40 @@ class AppMotion {
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 }
 
+/// How far the ambient layers behind a hero drift as the pointer crosses them,
+/// in logical pixels at the hero's edge, plus the one-shot entrance.
+///
+/// Three reaches instead of one: the nearer a layer sits to the viewer the
+/// further it travels, and a single number for all three is the flat
+/// "everything slides together" look that reads as a slide rather than depth.
+/// The pointer is the only clock — a perpetual ticker is banned here, because it
+/// would hang every `pumpAndSettle()` in the suite and hand each QA capture a
+/// different phase (`qa/ui/harness.dart` settles by pumping a fixed 150 ms).
+class AppParallax {
+  const AppParallax._();
+
+  /// 10 px — the glow, the layer furthest from the viewer.
+  static const double glow = 10;
+
+  /// 18 px — the orbit rings.
+  static const double orbit = 18;
+
+  /// 28 px — the motes, the layer nearest the viewer.
+  static const double motes = 28;
+
+  /// 8° — how far the two orbit rings counter-tilt at the hero's edge. The
+  /// counter-tilt is what makes the pair read as one tilted system instead of
+  /// two ellipses drawn on top of each other.
+  static const double orbitTilt = 8;
+
+  /// 0.94 — the scale the hero blooms up from. Small on purpose: starting at
+  /// 0.8 is a zoom, and this is a panel arriving.
+  static const double bloomScale = 0.94;
+
+  /// 2 px — the radius of a mote, the one layer that draws dots.
+  static const double moteSize = 2;
+}
+
 /// Window-width breakpoints. Windows can be dragged to any size, so the shell
 /// and the multi-column pages decide from these, never from a magic number.
 class AppBreak {

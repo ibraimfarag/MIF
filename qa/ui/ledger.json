@@ -18,8 +18,13 @@
     "screens.dashboard": [
       "FilledButton(Export now)",
       "FilledButton(Fix)",
+      "GestureDetector(Attack Radar)",
+      "GestureDetector(File Engines)",
       "GestureDetector(Malware Scanner)",
+      "GestureDetector(Mind)",
+      "GestureDetector(Network Gate)",
       "GestureDetector(Refresh)",
+      "GestureDetector(Response)",
       "GestureDetector(System Audit)",
       "GestureDetector(Vulnerabilities)",
       "InkWell(0)",
