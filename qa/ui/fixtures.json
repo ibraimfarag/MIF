@@ -88,7 +88,8 @@
           "severity": "medium",
           "action": "alert"
         }
-      ]
+      ],
+      "etw_active": true
     },
     "guard.rules.list": [
       {
@@ -134,6 +135,13 @@
         "timeline": []
       }
     ],
+    "scan.schedule": {
+      "enabled": true,
+      "interval_hours": 24,
+      "target": "C:/Users/qa/Documents",
+      "last_started": 1793290000,
+      "next_due": 1793376400
+    },
     "quarantine.list": [
       {
         "blob_id": "0f8a1c9d2e3b4a5c6d7e8f9012345678",

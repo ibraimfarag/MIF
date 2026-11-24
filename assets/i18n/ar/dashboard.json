@@ -1,5 +1,4 @@
 {
-    "dashboard.liveFeed":  "صحة الطبقات (L1–L5)",
     "dashboard.summary":  "ملخص الملاحظات",
     "dashboard.findings":  "الملاحظات",
     "dashboard.col.issue":  "الفحص",
@@ -7,6 +6,7 @@
     "dashboard.col.status":  "الحالة",
     "dashboard.noFindings":  "لا توجد ملاحظات في هذا التقرير.",
     "dashboard.layersPending":  "لم تصل حالة الأنظمة الحية بعد.",
+    "dashboard.layersUnknown":  "لم يُجب المحرك عن طبقة واحدة أو أكثر.",
     "score.doFirst":  "ابدأ بأخطر ملاحظة:",
     "score.title":  "درجة الحماية",
     "score.whatNow":  "ماذا أفعل الآن؟",
@@ -14,6 +14,7 @@
     "layer.l3":  "الاستجابة",
     "layer.partial":  "جزئي",
     "layer.active":  "نشط",
+    "layer.watching":  "يترقّب",
     "layer.l1":  "بوابة الشبكة",
     "layer.l4":  "محركات الملفات",
     "layer.l2":  "رادار الهجوم",

@@ -1,5 +1,4 @@
 {
-    "dashboard.liveFeed":  "Layer Health (L1–L5)",
     "dashboard.summary":  "Findings Summary",
     "dashboard.findings":  "Findings",
     "dashboard.col.issue":  "Check",
@@ -7,6 +6,7 @@
     "dashboard.col.status":  "Status",
     "dashboard.noFindings":  "This report has no findings.",
     "dashboard.layersPending":  "Live subsystem state has not arrived yet.",
+    "dashboard.layersUnknown":  "The engine did not answer for one or more layers.",
     "score.doFirst":  "Fix the highest-impact finding first:",
     "score.title":  "Security Score",
     "score.whatNow":  "What should I do now?",
@@ -14,6 +14,7 @@
     "layer.l3":  "Response",
     "layer.partial":  "partial",
     "layer.active":  "active",
+    "layer.watching":  "watching",
     "layer.l1":  "Network Gate",
     "layer.l4":  "File Engines",
     "layer.l2":  "Attack Radar",

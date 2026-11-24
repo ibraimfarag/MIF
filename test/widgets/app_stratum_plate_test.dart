@@ -20,9 +20,24 @@ AppStratum _stratum({
   );
 }
 
+/// The plate on its own, one per layer, with nothing around it.
+///
+/// What this file pins is the *plate's* contract: drawn and stated in one line,
+/// a control when it has somewhere to go, inert when it does not. The
+/// composition that places the five plates — the dashboard's
+/// [AppPostureBlock] — is tested where it lives.
+Widget _column(List<AppStratum> strata) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      for (final AppStratum stratum in strata) AppStratumPlate(stratum: stratum),
+    ],
+  );
+}
+
 Finder _plates() {
   return find.descendant(
-    of: find.byType(AppLayerStrata),
+    of: find.byType(AppStratumPlate),
     matching: find.byType(GestureDetector),
   );
 }
@@ -35,12 +50,10 @@ void main() {
 
     await pumpHarness(
       tester,
-      AppLayerStrata(
-        strata: <AppStratum>[
-          _stratum(label: 'L1', status: 'active', health: 0.35),
-          _stratum(label: 'L2', status: 'unknown', health: null),
-        ],
-      ),
+      _column(<AppStratum>[
+        _stratum(label: 'L1', status: 'active', health: 0.35),
+        _stratum(label: 'L2', status: 'unknown', health: null),
+      ]),
     );
     await tester.pumpAndSettle();
 
@@ -69,12 +82,10 @@ void main() {
     int taps = 0;
     await pumpHarness(
       tester,
-      AppLayerStrata(
-        strata: <AppStratum>[
-          _stratum(label: 'L1', onTap: () => taps++),
-          _stratum(label: 'L2', onTap: () => taps++),
-        ],
-      ),
+      _column(<AppStratum>[
+        _stratum(label: 'L1', onTap: () => taps++),
+        _stratum(label: 'L2', onTap: () => taps++),
+      ]),
     );
     await tester.pumpAndSettle();
 
@@ -87,7 +98,7 @@ void main() {
     final FocusableActionDetector control = tester.widget<FocusableActionDetector>(
       find
           .descendant(
-            of: find.byType(AppLayerStrata),
+            of: find.byType(AppStratumPlate),
             matching: find.byType(FocusableActionDetector),
           )
           .at(1),
@@ -102,7 +113,7 @@ void main() {
   ) async {
     await pumpHarness(
       tester,
-      AppLayerStrata(strata: <AppStratum>[_stratum(health: null)]),
+      _column(<AppStratum>[_stratum(health: null)]),
     );
     await tester.pumpAndSettle();
 
@@ -122,7 +133,7 @@ void main() {
   ) async {
     await pumpHarness(
       tester,
-      AppLayerStrata(strata: <AppStratum>[_stratum(health: 0.0)]),
+      _column(<AppStratum>[_stratum(health: 0.0)]),
     );
     await tester.pumpAndSettle();
 

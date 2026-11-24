@@ -225,8 +225,8 @@ class _ShieldArcPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round
-        ..color = band.withValues(alpha: isDark ? 0.34 : 0.16)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, strokeWidth * 0.85),
+        ..color = band.withValues(alpha: isDark ? 0.42 : 0.22)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, strokeWidth * 1.1),
     );
 
     final Paint bandPaint = Paint()
