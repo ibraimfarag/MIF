@@ -28,6 +28,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/features/settings/settings_sections.dart';
 import 'package:mics_app/main.dart';
 import 'package:mics_app/widgets/widgets.dart';
@@ -55,12 +56,24 @@ void main() {
   });
 
   testWidgets('writes the light-mode README screenshots', (tester) async {
+    // The hero's aura is the one loop in the app, and a capture has to come out
+    // the same twice — `pumpAndSettle()` here would time out waiting for a loop
+    // that never finishes. Off for the length of the run.
+    AppAura.looping = false;
+    addTearDown(() => AppAura.looping = true);
     // The widget-test framework exposes no public hook for seeding
     // SharedPreferences; `setMockInitialValues` is the documented, test-only
     // way to do it. This file is run by an explicit `flutter test <path>`, not
     // collected by the default suite, hence the narrow ignore.
+    //
+    // `shell.onboarded` is set because the shell opens its welcome dialog while
+    // that pref is false (`app_shell.dart`), and a README image is a picture of
+    // the product, not of its first run: without this the hero sits behind a
+    // modal in every capture.
     // ignore: invalid_use_of_visible_for_testing_member
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'shell.onboarded': true,
+    });
     Directory(_outDir).createSync(recursive: true);
     tester.view.physicalSize = _window;
     tester.view.devicePixelRatio = 1.0;
@@ -94,13 +107,13 @@ void main() {
     // `layer.l1` is a layer *name* in the app's own copy (the id stays `L1`),
     // and the default language is Arabic, so the guard asks the app for the
     // string rather than hard-coding what the design once rendered.
-    final BuildContext strata = tester.element(find.byType(AppLayerStrata));
+    final BuildContext strata = tester.element(find.byType(AppPostureBlock));
     expect(
         find.descendant(
-            of: find.byType(AppLayerStrata),
+            of: find.byType(AppPostureBlock),
             matching: find.text(appLabel(strata, key: 'layer.l1'))),
         findsOneWidget,
-        reason: 'the strata should name its first layer');
+        reason: 'the hero should name its first layer');
     await _capture(tester, boundaryKey, 'light-dashboard.png');
 
     final rtl = _isRtl(tester);
@@ -305,6 +318,12 @@ class _SampleEngine extends EngineIpc {
         return _idsStatus;
       case 'incident.list':
         return _incidents;
+      case 'fw.default_deny.status':
+        return _defaultDeny;
+      case 'fw.rules.list':
+        return _firewallRules;
+      case 'scan.schedule':
+        return _scanSchedule;
       case 'audit.run':
         return _auditReport;
       case 'job.list':
@@ -431,13 +450,96 @@ const Map<String, dynamic> _helperStatus = <String, dynamic>{
   'pipe': 'mics_helper',
 };
 
+/// `guard.status` — `engine/src/guard/mod.rs`. `rules` is the rule *list*
+/// `load_rules()` returns, not a count, and it is the starter pack's own six
+/// rules (`engine/rules/guard/starter.json`). `etw_active` is true because this
+/// sample machine is elevated, which is the instant-kernel-event path.
 const Map<String, dynamic> _guardStatus = <String, dynamic>{
   'running': true,
   'elevated': true,
-  'rules': 6,
+  'etw_active': true,
+  'rules': <Map<String, dynamic>>[
+    <String, dynamic>{
+      'id': 'GR-001',
+      'name': 'Office app spawned a script/shell (classic dropper behavior)',
+      'severity': 'critical',
+      'action': 'alert',
+    },
+    <String, dynamic>{
+      'id': 'GR-002',
+      'name': 'Script interpreter launched from %TEMP% (malware staging)',
+      'severity': 'critical',
+      'action': 'kill',
+    },
+    <String, dynamic>{
+      'id': 'GR-003',
+      'name': 'Scheduled task created (persistence attempt)',
+      'severity': 'high',
+      'action': 'alert',
+    },
+    <String, dynamic>{
+      'id': 'GR-004',
+      'name': 'Registry persistence via reg add ... Run',
+      'severity': 'high',
+      'action': 'alert',
+    },
+    <String, dynamic>{
+      'id': 'GR-005',
+      'name': 'Encoder/tar staging in temp (ransomware preparation shape)',
+      'severity': 'critical',
+      'action': 'kill',
+    },
+    <String, dynamic>{
+      'id': 'GR-006',
+      'name': 'Executable launched from %TEMP% (malware staging location)',
+      'severity': 'high',
+      'action': 'alert',
+    },
+  ],
   'events': 12,
   'killed': 0,
   'targets': 0,
+};
+
+/// `fw.default_deny.status` and `fw.rules.list` — the gate's own two calls, in
+/// the shapes `engine/src/platform/windows/firewall.rs` publishes. The sample
+/// machine blocks outbound by default and carries the two rules a default
+/// install writes.
+const Map<String, dynamic> _defaultDeny = <String, dynamic>{
+  'default_deny_outbound': true,
+};
+
+const List<Map<String, dynamic>> _firewallRules = <Map<String, dynamic>>[
+  <String, dynamic>{
+    'name': 'MICS-Block-C2-Range',
+    'enabled': true,
+    'direction': 'Out',
+    'action': 'Block',
+    'remote_addresses': '203.0.113.0/24',
+    'protocol': 'TCP',
+    'local_ports': 'Any',
+    'remote_ports': '443',
+  },
+  <String, dynamic>{
+    'name': 'MICS-Allow-Update',
+    'enabled': true,
+    'direction': 'Out',
+    'action': 'Allow',
+    'remote_addresses': '198.51.100.10',
+    'protocol': 'TCP',
+    'local_ports': 'Any',
+    'remote_ports': '443',
+  },
+];
+
+/// `scan.schedule` — a machine that scans daily and has already run once, which
+/// is what the file engines' tile reports.
+const Map<String, dynamic> _scanSchedule = <String, dynamic>{
+  'enabled': true,
+  'interval_hours': 24,
+  'target': 'C:\\',
+  'last_started': 1793290000,
+  'next_due': 1793376400,
 };
 
 const Map<String, dynamic> _idsStatus = <String, dynamic>{

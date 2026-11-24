@@ -187,20 +187,30 @@ The glow is a wash, and a wash is mode-aware: 20 % of the tone on the dark groun
 12 % on the light one. It may blend where a fill may not, because a glow is a
 light and a fill is a surface.
 
-`AppHeroDepth` owns that halo and the ambient layers behind it. As the pointer
-crosses the hero, each layer drifts by its own reach — `AppParallax.glow` 10 px,
-`orbit` 18, `motes` 28 — the two orbit rings counter-tilt by `orbitTilt` (8°), and
-the hero's own content moves not at all: every reach is a `Transform`, so the
-layout, the hit targets and the text position are the same at every pointer
-position. The arrival is a one-shot bloom from `AppParallax.bloomScale` (0.94).
-**The pointer is the only clock.** A perpetual ticker is banned: on a console that
-stays open for hours it is battery and attention spent on nothing, it makes "did
-that change because the data changed?" unanswerable, and it would hang every
-`pumpAndSettle()` and hand each QA capture a different phase. State that moves
-settles once, through `AppMotion.of` — so reduced motion makes it instant rather
-than endless.
+`AppHeroAura` owns that halo and the sparks coming off it. **Nothing in it
+follows the pointer.** The card used to drift three layers under the cursor; it
+does not any more, because light does not lean toward a mouse the user is only
+passing over, and a panel that shifts under a crossing cursor reads as a wobble
+rather than depth. What moves is the aura itself: one glow breathing by
+`AppAura.pulse` over `AppAura.period`, and `AppAura.embers` sparks born in a ring
+around the reading, climbing `AppAura.rise` of the box with `AppAura.streak`
+behind them, hot at birth and the reading's own tone by the time they are gone.
+Every position is a pure function of the loop's phase and that ember's hashed
+seed, so phase 1 *is* phase 0: no spark pops in, and none pops out. The arrival
+is a one-shot bloom from `AppAura.bloomScale`.
 
-`AppLayerStrata` reads the same surface one line per layer: name, verdict word,
+**The one loop in the app, and the fence around it.** A perpetual ticker is
+banned everywhere else — on a console that stays open for hours it is battery and
+attention spent on nothing, it makes "did that change because the data changed?"
+unanswerable, and it would hang every `pumpAndSettle()` and hand each QA capture a
+different phase. The aura is allowed one because a live reading is the card's
+whole point, and it is fenced three ways: `AppAura.looping` is false for the
+suites and the captures (both harnesses set it), reduced motion leaves a single
+still frame instead of a slow loop, and `TickerMode` stops the ticker whenever the
+hero is not on screen. Every other thing that moves still settles once, through
+`AppMotion.of`.
+
+`AppPostureBlock` reads the same surface one line per layer: name, verdict word,
 figure, over a plate that fills by the reading. The fill is clipped and rounded,
 never an alpha, because a colour diluted over another colour is a colour nobody
 measured.

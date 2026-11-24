@@ -161,38 +161,68 @@ class AppMotion {
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 }
 
-/// How far the ambient layers behind a hero drift as the pointer crosses them,
-/// in logical pixels at the hero's edge, plus the one-shot entrance.
+/// The aura behind a hero: one glow that breathes, the embers coming off it,
+/// and the one-shot entrance.
 ///
-/// Three reaches instead of one: the nearer a layer sits to the viewer the
-/// further it travels, and a single number for all three is the flat
-/// "everything slides together" look that reads as a slide rather than depth.
-/// The pointer is the only clock — a perpetual ticker is banned here, because it
-/// would hang every `pumpAndSettle()` in the suite and hand each QA capture a
-/// different phase (`qa/ui/harness.dart` settles by pumping a fixed 150 ms).
-class AppParallax {
-  const AppParallax._();
+/// There is no pointer reach here any more. The depth is not steered, it is
+/// lit: a hero that shifts because a cursor crossed it is noise, and the only
+/// thing in this card that should move is the light. See `docs/DECISIONS.md`
+/// D-062 for why the reach was dropped and why this is the one widget in the
+/// app allowed a loop.
+class AppAura {
+  const AppAura._();
 
-  /// 10 px — the glow, the layer furthest from the viewer.
-  static const double glow = 10;
+  /// 4 s — one turn of the loop. Every ember is born, climbs and is gone inside
+  /// it, and the frame at phase 1 is the frame at phase 0, so the loop has no
+  /// seam to see.
+  static const Duration period = Duration(seconds: 4);
 
-  /// 18 px — the orbit rings.
-  static const double orbit = 18;
+  /// 16 — embers in the air at once. Enough to read as a stream, few enough
+  /// that every one of them is a drawn dot rather than a texture.
+  static const int embers = 16;
 
-  /// 28 px — the motes, the layer nearest the viewer.
-  static const double motes = 28;
+  /// 0.55 — how far up the box an ember climbs, as a fraction of the hero's
+  /// shorter side. Embers that cross the whole card read as rain, not sparks.
+  static const double rise = 0.55;
 
-  /// 8° — how far the two orbit rings counter-tilt at the hero's edge. The
-  /// counter-tilt is what makes the pair read as one tilted system instead of
-  /// two ellipses drawn on top of each other.
-  static const double orbitTilt = 8;
+  /// 1.7 px — an ember's radius at birth. It narrows as it cools.
+  static const double ember = 1.7;
 
-  /// 0.94 — the scale the hero blooms up from. Small on purpose: starting at
+  /// 9 px — the longest streak drawn behind an ember. This is the whole
+  /// difference between sparks and dots.
+  static const double streak = 9;
+
+  /// 0.42 — how far off the centre an ember is born, as a fraction of the
+  /// shorter side. At 0 they come out of the score and hide it; this puts them
+  /// in a ring around the reading, which is where a firewall puts them.
+  static const double spread = 0.42;
+
+  /// 7 px — how far sideways an ember wanders on its way up.
+  static const double wobble = 7;
+
+  /// 0.06 — how far the glow swells and dims over one turn. The breathing is
+  /// what makes a still reading look alive; more than this and it blinks.
+  static const double pulse = 0.06;
+
+  /// 22 px — the blur the glow is drawn with. The light has to have no edge,
+  /// or the hero looks like it is sitting on a painted disc.
+  static const double glowBlur = 22;
+
+  /// 0.96 — the scale the hero blooms up from. Small on purpose: starting at
   /// 0.8 is a zoom, and this is a panel arriving.
-  static const double bloomScale = 0.94;
+  static const double bloomScale = 0.96;
 
-  /// 2 px — the radius of a mote, the one layer that draws dots.
-  static const double moteSize = 2;
+  /// Whether the aura may loop.
+  ///
+  /// The one mutable token in this file, and it is mutable for a reason: a loop
+  /// is the one animation in the app that never settles, so the suites that
+  /// have to settle — `pumpAndSettle()`, and a QA capture that has to come out
+  /// the same twice (`qa/ui/harness.dart`) — need a way to ask for the still
+  /// frame that is not "open the widget and hope". Both harnesses set this
+  /// false for the length of a test and put it back afterwards; the app never
+  /// touches it. Turn it back on inside a test to watch the loop and pump fixed
+  /// durations.
+  static bool looping = true;
 }
 
 /// Window-width breakpoints. Windows can be dragged to any size, so the shell

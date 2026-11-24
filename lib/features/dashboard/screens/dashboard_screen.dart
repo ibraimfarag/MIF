@@ -8,6 +8,7 @@ import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/audit_models.dart';
+import 'package:mics_app/models/layer_models.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/widgets/widgets.dart';
 
@@ -16,44 +17,6 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
-}
-
-/// Live L1–L5 health fetched from the engine's real subsystem state.
-final layersProvider =
-    NotifierProvider<LayersNotifier, AsyncValue<Map<String, double>>>(
-        LayersNotifier.new);
-
-class LayersNotifier extends Notifier<AsyncValue<Map<String, double>>> {
-  @override
-  AsyncValue<Map<String, double>> build() =>
-      const AsyncValue.data(<String, double>{});
-
-  Future<void> refresh() async {
-    try {
-      final ipc = ref.read(engineIpcProvider);
-      final guard = await ipc.request('guard.status');
-      final ids = await ipc.request('ids.status');
-      final incidents = await ipc.request('incident.list', {'limit': 10});
-      final guardRunning = (guard as Map)['running'] as bool? ?? false;
-      final blockedCount =
-          ((ids as Map)['blocked_domains'] as List? ?? []).length;
-      final incidentCount = (incidents as List? ?? []).length;
-      state = AsyncValue.data({
-        // L1: audit-derived (vulnerable+warning findings).
-        'L1': -1, // filled by caller from report
-        // L2: live once the DNS blocklist has entries.
-        'L2': blockedCount > 0 ? 1.0 : 0.0,
-        // L3: live when the guard loop is running.
-        'L3': guardRunning ? 1.0 : 0.0,
-        // L4: scanner is built-in — healthy whenever the engine is up.
-        'L4': 1.0,
-        // L5: correlator has handled at least one incident, else idle-but-ready.
-        'L5': incidentCount > 0 ? 1.0 : 0.35,
-      });
-    } catch (_, st) {
-      state = AsyncValue.error('layer state unavailable', st);
-    }
-  }
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
@@ -72,7 +35,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       final st = ref.read(auditProvider);
       if (st.report != null) {
         t.cancel();
-        ref.read(layersProvider.notifier).refresh();
+        ref.read(layerPostureProvider.notifier).refresh();
         return;
       }
       if (!st.loading && t.tick > 1) {
@@ -86,11 +49,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ref.read(auditProvider.notifier).runAudit();
       }
     });
-    // Refresh the L2–L5 live state the moment a report lands, so the layer
-    // meters never sit on "not reporting" until the safety-net timer fires.
+    // Refresh the five layers the moment a report lands, so the plates never sit
+    // on "unknown" until the safety-net timer fires. The layers are the engine's
+    // own state, not the report's — this is only *when* they are read.
     _auditSub = ref.listenManual(auditProvider, (prev, next) {
       if (next.report != null) {
-        ref.read(layersProvider.notifier).refresh();
+        ref.read(layerPostureProvider.notifier).refresh();
       }
     });
   }
@@ -195,24 +159,24 @@ class _DashboardBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              AppSplit(
-                // The depth agrees with the reading it surrounds — the ring's
-                // own colour feeds the glow — and the report is the turn, so a
-                // fresh audit blooms once and the same one never re-blooms.
-                primary: AppHeroDepth(
-                  accent: AppColors.scoreColor(report.score),
-                  turn: report,
-                  child: Center(
-                    child: AppScoreRing(
-                      score: report.score,
-                      captionKey: 'score.title',
-                      variant: AppRingVariant.shield,
-                      size: AppSpace.giant * 4,
-                      strokeWidth: AppSpace.lg,
-                    ),
+              // One card, one reading: the score ring with the five layers it
+              // is a verdict on, around it. The depth agrees with the reading
+              // it surrounds — the ring's own colour feeds the glow — and the
+              // report is the turn, so a fresh audit blooms once and the same
+              // one never re-blooms.
+              AppHeroAura(
+                accent: AppColors.scoreColor(report.score),
+                turn: report,
+                // Room for the aura's own embers: they are born around the ring
+                // and climb a fraction of this box, so a box only as tall as the
+                // ring would put the sparks straight onto the reading. The
+                // padding is spent on the fire, not on air around it.
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppSpace.giant,
                   ),
+                  child: _Posture(report: report),
                 ),
-                secondary: _LayerHealth(report: report),
               ),
               AppSpace.gapXl,
               Container(
@@ -457,75 +421,50 @@ class _Findings extends StatelessWidget {
   }
 }
 
-/// The L1–L5 meters. L1 comes from the audit posture; L2–L5 come from the
-/// engine's live subsystem state (`layersProvider` -> guard.status /
-/// ids.status / incident.list). A layer the engine has not reported yet is
-/// *unknown*, not zero: the meters are replaced by a notice rather than drawn
-/// at 0%.
-class _LayerHealth extends ConsumerWidget {
-  const _LayerHealth({required this.report});
-  final AuditReport report;
+/// The score ring and the five layers it is a verdict on, in one card.
+///
+/// Two readings of one device: the ring comes from the report, the plates from
+/// the engine's own status calls (`layerPostureProvider`). Neither is derived
+/// from the other, which is the point — the old card turned a boolean per layer
+/// into a share so the bars had something to fill.
+class _Posture extends ConsumerWidget {
+  const _Posture({required this.report});
 
-  static const List<String> _liveIds = <String>['L2', 'L3', 'L4', 'L5'];
+  final AuditReport report;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(layersProvider);
-    final values = live.value ?? const <String, double>{};
-    final vulnerable = report.countByStatus('Vulnerable');
-    final warning = report.countByStatus('Warning');
-    final l1 = vulnerable + warning > 0 ? 0.6 : 1.0;
-    final liveReady = _liveIds.every(values.containsKey);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        AppText.title(context.tr('dashboard.liveFeed')),
-        AppSpace.gapXl,
-        if (liveReady)
-          // Five plates instead of five bars: same figures, same colours, but
-          // each one now names its own destination, so a layer reading low is
-          // one tap from whatever measures it.
-          AppLayerStrata(
-            strata: <AppStratum>[
-              for (final id in <String>['L1', ..._liveIds])
-                AppStratum(
-                  labelKey: 'layer.l${id.substring(1)}',
-                  statusKey: _layerStatusKey(id == 'L1' ? l1 : values[id]!),
-                  health: id == 'L1' ? l1 : values[id]!,
-                  onTap: () => context.go(_layerRoute(id)),
-                ),
-            ],
-          )
-        else ...<Widget>[
-          AppMeter(
-            label: context.tr('layer.l1'),
-            value: l1,
-            color: AppColors.healthColor(l1),
-            animate: true,
+    final LayerPostureState posture = ref.watch(layerPostureProvider);
+    return AppPostureBlock(
+      score: report.score,
+      captionKey: 'score.title',
+      strata: <AppStratum>[
+        for (final LayerPosture layer in posture.layers)
+          AppStratum(
+            labelKey: 'layer.${layer.id.toLowerCase()}',
+            statusKey: layer.state.statusKey,
+            health: layer.health,
+            figure: layer.figure,
+            onTap: () => context.go(_layerRoute(layer.id)),
           ),
-          AppSpace.gapLg,
-          const AppInlineNotice(messageKey: 'dashboard.layersPending'),
-        ],
       ],
+      // Before the first read the plates are five unknowns and the note says
+      // why. After it, only a layer the engine would not answer for is unknown,
+      // so the note narrows to that.
+      note: !posture.fetched
+          ? const AppInlineNotice(messageKey: 'dashboard.layersPending')
+          : posture.anyUnknown
+              ? const AppInlineNotice(messageKey: 'dashboard.layersUnknown')
+              : null,
     );
   }
 }
 
-/// The word a layer's figure can honestly support: healthy, degraded, or
-/// nothing at all. Read off the number alone — each layer's own screen knows
-/// why 0.35 is 0.35, and this card only ever holds the number.
-String _layerStatusKey(double health) => health >= 0.9
-    ? 'layer.active'
-    : health > 0
-        ? 'layer.partial'
-        : 'layer.idle';
-
-/// Where a layer's number comes from, and so where a tap on its plate lands:
-/// L1 is the audit posture, L2 the IDS blocklist, L3 the guard loop, L4 the
-/// built-in scanner, L5 the incident correlator.
+/// Where a layer's state comes from, and so where a tap on its plate lands: L1
+/// the firewall, L2 the IDS blocklist, L3 the guard loop, L4 the file engines,
+/// L5 the incident correlator.
 String _layerRoute(String id) => switch (id) {
-      'L1' => '/audit',
+      'L1' => '/network',
       'L2' => '/ids',
       'L3' => '/guard',
       'L4' => '/scanner',

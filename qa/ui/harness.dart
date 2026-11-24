@@ -18,6 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_engine.dart';
@@ -102,6 +103,11 @@ Future<Mounted> openScreen(
   SharedPreferences.setMockInitialValues(
       prefs ?? <String, Object>{'shell.onboarded': true});
   mockWindowChannels();
+  // A capture has to come out the same twice, and the hero's aura is the one
+  // animation in the app that never settles: loop off, so every plate is shot
+  // at the same phase (`AppAura.looping`).
+  AppAura.looping = false;
+  addTearDown(() => AppAura.looping = true);
   final fake = engine ?? FakeEngine();
   tester.view.physicalSize = _viewport;
   tester.view.devicePixelRatio = 1.0;

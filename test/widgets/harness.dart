@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
 
 /// The theme and localizations a screen runs under, with the palette pinned so
 /// a test cannot inherit whatever mode the previous test left in `AppColors`.
@@ -42,6 +43,12 @@ Future<void> pumpHarness(
   Size surface = const Size(1280, 900),
 }) async {
   addTearDown(AppColors.applyDark);
+  // The aura's loop never settles, so a test that pumps it would hang on
+  // `pumpAndSettle()` — the one thing the suite relies on. Off for the length
+  // of the test, back on after; a test that wants to watch the loop turns it on
+  // itself and pumps fixed durations (`AppAura.looping`).
+  AppAura.looping = false;
+  addTearDown(() => AppAura.looping = true);
   useSurface(tester, surface);
   await tester.pumpWidget(harness(
     child,

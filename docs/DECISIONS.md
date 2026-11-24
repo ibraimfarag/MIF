@@ -3680,3 +3680,55 @@ coupled to the engine's wording by construction — which is why the tests pin t
 engine prints, and why D-058 owns that wording. A refusal with new words shows the plain symptom
 until someone adds a kind. Nothing here re-measures the engine's side: that is
 `scripts\verify-low-integrity.ps1`.
+
+## D-062 — The hero stops following the pointer, and the one loop the app allows
+
+**Status:** implemented (2026-11-24), full suite 359 passing + `qa/ui` gate green.
+
+**Context.** The hero's depth was steerable: three ambient layers (`AppParallax.wall` /
+`wallCell` / `glow` / `crest` / `crestTilt`) drifted as the pointer crossed the card, and the
+rule that paid for it was absolute — *the pointer is the only clock; a perpetual ticker is
+banned*, because a loop hangs every `pumpAndSettle()` in the suite and hands each QA capture a
+different phase. The owner looked at the result and asked for the opposite: take the parallax
+out, keep the glow, let it breathe, and throw sparks off it the way a firewall does. A hero that
+shifts when a cursor passes over it was never the point; a hero that looks *lit* was.
+
+**Decision.**
+
+- **The pointer is gone from this widget, not re-tuned.** No `MouseRegion`, no `_follow`, no
+  `_aim`, no `_from` / `_target` / `_glide` state: there is nothing in the hero that responds to
+  a cursor. `AppParallax` is retired whole — a token class that exists to describe drift is a
+  standing invitation to put the drift back — and `AppAura` replaces it in `tokens.dart`.
+  `AppHeroDepth` becomes `AppHeroAura` (`lib/widgets/app_hero_aura.dart`), so the rename and the
+  change of behaviour are the same event and no call site can keep the old reading by accident.
+- **The aura is the one loop in the app.** `AppAura.period` (4 s) drives both halves of it: a
+  glow that breathes by `AppAura.pulse` with `AppAura.glowBlur` so it has no edge, and
+  `AppAura.embers` (16) sparks that are born in a ring `AppAura.spread` off the centre, climb
+  `AppAura.rise` of the box with `AppAura.streak` behind them and `AppAura.wobble` sideways,
+  cooling from the accent lit toward white back to the accent.
+- **Seamless by construction, not by luck.** Each ember's life is `(phase + i / embers) % 1`, its
+  fade is `sin(π · life)` — zero at birth and zero at death — and every per-ember character is
+  **hashed off its index** (`_hash`, no `Random`): frame *n* of the second turn is frame *n* of
+  the first, and phase 1 is phase 0 with nothing popping in or out. The painter holds no state
+  and drains no stream, so any single frame of the loop can be reasoned about — and photographed
+  — on its own.
+- **The fence, since the absolute ban had to move.** Three gates, all of them real:
+  `AppAura.looping` (the one mutable token in `tokens.dart`; both harnesses set it false for the
+  length of a test — `test/widgets/harness.dart::pumpHarness` and `qa/ui/harness.dart::openScreen`
+  — so a capture is shot at the same phase twice and `pumpAndSettle()` still means something),
+  the platform's reduce-motion switch (one still frame, and the ticker is *stopped*, not zeroed),
+  and `TickerMode.valuesOf(context).enabled` (a hidden tab or a route pushed over the hero costs
+  no frames). `test/widgets/app_hero_aura_test.dart` pins all three, including the ratchet that
+  matters: with the loop on, `hasScheduledFrame` is true; under reduce motion it is false; and
+  the widget replaces its whole tree so no Ticker outlives the test.
+- **What the loop costs.** One radial gradient, 16 blurs, one dot and one 9 px stroke each, per
+  ember, inside the hero's own `RepaintBoundary` — the child (ring, title, table) is not in that
+  repaint, and the engine stops producing frames when the window is not visible.
+
+**Consequences.** `test/widgets/app_hero_aura_test.dart` — **5 checks, all passing**: the child is
+the anchor and the aura never moves it, the harness leaves the aura still (a stray ticker would
+time out here), reduced motion draws the aura and schedules no frame, with the loop on it runs
+and stops for reduced motion, and a fresh turn blooms once and then stops. `AppParallax` has no
+remaining references in `lib/`, `test/` or `qa/`. `docs/DESIGN.md` (the hero paragraph) and
+`lib/widgets/README.md` carry the new reading; `lib/core/theme/tokens.dart` carries the fence in
+the doc comment beside the token it describes.

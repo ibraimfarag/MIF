@@ -1654,6 +1654,126 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 
 ### Done log (append only)
 
+- **The hero stops following the pointer and throws sparks instead — 2026-11-24**
+  - **What was asked, in the owner's words.** Take the parallax out of the
+    protection score, keep the glow, let it run as a smooth animation, and have
+    it throw sparks the way a firewall does.
+  - **What was built.** `lib/widgets/app_hero_aura.dart` (was
+    `app_hero_depth.dart`): no `MouseRegion`, no hover target, no eased glide —
+    nothing in the hero reacts to a cursor any more, because light does not lean
+    toward a mouse a user is only passing over. What moves instead is the aura:
+    one glow breathing by `AppAura.pulse` over `AppAura.period` (4 s), drawn with
+    `AppAura.glowBlur` so it has no edge, and `AppAura.embers` (16) sparks born in
+    a ring `AppAura.spread` off the reading, climbing `AppAura.rise` of the box
+    with `AppAura.streak` behind them and `AppAura.wobble` sideways, hot at birth
+    and the reading's own tone by the time they are gone.
+  - **Seamless by construction.** Each ember's life is `(phase + i/embers) % 1`
+    and its fade is `sin(π·life)` — zero at birth, zero at death — so phase 1 *is*
+    phase 0: nothing pops in and nothing pops out at the loop point. Every
+    per-ember character is hashed off its index (`_hash`, no `Random`), so frame
+    *n* of the second turn is frame *n* of the first and a screenshot is
+    reproducible. The painter holds no state and drains no stream: any frame can
+    be reasoned about on its own.
+  - **What was deleted.** `AppParallax` (`wall`, `wallCell`, `glow`, `crest`,
+    `crestTilt`) and the whole pointer path that read it — `_follow`, `_rest`,
+    `_aim`, `_from`/`_target`/`_glide`, and `package:flutter/gestures.dart` with
+    them. The token class goes rather than sitting there at zero: a class that
+    exists to describe drift is a standing invitation to put the drift back.
+    `test/widgets/app_hero_depth_test.dart` was **retargeted, not dropped**, as
+    `test/widgets/app_hero_aura_test.dart` — 5 cases: the child is the anchor and
+    the aura never moves it, the harness leaves the aura still, reduced motion
+    draws the aura and schedules no frame, with the loop on it runs and stops for
+    reduced motion, and a fresh turn blooms once and then stops.
+  - **The fence, because the old rule was absolute.** "A perpetual ticker is
+    banned" had a reason — it hangs every `pumpAndSettle()` and hands each
+    capture a different phase — so the one loop the app now has is fenced three
+    ways: `AppAura.looping` (the only mutable token in `tokens.dart`) is set
+    false by **both** harnesses (`test/widgets/harness.dart::pumpHarness`,
+    `qa/ui/harness.dart::openScreen`), the platform's reduce-motion switch leaves
+    a single still frame and *stops* the ticker rather than zeroing its duration,
+    and `TickerMode.valuesOf(context).enabled` means a hero off screen — a hidden
+    tab, a route pushed over it — costs no frames at all. D-062 records why the
+    ban moved and where its edges are.
+  - **Evidence.** `flutter analyze`: one issue, the pre-existing info on
+    `tool/write_screenshots_test.dart`. `flutter test --no-pub` **359/359**.
+    `flutter test qa/ui/visual_gate_test.dart` **30 plates**. Windows release
+    rebuilt, copied to `%LOCALAPPDATA%\MI CS`, launched: `mics_app` + `mics-engine`
+    running, dashboard rendered, and two `PrintWindow` frames 600 ms apart differ
+    in exactly one region — x 516..671, y 177..314, the score ring — which is the
+    loop live in the shipped build and confined to the reading, not smeared over
+    the card.
+  - **Verified for real, not "should work".** The build the owner runs lives in
+    `%LOCALAPPDATA%\MI CS` and not under `server\www`, because the engine refuses
+    a Low-labelled folder (D-058) — the same trap that produced the "engine not
+    running" card this session started from. Launching the copied build is what
+    made the dashboard appear at all.
+
+- **The layer strip stops guessing: every layer says what the engine said, and an
+  unanswerable one says so — 2026-11-23**
+  - **What was built.** `lib/models/layer_models.dart` (new): `LayerState` —
+    `idle` / `partial` / `active` / `watching` / `unknown`, each carrying its
+    i18n key, with `unknown` reusing the existing `common.unknown` — and
+    `LayerPosture`, whose five named constructors each read **one** engine
+    answer: `networkGate` reads `fw.default_deny.status`, `attackRadar`
+    `ids.status`, `response` `guard.status`, `fileEngines` `scan.schedule`,
+    `mind` `incident.list`. The figure printed beside a layer's name is
+    something the engine published (a count, an interval), never a number the
+    UI made up. `LayerPosture.unknowns()` is the frame before the first answer
+    arrives. Health stayed nullable the whole way down and the plate draws **no
+    bar** for `null`: a bar that fills for "not known" is the same lie as the
+    meter that used to fill for invented health.
+  - **What was deleted.** `LayersNotifier` — the provider that fed the strip a
+    health it made up — and with it `test/widgets/app_layer_strata_test.dart`;
+    its cases were **retargeted, not dropped** (`app_stratum_plate_test.dart`,
+    `app_posture_block_test.dart`), so the suite is still 358 cases. The new
+    `LayerPostureNotifier` reads its five endpoints **in isolation**, so one
+    failed call leaves that one layer unknown instead of blanking the block,
+    and a `-32601` (an engine that has never heard of the call) arrives as a
+    failed read and reads unknown rather than "off" — not knowing is not the
+    same as knowing it is stopped.
+  - **The hero and the strip sit in one card.** The dashboard's score surface
+    now holds the shield and the five strata together, and each plate opens its
+    own layer's screen, so the strip is no longer a read-only ornament beside
+    the reading it belongs to.
+  - **i18n.** `layer.watching` added to both packs, `dashboard.liveFeed`
+    retired, parity kept.
+  - **The QA fixtures gained the calls the strip now makes.**
+    `qa/ui/fixtures.json` carries a `scan.schedule` answer (enabled, 24 h, a
+    target folder, `last_started` and `next_due` a day apart) and
+    `guard.status.etw_active`; without them L4 could only ever render unknown in
+    the sweep. Regenerating moved no ledger row: **149 controls, zero added,
+    zero removed** (the plates replace meter rows one for one).
+  - **A bug the re-shoot found, and it is older than this phase.** Every README
+    capture since the harness was written had the first-run welcome modal over
+    it: the shell opens that dialog whenever `shell.onboarded` is false
+    (`lib/features/shell/app_shell.dart`) and `tool/write_screenshots_test.dart`
+    seeded SharedPreferences empty. The harness now seeds
+    `{'shell.onboarded': true}`, so the dashboard image shows the shield and the
+    strip instead of a modal. `light-audit.png` also changed, because the new
+    `scan.schedule` / `etw_active` fixtures reach the audit report;
+    `light-intel.png` and `light-settings.png` came out **byte-identical**, and
+    two consecutive runs produced identical hashes — the captures are still
+    deterministic.
+  - **Evidence.** `flutter analyze`: one issue, the pre-existing info on
+    `tool/write_screenshots_test.dart` (`use_build_context_synchronously`, the
+    same guard line, moved down by the new comment). `flutter test` **358/358**.
+    `flutter test qa/ui/visual_gate_test.dart` **30 plates**. `qa/report.md` +
+    `report.html` regenerated and checked against the registries. Windows
+    release rebuilt (68.7 s), copied to `%LOCALAPPDATA%\MICS-preview` and
+    launched from there — never from under `server\www\`, whose Low integrity
+    label starves the engine (§0.0a, same mechanism as D-058).
+  - **Honest boundary.** L4 reads `active` when a schedule exists **and has run
+    at least once**; it does not claim the last run was recent, and no layer
+    compares a clock — scan freshness belongs to the scanner screen, and a
+    wall-clock comparison here would make the QA plates time-dependent. For the
+    same reason the fixture epochs are absolute and will age with real time;
+    nothing asserts on them. The sweep still names a plate
+    `GestureDetector(<layer name>)` until §0.0b lands.
+  - **Memory.** Rule 9's push is `cae16e2a` (revision 1). Two
+    `flyenv_memory_store` calls completed server-side but timed out client-side
+    at 30 s; re-sending the same request id came back `request_conflict` naming
+    the stored record, which is how the write that had already landed became
+    visible — same id, one record, no duplicate.
 - **The dashboard's hero answers the pointer, and the L1–L5 meters become five
   ways in — 2026-11-23**
   - **What was built.** `lib/widgets/app_hero_depth.dart` (new): `AppHeroDepth`
