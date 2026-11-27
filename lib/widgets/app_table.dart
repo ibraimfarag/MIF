@@ -117,6 +117,7 @@ class AppTable extends StatelessWidget {
     this.onTapRow,
     this.emptyLabel,
     this.emptyLabelKey,
+    this.edge,
   });
 
   final List<AppColumn> columns;
@@ -126,21 +127,40 @@ class AppTable extends StatelessWidget {
   final String? emptyLabel;
   final String? emptyLabelKey;
 
+  /// The table's own 1 px outline. Null keeps the palette's [AppColors.border],
+  /// the boundary a table standing on the page needs. A caller that already
+  /// sits on a bordered or tinted ground passes [BorderSide.none], because a
+  /// second edge there is chrome, not a boundary.
+  ///
+  /// The header's own rule follows this: a table with no outline gets no rule
+  /// either, since its header already stands on the raised ground. Only the
+  /// outline and that rule are drawn with [AppColors.border] — the rows are told
+  /// apart by zebra grounds, not by lines.
+  final BorderSide? edge;
+
   @override
   Widget build(BuildContext context) {
     assert(rows.every((row) => row.length == columns.length),
         'every row needs one cell per column');
+    // A caller that said "no outline" said it is not the boundary here, so the
+    // header is separated by its ground alone. A caller that gave an edge, or gave
+    // none, is standing on the page and keeps the rule under its header.
+    final bool rule = edge == null || edge!.style != BorderStyle.none;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.borderLg,
-        border: Border.all(color: AppColors.border),
+        border: Border.fromBorderSide(
+            edge ?? BorderSide(color: AppColors.border)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _TableHeader(columns: columns),
+          _TableHeader(
+            columns: columns,
+            rule: rule ? BorderSide(color: AppColors.border) : null,
+          ),
           if (rows.isEmpty)
             Padding(
               padding: AppSpace.card,
@@ -170,9 +190,13 @@ Widget _cellApplier(AppColumn column, Widget cell) {
 }
 
 class _TableHeader extends StatelessWidget {
-  const _TableHeader({required this.columns});
+  const _TableHeader({required this.columns, required this.rule});
 
   final List<AppColumn> columns;
+
+  /// The line under the header, or null when the table draws no outline for it to
+  /// belong to.
+  final BorderSide? rule;
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +204,7 @@ class _TableHeader extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surfaceRaised,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+        border: Border(bottom: rule ?? BorderSide.none),
       ),
       padding: AppSpace.cardTight,
       child: Row(

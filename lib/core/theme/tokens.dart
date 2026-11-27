@@ -225,6 +225,144 @@ class AppAura {
   static bool looping = true;
 }
 
+/// The lap the five plates make around the shield: how long it takes, and the
+/// rhythm of the wires that hold them to it.
+///
+/// A lap is a whole number of [AppAura] cycles — thirty — so the plates and the
+/// light behind them never beat against each other, the gate is [AppAura.looping],
+/// and the frame at phase 1 is the frame at phase 0.
+///
+/// It is not a new kind of motion in the hero. D-062 stands: no light follows a
+/// pointer, and nothing here does either. The lap is *where the plates stand*, and
+/// it yields rather than follows — the track holds still while the pointer or the
+/// focus is on it, so a plate never slides out from under the hand reaching for it.
+class AppOrbit {
+  const AppOrbit._();
+
+  /// 120 s — one lap, or thirty of the aura's cycles.
+  ///
+  /// Slow on purpose: about fifteen pixels a second at the widest card. A reader
+  /// should find the plates where the last pass left them, not watch them go by,
+  /// and the track is a frame the plates hang in rather than a second animation
+  /// beside the shield's own.
+  static const Duration revolution = Duration(seconds: 120);
+
+  /// 24 s — how often a wire reaches for its plate. Five reaches to a lap, so the
+  /// wires' own rhythm divides the lap evenly and phase 1 is phase 0 again.
+  static const Duration wire = Duration(seconds: 24);
+
+  /// 0.28 — how much of its run a wire gives up at the far end of that reach. The
+  /// wire is drawn from the port to its plate; at the far end it is pulled back to
+  /// 72% of the way, so the line reads as something reaching rather than a spoke
+  /// bolted to the ring.
+  static const double wireRetract = 0.28;
+
+  /// 0.06 of a cycle — the stagger between neighbouring wires. Without it all five
+  /// reach together and the ring blinks; with it the reach travels round the ring
+  /// as a wave, one wire after the next.
+  static const double wireLag = 0.06;
+
+  /// 1.8 px — the dot at the far end of a wire. Hidden under the plate at full
+  /// reach, and it appears as the wire pulls back: the head of the thing reaching.
+  static const double wireHead = 1.8;
+}
+
+/// The life inside the hero's shield: the score dial's own light.
+///
+/// It rides the hero's one loop rather than starting a second one — every cycle
+/// below divides [AppAura.period], and the gate is [AppAura.looping] with
+/// [AppAura.pulse] for the breathing, so the shield and the aura behind it read
+/// as one light instead of two animations. Every cycle also divides evenly, so
+/// the hero's frame at phase 1 is its frame at phase 0 and the loop has no seam.
+///
+/// D-062 stands here too: nothing in the shield follows a pointer. The three
+/// things that move are the meter's own glow, a reading head that walks the lit
+/// run, and a scan that crosses the dark part of the silhouette. The face —
+/// where the score and the verdict are read — is off limits to all three, and
+/// [sweepDepth] is what holds the scan out of it.
+class AppShield {
+  const AppShield._();
+
+  /// 2 — turns of the reading head per loop: it walks the lit run and back once
+  /// every 2 s, which is slow enough to read as a scan and quick enough to read
+  /// as alive.
+  static const double cometTurns = 2;
+
+  /// 2.6 — the head's tail, in stroke widths. At the hero's 12 px stroke that is
+  /// about 31 px of lit run carried behind the head.
+  static const double cometLength = 2.6;
+
+  /// 0.5 — the halo the head throws, as an alpha of the band. It is the most
+  /// light the shield puts anywhere, so it is drawn on the outline's own band and
+  /// never wider than [strokeWidth] — the face is far enough in that it fades
+  /// before it.
+  static const double cometGlow = 0.5;
+
+  /// 0.45 — how far the head's ink is lifted toward white from the band it
+  /// rides. The run underneath is the band at full strength, so a head drawn *in*
+  /// the band composites to nothing: measured on the hero's shield, a band-coloured
+  /// head moved the run's own pixels by 2–5 of 765, which is the same as not
+  /// drawing it. Lightened, the head is a hot spot on the run, and the light
+  /// theme gets the same reading from the pale end.
+  static const double cometHeat = 0.45;
+
+  /// 1 — one turn of the scan per loop.
+  static const double sweepTurns = 1;
+
+  /// 0.18 — the brightest the scan's wash gets. It is a soft light over the dark
+  /// ticks, not a painted wedge: it has to brighten what it crosses without
+  /// arguing with the band the score is drawn in.
+  static const double sweepAlpha = 0.18;
+
+  /// 2.2 — how far in from the outline the scan may reach, in stroke widths.
+  /// This is the token that keeps the face flat: everything the scan touches is
+  /// outside this inset, and the score and the verdict sit well inside it.
+  static const double sweepDepth = 2.2;
+
+  /// 12 — sparks in the air across the lit run when the shield is fully lit. The
+  /// count graduates with the reading, so a shield at 20 carries a sixth of them.
+  static const int sparks = 12;
+
+  /// 0.7 — a spark's peak alpha, at the middle of its climb. Ten sparks of the
+  /// aura's 1.7 px ember size, measured on the hero, put under ten pixels over
+  /// the page ground: the count was there and the ink was not.
+  static const double sparkAlpha = 0.7;
+
+  /// 2.4 — a spark's radius in px at the hero's 12 px stroke, scaled by the
+  /// stroke so a small dial gets small sparks.
+  static const double sparkRadius = 2.4;
+
+  /// 0.32 — the golden-ratio step that scatters the sparks along the run, so they
+  /// are spread rather than lined up in a row.
+  static const double sparkScatter = 0.618;
+
+  /// 1.6 — how far off the outline a spark drifts before it dies, in stroke
+  /// widths. It climbs outward and up, which is why none of them crosses the
+  /// face on the way.
+  static const double sparkDrift = 1.6;
+
+  /// 0.28 — the share of a spark's climb that is upward rather than outward.
+  static const double sparkLift = 0.28;
+
+  /// 0.14 — the background halo's peak alpha, as a share of the band. This is the
+  /// light the shield *sits in*, not the light on its edge, so it is drawn as a
+  /// blurred copy of the silhouette and clipped to the outside of it: the face
+  /// keeps the flat ground its contrast was measured on, and nothing new is
+  /// painted under the score or the verdict.
+  ///
+  /// Deliberately under [cometGlow] (0.5) by more than three: the head on the lit
+  /// run has to stay the brightest thing in the picture, and a halo bright enough
+  /// to compete with it would move the reading's own emphasis from the score to
+  /// the mood.
+  static const double halo = 0.14;
+
+  /// 1.08 — how much larger than the silhouette the halo is copied at, about the
+  /// box's centre. The blur alone ([AppAura.glowBlur]) would put most of the light
+  /// inside the shield's own outline; the scale is what pushes the ring of light
+  /// out far enough to be seen around it.
+  static const double haloScale = 1.08;
+}
+
 /// Window-width breakpoints. Windows can be dragged to any size, so the shell
 /// and the multi-column pages decide from these, never from a magic number.
 class AppBreak {

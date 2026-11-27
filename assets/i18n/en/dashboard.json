@@ -19,7 +19,6 @@
     "layer.l4":  "File Engines",
     "layer.l2":  "Attack Radar",
     "layer.l5":  "Mind",
-    "dashboard.actions":  "Quick Actions",
     "score.verdict.good":  "Device protected",
     "score.verdict.fair":  "Needs attention",
     "score.verdict.poor":  "Needs action"

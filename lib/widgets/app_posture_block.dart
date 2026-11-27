@@ -1,32 +1,60 @@
 import 'package:flutter/material.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
+import 'app_layer_card.dart';
+import 'app_layer_orbit.dart';
 import 'app_layer_strata.dart';
 import 'app_score.dart';
 
-/// Below this the ring and the plates stop sharing a row and stack instead.
+/// Below this the shield and the column of layer cards stop sharing a row.
 ///
-/// The number is the arithmetic of the widest row the block ever draws: two
-/// plate columns that still show a name, a plate and a state without wrapping
-/// (~200 each), the ring at its default size, and the gaps between them. Narrower
-/// than that and the columns would clip the reading rather than the layout, so
-/// the ring goes on top and the five plates queue up under it.
-const double _sideBySideWidth = 640;
+/// Two bounds meet here, and the wider one wins.
+///
+/// The ring is a fixed [_heroRingSize] sitting on [_ringFlex] of the row, so the
+/// row can be no narrower than `200 / 0.4` = 500 px before the ring is squeezed
+/// rather than centred. The cards take the other 60 %, and each of the five has to
+/// show a whole line — id, name, state word, figure — so the bound that decides is
+/// the longest name: measured on the five real names of both packs, in the
+/// widget-test font (wider than `Cairo`, so the number errs on the safe side), the
+/// card column clips `محركات الملفات` at 580 px and holds it at 600, where a card
+/// is 350 px wide and its name has 334 of them. Narrower than that the row would
+/// clip the reading rather than the layout, so the ring goes on top and the five
+/// cards queue under it, full width.
+///
+/// This is the lower of the block's two bounds. The upper one is [AppBreak.compact],
+/// and above it the row becomes [AppLayerOrbit]: there the five plates are no longer
+/// read one under the next, so what decides the width is the room an orbit needs.
+const double _sideBySideWidth = 600;
+
+/// How the row is split when it is side by side: the score's share of the width
+/// and the layers' share. The score is the headline, so it gets the bigger half of
+/// the *attention* and the smaller half of the width; the five cards need room for
+/// a line each, and are read one under the next.
+const int _ringFlex = 2;
+const int _cardsFlex = 3;
 
 /// How big the score is when the block is the dashboard's hero. The layers are
 /// the detail; the score is the headline.
-const double _heroRingSize = AppSpace.giant * 4;
+const double _heroRingSize = AppSpace.giant * 5;
 
-/// The protection block: **the score in the middle of the card and the five
-/// layers around it.**
+/// The protection block: **the shield, and the five layers it is a verdict on.**
 ///
-/// The old hero split the card in two — score on one side, layer health on the
-/// other — which said the two were separate readings and left the score with no
-/// place to belong. Here the score *is* the centre: on a wide card the plates
-/// flank the ring (L1–L3 down the leading side, L4–L5 down the trailing one), so
-/// the ring lands in the middle of the block horizontally; on a narrow one the
-/// plates queue under a centred ring. Either way [strata] is read in layer order
-/// — L1 first, L5 last — and the score is read between L3 and L4, where it sits.
+/// The score leads the row and the layers follow it, in the order the two are
+/// read: on a wide card the shield sits on the leading side with the five layers
+/// stacked as cards ([AppLayerCard]) in the remaining width, so L1 is the top
+/// card and L5 the bottom one. On a narrow one the ring goes on top and the same
+/// five cards queue under it, top to bottom. The row is a `Row`, so it mirrors
+/// itself for RTL: in Arabic the shield leads on the right and the cards follow on
+/// the left, and the layer order is still the reading order in both.
+///
+/// What the score is *not* is a bare number in the middle of the block. The old
+/// hero split the card in two and left the score with no place to belong; the
+/// arrangement that replaced it is a list, and a card with the room for it closes
+/// that list into a ring. [AppLayerOrbit] puts the shield at the centre of its own
+/// space with one plate per layer around it, so the number is still read first and
+/// the five readings are still drawn in order. Below [AppBreak.compact] there is no
+/// room for the ring and the list comes back: plates beside the shield, and under it
+/// when the card is narrower still.
 ///
 /// This widget draws and arranges; it does not decide. [score] and every
 /// stratum's `health` are computed by the caller from live subsystem state, so
@@ -68,14 +96,14 @@ class AppPostureBlock extends StatelessWidget {
   /// timestamp, or a refresh.
   final Widget? header;
 
-  /// Sits under the plates — where a caller says why a layer is silent, or when
+  /// Sits under the cards — where a caller says why a layer is silent, or when
   /// live state has not arrived at all.
   final Widget? note;
 
   final double ringSize;
   final double strokeWidth;
 
-  /// The gap between a plate and its neighbour, and between a plate column and
+  /// The gap between a card and its neighbour, and between the cards' column and
   /// the ring.
   final double spacing;
 
@@ -94,32 +122,48 @@ class AppPostureBlock extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        // A column of plates wide enough for its own line of text, and a ring
-        // that keeps its size: below [_sideBySideWidth] they would be fighting
-        // for the same pixels, so they stop sharing a row.
-        final bool sideBySide = constraints.maxWidth >= _sideBySideWidth;
-        final Widget layers = sideBySide
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: <Widget>[
-                  // Leading column first in the child list, so it is also read
-                  // first: layer order survives the rearrangement, in both
-                  // directions, because the Row flips itself for RTL.
-                  Expanded(child: _column(context, strata.sublist(0, 3))),
-                  SizedBox(width: spacing * 2),
-                  ring,
-                  SizedBox(width: spacing * 2),
-                  Expanded(child: _column(context, strata.sublist(3))),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Center(child: ring),
-                  SizedBox(height: spacing * 2),
-                  _column(context, strata),
-                ],
-              );
+        // The score keeps its size and the cards need a line of their own: below
+        // [_sideBySideWidth] they would be fighting for the same pixels, so they
+        // stop sharing a row. Above [AppBreak.compact] there is room for the third
+        // arrangement, and it is the one this block is named for: the shield with
+        // its five layers around it, on the orbit that closes the list into a ring.
+        //
+        // A reader's text scale asks the same question again: a plate holds a line
+        // at 1×, so at 2× the card is half as wide as it says. Both bounds are read
+        // against the width the reader's text leaves rather than the raw pixels, so
+        // at a large scale the ring goes back over its column and the cards take the
+        // full width — which is where an enlarged line fits. The factor is taken at
+        // unit size, exact for the linear scalers the platforms use; a curved one can
+        // only move the arrangement, because the orbit checks its own geometry before
+        // it draws a track.
+        final double reader = MediaQuery.textScalerOf(context).scale(1);
+        final double room = constraints.maxWidth / reader;
+        final Widget layers;
+        if (room >= AppBreak.compact) {
+          layers = AppLayerOrbit(ring: ring, strata: strata, ringSize: ringSize);
+        } else {
+          final Widget cards = _cards(context, strata);
+          layers = room >= _sideBySideWidth
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    // Leading side first in the child list, so it is read first:
+                    // the score, then the layers it is a verdict on, in both
+                    // directions, because the Row flips itself for RTL.
+                    Expanded(flex: _ringFlex, child: Center(child: ring)),
+                    SizedBox(width: spacing * 2),
+                    Expanded(flex: _cardsFlex, child: cards),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Center(child: ring),
+                    SizedBox(height: spacing * 2),
+                    cards,
+                  ],
+                );
+        }
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,16 +177,20 @@ class AppPostureBlock extends StatelessWidget {
     );
   }
 
-  /// A run of plates, vertically centred so a short column of two lines up with
-  /// a long one of three instead of hanging off the top of the block.
-  Widget _column(BuildContext context, List<AppStratum> plates) {
+  /// The five layers, one card each, in layer order — L1 first.
+  ///
+  /// Stretched rather than centred: the cards are a column of equal-width rows,
+  /// so they share the column's width the way a table's rows do. The column is
+  /// centred vertically against the ring when the two share a row, so a short
+  /// stack lines up with the dial instead of hanging off the top of the block.
+  Widget _cards(BuildContext context, List<AppStratum> strata) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (int i = 0; i < plates.length; i++) ...<Widget>[
-          AppStratumPlate(stratum: plates[i]),
-          if (i != plates.length - 1) SizedBox(height: spacing),
+        for (int i = 0; i < strata.length; i++) ...<Widget>[
+          AppLayerCard(stratum: strata[i]),
+          if (i != strata.length - 1) SizedBox(height: spacing),
         ],
       ],
     );

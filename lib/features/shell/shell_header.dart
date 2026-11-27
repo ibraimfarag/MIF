@@ -92,6 +92,11 @@ class ShellHeaderControls extends ConsumerWidget {
 
 /// The posture score from the last audit, as a compact chip. With no audit yet
 /// it shows a dash rather than a zero, which would read as a real score.
+///
+/// It wears the firewall's own shield, the same icon the protection section, the
+/// guard destination and a protection alert card wear: this chip is the same
+/// reading those screens report, so it should not be the one place that draws it
+/// as a speedometer.
 class _ShellScoreChip extends ConsumerWidget {
   const _ShellScoreChip();
 
@@ -99,10 +104,10 @@ class _ShellScoreChip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final report = ref.watch(auditProvider).report;
     final chip = report == null
-        ? AppBadge.neutral('—', icon: Icons.speed_outlined)
+        ? AppBadge.neutral('—', icon: Icons.shield_outlined)
         : AppBadge(
             label: '${report.score}',
-            icon: Icons.speed_outlined,
+            icon: Icons.shield_outlined,
             tone: switch (report.score) {
               >= 80 => AppBadgeTone.success,
               >= 50 => AppBadgeTone.warning,

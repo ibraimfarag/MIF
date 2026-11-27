@@ -207,7 +207,12 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
                   onNavigate: _go,
                   onToggleGroup: _toggleGroup,
                 ),
-                VerticalDivider(width: 1, color: AppColors.border),
+                // No rule between the rail and the page: the rail is
+                // [AppColors.surface] on a [AppColors.background] page, and the
+                // two grounds already say where one stops. A full-strength
+                // `border` line here reads as a bright seam down the window, which
+                // is what dark mode stopped doing to card edges for the same
+                // reason.
                 Expanded(child: widget.child),
               ],
             ),

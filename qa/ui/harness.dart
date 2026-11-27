@@ -509,21 +509,25 @@ String? _ownerType(Element element) {
 
 /// The first tooltip, then the first text, inside [element]. Icons are
 /// deliberately not a hint: a code point is not a name.
+///
+/// A code is not a name either. A plate leads its line with its id (`L1`), so the
+/// first text inside one is a code with the layer's name behind it; the harness
+/// takes the name, the way it takes a tooltip over the text it labels.
 String? _descendantHint(Element element) {
   String? tooltip;
   String? text;
   var visited = 0;
   void visit(Element e) {
-    if (visited++ > 60 || (tooltip != null && text != null)) return;
+    if (visited++ > 60) return;
+    if (tooltip != null && text != null && !_isCode(text!)) return;
     final widget = e.widget;
     if (tooltip == null && widget is Tooltip && widget.message != null) {
       tooltip = widget.message!.trim();
     }
-    if (text == null) {
-      final candidate = _visibleText(widget);
-      if (candidate != null && candidate.trim().isNotEmpty) {
-        text = candidate.trim();
-      }
+    final candidate = _visibleText(widget)?.trim();
+    if (candidate != null && candidate.isNotEmpty) {
+      final better = text == null || (_isCode(text!) && !_isCode(candidate));
+      if (better) text = candidate;
     }
     e.visitChildren(visit);
   }
@@ -531,6 +535,10 @@ String? _descendantHint(Element element) {
   element.visitChildren(visit);
   return tooltip ?? text;
 }
+
+/// Whether [value] is a short code rather than a name — `L1`, `A2`, `v3`. A
+/// control named only by a code keeps it: there is nothing behind it.
+bool _isCode(String value) => RegExp(r'^[A-Za-z]{1,2}\d{1,2}$').hasMatch(value);
 
 String? _visibleText(Widget widget) {
   if (widget is Text) {

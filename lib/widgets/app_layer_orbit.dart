@@ -1,0 +1,727 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+
+import 'app_layer_depth.dart';
+import 'app_layer_satellite.dart';
+import 'app_layer_strata.dart';
+
+/// 260 px — how wide one node's plate is at the reader's own text size.
+///
+/// A plate on the orbit has no column of its siblings to lean on, so it has to
+/// hold a whole line by itself: id, name, state word and figure. On the five real
+/// names of both packs, in the widget-test font (wider than `Cairo`, so the number
+/// errs on the safe side), 260 leaves the longest of them — `محركات الملفات` — its
+/// whole line with room for the id in front of it.
+///
+/// It is a slot at 1×, not a fixed slot: it is a line of text, and a line grows
+/// with the reader. [build] scales it by the reader's text scale and hands the
+/// scaled value to [_OrbitLayout], so that a large-text plate has the room its line
+/// needs instead of overflowing the track.
+const double _nodeWidth = 260;
+
+/// The five places the nodes sit, in degrees, in reading order for LTR: upper
+/// left, left, under the point, right, upper right.
+///
+/// Symmetric about the vertical axis, and no node at the top. The crest is the part
+/// of the shield that has to stay clear — it is where the eye lands first — and L3
+/// takes the place under the point, where the silhouette comes to it. So the five
+/// read as a ring around the shield without ever covering the crest. RTL keeps the
+/// same five places and reverses the *order*, because the shield is its own mirror
+/// image and slipping between those two is what puts L1 at the Arabic reader's
+/// first corner.
+///
+/// These are the places at phase 0. The lap carries the five round the ellipse
+/// from here, in the reader's own direction, so the widest gap on the ring — the
+/// one across the crest — is what passes behind the shield's head.
+const List<double> _angles = <double>[234, 162, 90, 18, -54];
+
+/// The ellipse's height as a share of its width. Flat enough to read as an orbit
+/// seen slightly from above, deep enough that the node under the point sits on its
+/// own line rather than in a row with the two beside it.
+const double _orbitFlatten = 0.42;
+
+/// 47 — the height of one line of a plate: its row, the gap under it, and the
+/// thickness of the health bar. Measured at the default text scale, not assumed,
+/// and the floor below is derived from it. The plate's line grows with the reader's
+/// scale, so this is scaled with theirs before it is used; a plate that grows for
+/// any other reason — a state word that wraps — is the thing to re-measure here.
+const double _nodeLineHeight = 47;
+
+/// How far the ellipse's semi-axes may reach, as a multiple of the shield's
+/// radius. Past this the nodes drift out into the card's margins and the shield
+/// reads as a small thing in a large empty ring.
+const double _orbitReach = 1.45;
+
+/// 0.28 — the track's share of the border ink: present enough to read as the orbit
+/// the five sit on, faint enough that it never looks like a control of its own.
+const double _trackInk = 0.28;
+
+/// 0.16 — the inner ellipse, at a little over half the track's strength, which is
+/// what makes two rings read as depth and one ring read as a diagram.
+const double _trackInnerInk = 0.16;
+
+/// 0.55 and 0.10 — a wire's ink at the shield and at the node. The gradient runs
+/// inward, so the drawing says the same thing the data does: the layers report to
+/// the shield, and the light of that report travels with them.
+const double _wireNearInk = 0.55;
+const double _wireFarInk = 0.10;
+
+/// 3 px — the dot at the shield end of a wire. A wire that stops a few pixels
+/// outside the silhouette's ink would otherwise look unplugged; a port it meets
+/// makes the stop a joint.
+const double _portRadius = 3;
+
+/// 2.2 — how sharply a plate gives way to the depth. The cue runs on where a plate
+/// is on the ellipse rather than on how far round the lap it is, so it is the same
+/// at every phase: the plate at the bottom of the ring is its own size, one beside
+/// the shield is a shade under, and one going over the top is [_behindScale] and
+/// [_behindInk]. The curve is what keeps the two upper places — the ones the reader
+/// starts at — close to full size while the crest still sends a plate well back.
+const double _depthPower = 2.2;
+
+/// 0.72 and 0.16 — a plate at the top of the ring, where the orbit passes behind
+/// the shield's head. It is drawn there too (see [_OrbitLayout.paintChildren]), so
+/// what crosses the crest is a small faint plate behind the shield and never an
+/// opaque one on the crown the eye lands on first.
+const double _behindScale = 0.72;
+const double _behindInk = 0.16;
+
+/// 0.5 — how much of the wire's own tone the head of a run carries. The head's
+/// size is [AppOrbit.wireHead], so what a reader sees move is the wire reaching
+/// rather than a second thing travelling along it.
+const double _wireHeadInk = 0.5;
+
+/// The layer id used when the orbit lays its children out. Node `i` uses `i`.
+const int _ringId = -1;
+
+/// **The shield in the middle of its five layers, and not beside them.**
+///
+/// The block's other arrangements are lists: the shield on the leading side with
+/// the five cards under each other, or the shield on top of the same column. This
+/// one is the arrangement the hero is worth: the shield at the centre of its
+/// space, a faint track around it, and one node per layer on that track — each
+/// node a [AppStratumPlate], so it carries the same reading, the same focus ring
+/// and the same announcement it does anywhere else.
+///
+/// **The ring turns.** The five go round the ellipse as one piece — their angles
+/// plus one lap, never drifting among themselves — so the composition a reader
+/// settles on is the composition that comes back, and a still frame is exactly
+/// phase 0. The lap is [AppOrbit.revolution] long and rides the hero's one loop:
+/// the same [AppAura.looping] gate, and thirty aura cycles to a lap so the plates
+/// and the light behind them never beat against each other.
+///
+/// This replaces an earlier decision to keep the ring still, which was made on the
+/// grounds that a moving ring is a second thing asking for attention beside the
+/// shield. What makes it safe is the speed and the yielding: a lap takes two
+/// minutes, and the track holds still whenever the pointer or the focus is on it,
+/// so the reader's own hand never ends up chasing a plate. The light is still the
+/// shield's — D-062 is untouched: the plates move, but no light follows anything.
+///
+/// The ring is also where the depth comes from. A plate on the far half is drawn
+/// smaller, fainter and *behind* the shield, so the five read as a ring in space
+/// rather than five cards on a curve — and the orbit's far side passes behind the
+/// head, which is how a plate can go over the crest without covering it: over the
+/// top it is at its smallest and faintest, a ghost of a plate rather than the plate.
+///
+/// The geometry is an ellipse about the shield's centre, its reach capped by
+/// [_orbitReach] so that the composition stays a composition on a very wide card
+/// and its floor ([_nodeWidth] between the nodes and the shield) is what the
+/// caller's breakpoint has to guarantee. Both of those grow with the reader's text
+/// scale, and the caller's breakpoint is chosen on the width the reader's text
+/// leaves. At a scale where even that reaches the crest, the orbit falls back to
+/// just the ring rather than overflow or cover the shield: see [build].
+class AppLayerOrbit extends StatefulWidget {
+  const AppLayerOrbit({
+    super.key,
+    required this.ring,
+    required this.strata,
+    this.ringSize = AppSpace.giant * 5,
+  }) : assert(
+         strata.length == _angles.length,
+         'the orbit is the five layers, L1–L5',
+       );
+
+  /// The shield itself, painted and animated by its own widget.
+  final Widget ring;
+
+  /// The five layers in order, L1 first. Each becomes one node on the track.
+  final List<AppStratum> strata;
+
+  /// The shield's side, in pixels. The ellipse is built out from it, so the block
+  /// and the orbit agree about how much room the centre takes.
+  final double ringSize;
+
+  /// How much of its run wire [i] has drawn out at [phase]: 1 out at its plate,
+  /// down to `1 - [AppOrbit.wireRetract]` at the far end of the swing.
+  ///
+  /// Public because it is the ring's arithmetic rather than its painting. The
+  /// painter draws from this and the tests hold it to the ring's own numbers; a
+  /// second copy of it inside the painter is exactly the drift nothing would catch.
+  @visibleForTesting
+  static double wireReach(double phase, int i) {
+    final double swing = 1 - math.cos(2 * math.pi * _wirePhase(phase, i));
+    return 1 - AppOrbit.wireRetract * swing / 2;
+  }
+
+  /// Where wire [i] is in its own [AppOrbit.wire] cycle at [phase], 0..1. The
+  /// stagger is a fraction of a cycle rather than of the lap, so the wave it makes
+  /// is the same at any speed the lap is given.
+  static double _wirePhase(double phase, int i) {
+    final double cycles =
+        AppOrbit.revolution.inMicroseconds / AppOrbit.wire.inMicroseconds;
+    final double t = phase * cycles - i * AppOrbit.wireLag;
+    return t - t.floorToDouble();
+  }
+
+  @override
+  State<AppLayerOrbit> createState() => _AppLayerOrbitState();
+}
+
+class _AppLayerOrbitState extends State<AppLayerOrbit>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  /// One lap. It rides the hero's own loop: [AppAura.looping] is the gate, so a
+  /// suite or a capture that has to settle gets a still ring at phase 0.
+  late final AnimationController _lap = AnimationController(
+    vsync: this,
+    duration: AppOrbit.revolution,
+  );
+
+  /// Whether the controller is running, so the gates can be idempotent.
+  bool _lapping = false;
+
+  /// The pointer is on the track: the lap holds still under the reader's hand, so a
+  /// plate never slides out from under a cursor that is reaching for it. The
+  /// shield's own light is not reachable and does not hold.
+  bool _reader = false;
+
+  /// The app is in front. A backgrounded app keeps its tickers unless something
+  /// stops them, and a lap that ran on in the background would come back to a
+  /// composition the reader did not leave.
+  bool _foreground = true;
+
+  /// Reduced motion, or a subtree with its tickers off — a route pushed over the
+  /// hero, a tab in the background. Read where dependencies are read, and kept here
+  /// for the gates that are not dependency-driven.
+  bool _still = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
+    _syncLap();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final bool foreground = _isForeground(state);
+    if (foreground == _foreground) return;
+    _foreground = foreground;
+    _syncLap();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _lap.dispose();
+    super.dispose();
+  }
+
+  static bool _isForeground(AppLifecycleState? state) =>
+      state != AppLifecycleState.paused &&
+      state != AppLifecycleState.hidden &&
+      state != AppLifecycleState.detached;
+
+  /// Start or stop the lap to match the gates. Stopping leaves the phase where it
+  /// is: the ring keeps the composition the reader was looking at rather than
+  /// snapping back to phase 0 under their eyes.
+  void _syncLap() {
+    if (!mounted) return;
+    final bool run = AppAura.looping && !_still && _foreground && !_reader;
+    if (run == _lapping) return;
+    _lapping = run;
+    if (run) {
+      _lap.repeat();
+    } else {
+      _lap.stop();
+    }
+  }
+
+  void _setReader(bool reader) {
+    if (reader == _reader) return;
+    setState(() => _reader = reader);
+    _syncLap();
+  }
+
+  /// The plates, built once per arrangement and reused for every frame of the lap:
+  /// a plate is a row of text with a health bar, and handing the same widget back is
+  /// what keeps its element — and its laid-out text — alive across a revolution.
+  List<Widget>? _plates;
+  List<AppStratum>? _platesFrom;
+
+  /// Whether two handed-over lists carry the same layers.
+  ///
+  /// [AppStratum] has no `==`, and a caller reading live health builds the five again
+  /// on every rebuild — so identity would rebuild every plate on every frame of the
+  /// lap and the memo above would never hold, which is the whole point of it. The
+  /// fields that reach a plate are compared one by one; a callback is compared by
+  /// identity, which is the conservative answer — an unequal closure rebuilds rather
+  /// than leaving a stale one behind the tap.
+  bool _sameLayers(List<AppStratum>? was, List<AppStratum> now) {
+    if (was == null || was.length != now.length) return false;
+    for (int i = 0; i < now.length; i++) {
+      final AppStratum before = was[i];
+      final AppStratum after = now[i];
+      if (before.id != after.id ||
+          before.label != after.label ||
+          before.labelKey != after.labelKey ||
+          before.status != after.status ||
+          before.statusKey != after.statusKey ||
+          before.health != after.health ||
+          before.figure != after.figure ||
+          before.onTap != after.onTap) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The gates are read again here, not only where the dependencies are read:
+    // [AppAura.looping] is the clock and cannot be listened to, so without this
+    // the lap would stay stopped when the aura's loop came back on, and would
+    // only move again on the next dependency change.
+    _syncLap();
+    final double ringSize = widget.ringSize;
+    final bool rtl = Directionality.of(context) == TextDirection.rtl;
+    final List<AppStratum> ordered = rtl
+        ? widget.strata.reversed.toList(growable: false)
+        : widget.strata;
+    // A caller is free to hand over a fresh list of the same layers; the plates are
+    // only rebuilt when the arrangement it is drawn from is a different one.
+    if (!_sameLayers(_platesFrom, widget.strata)) {
+      _platesFrom = widget.strata;
+      _plates = null;
+    }
+    final Widget ring = widget.ring;
+    return MouseRegion(
+      onEnter: (_) => _setReader(true),
+      onExit: (_) => _setReader(false),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final double widest = constraints.maxWidth;
+          // The plate's own line, at the reader's text scale: the estimate the floor
+          // is built from moves with the reader the same way the plate does. Its slot
+          // on the track grows with it too — a plate is a line of text with an id and a
+          // figure beside it, and a slot fixed at [_nodeWidth] is what overflows on a
+          // large-text reader.
+          final double nodeLine = MediaQuery.textScalerOf(context)
+              .scale(_nodeLineHeight);
+          final double reader = nodeLine / _nodeLineHeight;
+          final double nodeWidth = _nodeWidth * reader;
+          final double reach = math.min(
+            (widest - nodeWidth) / 2 - AppSpace.xxl,
+            ringSize * _orbitReach * reader,
+          );
+          // The caller decides the arrangement from [AppBreak], but a card can still
+          // be squeezed — a dragged window, a column inside a column. Where the
+          // ellipse would put a node on top of the shield, the track is dropped
+          // rather than drawn wrong; the ring alone is still the hero.
+          if (!reach.isFinite || reach <= ringSize / 2) {
+            return Center(child: ring);
+          }
+
+          final double rx = reach;
+          // Flat where the card is wide, and never so flat that a node arrives at the
+          // ring: the two beside the shield are the ones with the least room, and the
+          // floor is the ring's radius, half a one-line plate and a breath between
+          // them. So the depth is [AppSpace] aside from the shape on a wide card, and
+          // the shape gives way to the fit on a narrow one.
+          final double ry = math.max(
+            reach * _orbitFlatten,
+            ringSize / 2 + nodeLine / 2 + AppSpace.md,
+          );
+          // Tall enough for a node above and a node below, each centred on the
+          // ellipse, plus the block's own margin.
+          final double height = 2 * ry + AppSpace.giant * 2;
+          final Offset centre = Offset(widest / 2, height / 2);
+          final List<Offset> points = <Offset>[
+            for (final double degrees in _angles)
+              centre + _onEllipse(rx, ry, degrees),
+          ];
+          final List<Offset> ports = <Offset>[
+            for (final double degrees in _angles)
+              centre + _onEllipse(ringSize / 2, ringSize / 2, degrees),
+          ];
+          // The one thing on the track that must not give way: the crest — the top band
+          // of the shield, the part the eye lands on first (the painter's own
+          // `_crestWidth` and `_crestHeight`, which its silhouette is built from). A
+          // node's box is centred on its point and as tall as the plate's own line, so
+          // the check is that box against the band. The two upper nodes are the ones
+          // that can reach it: at a large text scale their plates are wide enough to
+          // span the centre line, and where they do the track is dropped rather than
+          // drawn over the shield's head. The estimate is the plate's height at 1×
+          // (measured) and therefore errs tall as the scale grows, which is the side to
+          // err on.
+          //
+          // This is the composition's own guard, taken once at phase 0: it decides
+          // whether there is a track at all. A plate that *travels* over the band while
+          // the lap is running is a different thing, and by then it is behind the
+          // shield at [_behindScale] and [_behindInk] — the ring's far side, not the
+          // plate covering the crown.
+          final Rect crest = Rect.fromLTWH(
+            centre.dx - ringSize / 6,
+            centre.dy - ringSize / 2,
+            ringSize / 3,
+            ringSize / 10,
+          );
+          for (final Offset point in points) {
+            final Rect box = Rect.fromCenter(
+              center: point,
+              width: nodeWidth,
+              height: nodeLine,
+            );
+            if (box.overlaps(crest)) return Center(child: ring);
+          }
+          // The plates are built once here, outside the lap's builder, and the
+          // builder hands the same five widgets back on every frame: a plate is a
+          // line of text with a bar under it, and rebuilding it sixty times a second
+          // to move it would be work for nothing. What the lap rebuilds is the
+          // wrapper around each plate — where it stands, and how far back.
+          final List<Widget> plates = _plates ??= <Widget>[
+            for (int i = 0; i < ordered.length; i++)
+              SizedBox(
+                width: nodeWidth,
+                // The layer the reading starts at is the satellite: the same plate,
+                // with the mast that ties it to the track and the beacon at its foot.
+                child: i == 0
+                    ? AppLayerSatellite(
+                        stratum: ordered[i],
+                        tone: _toneOf(ordered[i]),
+                      )
+                    : AppStratumPlate(stratum: ordered[i]),
+              ),
+          ];
+          final List<Color> tones = <Color>[
+            for (final AppStratum stratum in ordered) _toneOf(stratum),
+          ];
+          return SizedBox(
+            height: height,
+            child: AnimatedBuilder(
+              animation: _lap,
+              child: ring,
+              builder: (BuildContext context, Widget? shield) {
+                final double phase = _lap.value;
+                // RTL takes the same composition round the other way: the ring turns
+                // the way its reader reads, as the places themselves already do.
+                final double lap = rtl ? -phase : phase;
+                final List<Offset> moved = <Offset>[
+                  for (final double degrees in _angles)
+                    centre + _onEllipse(rx, ry, degrees + lap * 360),
+                ];
+                // Taken from the moved point's own height, negated: the ellipse's own
+                // y is `+ry sin(θ)`, so a plate up at the crest is the *negative* one,
+                // and the far side — the side the shield's head is in front of — is up.
+                final List<double> depths = <double>[
+                  for (final Offset point in moved)
+                    ((centre.dy - point.dy) / ry).clamp(-1.0, 1.0),
+                ];
+                // Far side first, back to front, with the shield between the halves:
+                // the list this makes *is* the paint order, and it is why a plate
+                // travelling behind the shield is hidden by the shield's own body
+                // rather than drawn over its head. Within each half, the further from
+                // the near side is the further back, so two plates that come close
+                // land the way a ring does.
+                final List<int> byDepth = <int>[
+                  for (int i = 0; i < moved.length; i++) i,
+                ]..sort((int a, int b) => depths[b].compareTo(depths[a]));
+                final List<int> far = <int>[
+                  for (final int i in byDepth)
+                    if (depths[i] > 0) i,
+                ];
+                final List<int> near = <int>[
+                  for (final int i in byDepth)
+                    if (depths[i] <= 0) i,
+                ];
+                Widget node(int i) =>
+                    _OrbitNode(depth: depths[i], child: plates[i]);
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _OrbitPainter(
+                          centre: centre,
+                          rx: rx,
+                          ry: ry,
+                          points: moved,
+                          ports: ports,
+                          tones: tones,
+                          reaches: <double>[
+                            for (int i = 0; i < moved.length; i++)
+                              AppLayerOrbit.wireReach(phase, i),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: CustomMultiChildLayout(
+                        delegate: _OrbitLayout(
+                          points: moved,
+                          ringSize: ringSize,
+                          nodeWidth: nodeWidth,
+                        ),
+                        children: <Widget>[
+                          for (final int i in far)
+                            LayoutId(id: i, child: node(i)),
+                          LayoutId(id: _ringId, child: shield!),
+                          for (final int i in near)
+                            LayoutId(id: i, child: node(i)),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// A point on the ellipse, at [degrees] clockwise from the +x axis, with the
+  /// screen's y pointing down. Any angle, wrapped or not: the lap adds its own
+  /// degrees to these, and a lap is a whole number of turns.
+  Offset _onEllipse(double rx, double ry, double degrees) {
+    final double radians = degrees * math.pi / 180;
+    return Offset(rx * math.cos(radians), ry * math.sin(radians));
+  }
+}
+
+/// The same tone rule the plates use: the health band's colour, and the muted ink
+/// when the layer has not reported. Shared by the wires, so a wire is never a
+/// colour the node it leads to is not.
+Color _toneOf(AppStratum stratum) {
+  final double? health = stratum.health;
+  return health == null ? AppColors.muted : AppColors.healthColor(health);
+}
+
+/// One plate on the track, with the depth the ellipse gives it.
+///
+/// The cue says where the plate stands, not how far the lap has come: the plate at
+/// the bottom of the ring is at its own size and ink, one passing behind the shield
+/// is smaller and paler, and it is the same at every phase. That is what keeps the
+/// composition the same arrangement of five however the ring is turned — the layers
+/// a state defines, and no claim the plates do not make themselves.
+///
+/// Nothing here moves the plate: the layout puts it on its point and this scales it
+/// where it stands, so the plate is always centred on the track. The cue is handed
+/// down rather than painted over: an [Opacity] here dimmed a plate's whole row with
+/// it — its id, its name, its figures, its bar — and a far plate's text is not what
+/// the depth is about. The plate spends the cue on its own ground and edge and keeps
+/// every word at full ink. And a [RepaintBoundary], so a plate's row of text is not
+/// re-recorded sixty times a second to be redrawn at a value it already had.
+class _OrbitNode extends StatelessWidget {
+  const _OrbitNode({required this.depth, required this.child});
+
+  /// -1 at the bottom of the ring, 1 at the top, 0 beside the shield.
+  final double depth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // The cue is the same `sin(θ)` the ellipse's own y is drawn from, so it is exact
+    // rather than eyeballed, and it is the far half only: `depth` is positive up at
+    // the crest and negative across the whole near half — the half the reader is
+    // looking at. Taking its magnitude set the near side back too, and the plate
+    // under the point, the one nearest the eye, came out smallest and faintest.
+    // `_depthPower` sharpens the cue toward the crest, where it says the most.
+    final double cue = math.pow(math.max(0.0, depth), _depthPower).toDouble();
+    return RepaintBoundary(
+      child: AppLayerDepthScope(
+        groundLoss: (1 - _behindInk) * cue,
+        child: Transform.scale(
+          scale: 1 + (_behindScale - 1) * cue,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Centres the ring on the box and each node on its point on the ellipse.
+///
+/// A delegate rather than `Positioned`, because a node's height is its text's
+/// height: the plate grows with the reader's text scale, and centring it on a
+/// point means measuring it first. That is one line here and a fixed height
+/// everywhere else, and a fixed height is what clips a name at 2× text scale. The
+/// width a node is laid out to is handed in for the same reason — the slot is a
+/// line of text too, so the caller scales it rather than this delegate fixing it.
+class _OrbitLayout extends MultiChildLayoutDelegate {
+  _OrbitLayout({
+    required this.points,
+    required this.ringSize,
+    required this.nodeWidth,
+  });
+
+  final List<Offset> points;
+  final double ringSize;
+  final double nodeWidth;
+
+  @override
+  void performLayout(Size size) {
+    layoutChild(
+      _ringId,
+      BoxConstraints.tightFor(width: ringSize, height: ringSize),
+    );
+    positionChild(
+      _ringId,
+      Offset((size.width - ringSize) / 2, (size.height - ringSize) / 2),
+    );
+    for (int i = 0; i < points.length; i++) {
+      // Width, not a box: the plate is one line and states its own height. A
+      // bounded max height would let its column stretch to fill the node, which
+      // is how a plate becomes a card of empty ground with the reading stranded
+      // at the top.
+      final Size node = layoutChild(i, BoxConstraints(maxWidth: nodeWidth));
+      positionChild(i, points[i] - Offset(node.width / 2, node.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRelayout(_OrbitLayout old) =>
+      old.ringSize != ringSize ||
+      old.nodeWidth != nodeWidth ||
+      old.points.length != points.length ||
+      !_samePoints(old.points, points);
+
+  static bool _samePoints(List<Offset> a, List<Offset> b) {
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// The track, the second ring and the wires — everything the nodes sit on.
+class _OrbitPainter extends CustomPainter {
+  const _OrbitPainter({
+    required this.centre,
+    required this.rx,
+    required this.ry,
+    required this.points,
+    required this.ports,
+    required this.tones,
+    required this.reaches,
+  });
+
+  final Offset centre;
+  final double rx;
+  final double ry;
+  final List<Offset> points;
+  final List<Offset> ports;
+  final List<Color> tones;
+
+  /// How much of each wire is drawn out, 0..1: 1 the whole run to its plate, and
+  /// [AppOrbit.wireRetract] short of it at the far end of the swing.
+  final List<double> reaches;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint hairline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas
+      ..drawOval(
+        Rect.fromCenter(center: centre, width: rx * 2, height: ry * 2),
+        hairline..color = AppColors.border.withValues(alpha: _trackInk),
+      )
+      ..drawOval(
+        Rect.fromCenter(center: centre, width: rx * 1.24, height: ry * 1.24),
+        hairline..color = AppColors.border.withValues(alpha: _trackInnerInk),
+      );
+
+    for (int i = 0; i < points.length; i++) {
+      final Color tone = tones[i];
+      final Offset port = ports[i];
+      // The wire runs from the port to its plate. Drawn to [reaches] of that run it
+      // ends on its own line whether or not the plate has swung off it, so the wire
+      // stays the shield's: anchored at the port, its head out in the ring, and never
+      // a rope tied to a moving plate.
+      final Offset head = Offset.lerp(port, points[i], reaches[i])!;
+      canvas
+        ..drawLine(
+          port,
+          head,
+          Paint()
+            ..strokeWidth = 1
+            ..shader = ui.Gradient.linear(port, head, <Color>[
+              tone.withValues(alpha: _wireNearInk),
+              tone.withValues(alpha: _wireFarInk),
+            ]),
+        )
+        ..drawCircle(
+          port,
+          _portRadius,
+          Paint()..color = tone.withValues(alpha: _wireNearInk),
+        );
+      // The head is the tip of a run that has not arrived: [AppOrbit.wireHead] wide,
+      // hidden under the plate at a full reach and fading in as the wire pulls back.
+      // In the wire's own tone rather than a light of its own — D-062: the light is
+      // the shield's, and this is the shield's wire reporting.
+      if (reaches[i] < 1) {
+        canvas.drawCircle(
+          head,
+          AppOrbit.wireHead,
+          Paint()..color = tone.withValues(alpha: _wireHeadInk * reaches[i]),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OrbitPainter old) =>
+      old.centre != centre ||
+      old.rx != rx ||
+      old.ry != ry ||
+      old.points.length != points.length ||
+      !_samePoints(old.points, points) ||
+      !_samePoints(old.ports, ports) ||
+      !_sameTones(old.tones, tones) ||
+      !_sameReaches(old.reaches, reaches);
+
+  static bool _samePoints(List<Offset> a, List<Offset> b) {
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _sameTones(List<Color> a, List<Color> b) {
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _sameReaches(List<double> a, List<double> b) {
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}

@@ -398,7 +398,11 @@ tint and the (now brighter) red, so the surface it sits on is slightly lighter
 
 ## Design-system tokens — measured 2026-11-14, Flutter 3.47.8
 
-**47 of 47 pairs clear their bar in each mode.** The design-system step gave the
+**49 of 49 pairs clear their bar in each mode.** Two of them arrived with the
+layer plates: a plate's bar fills the sunken well with a health tone, so that
+tone's own edge against the well it sits in is a boundary row — dark `green`
+10.37:1 and `orange` 8.81:1, light `green` 6.58:1 and `orange` 5.14:1. The
+design-system step gave the
 small-alpha tints a name: fifteen call sites still compose one by hand
 (`red` 0.08 in `ids_screen` and `settings_screen`, `red` 0.15 and `green` 0.15 in
 `network_monitor_screen` for its block/allow badges, `green` 0.05 in
@@ -482,6 +486,8 @@ at 3.31:1 and `secondary text on a raised panel` at 4.73:1 (bar 4.5); light
 | body text on a sunken well | #E2E8F0 on #06090E | 16.17:1 | >= 4.5 | PASS |
 | heading text on a sunken well | #F8FAFC on #06090E | 19.06:1 | >= 4.5 | PASS |
 | secondary text on a sunken well | #788AA0 on #06090E | 5.64:1 | >= 4.5 | PASS |
+| healthy fill on the sunken track | #34D399 on #06090E | 10.37:1 | >= 3.0 | PASS |
+| degraded fill on the sunken track | #FB923C on #06090E | 8.81:1 | >= 3.0 | PASS |
 | card border on the page | #5C6C80 on #0A0E14 | 3.60:1 | >= 3.0 | PASS |
 | card border on a card | #5C6C80 on #111826 | 3.31:1 | >= 3.0 | PASS |
 | filled-button label | #0A0E14 on #22D3EE | 10.70:1 | >= 4.5 | PASS |
@@ -534,6 +540,8 @@ at 3.31:1 and `secondary text on a raised panel` at 4.73:1 (bar 4.5); light
 | body text on a sunken well | #0F172A on #E8EEF6 | 15.30:1 | >= 4.5 | PASS |
 | heading text on a sunken well | #0B1220 on #E8EEF6 | 16.04:1 | >= 4.5 | PASS |
 | secondary text on a sunken well | #5B6B7F on #E8EEF6 | 4.67:1 | >= 4.5 | PASS |
+| healthy fill on the sunken track | #065F46 on #E8EEF6 | 6.58:1 | >= 3.0 | PASS |
+| degraded fill on the sunken track | #B23A0B on #E8EEF6 | 5.14:1 | >= 3.0 | PASS |
 | card border on the page | #74849B on #F4F7FB | 3.54:1 | >= 3.0 | PASS |
 | card border on a card | #74849B on #FFFFFF | 3.81:1 | >= 3.0 | PASS |
 | filled-button label | #F4F7FB on #0E7490 | 4.99:1 | >= 4.5 | PASS |

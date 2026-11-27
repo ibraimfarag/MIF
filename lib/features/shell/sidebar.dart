@@ -1,5 +1,6 @@
-// The sidebar: the grouped module rail on its own ground (`AppColors.surface`)
-// with a trailing hairline that separates it from the page.
+// The sidebar: the grouped module rail on its own ground (`AppColors.surface`), and
+// that ground step is all that separates it from the page — the shell draws no rule
+// between the rail and the page (see `app_shell.dart`).
 //
 // It renders [navGroups] and nothing else, so the grouping the operator sees is
 // the grouping the model declares. Folded groups remember themselves between
@@ -62,11 +63,15 @@ class AppSidebar extends StatelessWidget {
           for (final (index, group) in navGroups.indexed) ...<Widget>[
             if (index > 0 && collapsed)
               // With no labels to group by, the sections are told apart by a
-              // hairline instead of a heading.
+              // hairline instead of a heading — quiet, not [AppColors.border] at
+              // full strength, which reads as a bright seam in dark mode.
               Padding(
                 padding: const EdgeInsets.symmetric(
                     horizontal: AppSpace.md, vertical: AppSpace.sm),
-                child: Container(height: 1, color: AppColors.border),
+                child: Container(
+                  height: 1,
+                  color: AppColors.border.withValues(alpha: 0.22),
+                ),
               ),
             if (!collapsed) _GroupHeader(
               labelKey: group.labelKey,

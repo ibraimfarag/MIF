@@ -57,9 +57,11 @@ void main() {
     }
   }
 
-  // The raised panel and the sunken well carry the neutral inks only: a
-  // severity colour on a popup or inside a log well is not a pairing this UI
-  // paints, so demanding it would test a screen that does not exist.
+  // The raised panel and the sunken well carry the neutral inks only as text: a
+  // severity colour read on a popup or inside a log well is not a pairing this
+  // UI paints, so demanding it would test a screen that does not exist. The bar
+  // inside a plate is the exception: it fills the sunken well with a tone, and
+  // the boundary rows below measure that edge.
   for (final (label, bg) in <(String, Color)>[
     ('a raised panel', onRaised),
     ('a sunken well', AppColors.surfaceSunken),
@@ -72,6 +74,17 @@ void main() {
       pairs.add(ContrastPair('$what on $label', '$token / app_theme.dart', color,
           bg, bodyTextBar));
     }
+  }
+
+  // The layer bar: a health tone as the fill inside the sunken track, so the
+  // fill's own edge is what has to read as a bar at all. `muted` at 0 % is the
+  // neutral ink row above; the two tones are the fills it is not.
+  for (final (what, token, color) in <(String, String, Color)>[
+    ('healthy fill', 'AppColors.green', AppColors.green),
+    ('degraded fill', 'AppColors.orange', AppColors.orange),
+  ]) {
+    pairs.add(ContrastPair('$what on the sunken track',
+        '$token / app_theme.dart', color, AppColors.surfaceSunken, boundaryBar));
   }
 
   // Boundaries: a card or input edge against what it sits on.

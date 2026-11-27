@@ -52,10 +52,12 @@ class _AppActionTileState extends State<AppActionTile> {
     final Duration motion = AppMotion.of(context, AppMotion.quick);
 
     // [excludeSemantics] because the label above already says the tile's name:
-    // without it a reader announces "Later, Later" from the visible text.
+    // without it a reader announces "Later, Later" from the visible text. It also
+    // drops the child's tap action, so the node carries the action itself.
     return Semantics(
       button: true,
       enabled: enabled,
+      onTap: enabled ? widget.onTap : null,
       excludeSemantics: true,
       label: text,
       child: MouseRegion(
@@ -82,11 +84,11 @@ class _AppActionTileState extends State<AppActionTile> {
               decoration: BoxDecoration(
                 color: lit ? AppColors.surfaceRaised : AppColors.surface,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
-                border: Border.all(
-                  color: lit
-                      ? accent.withValues(alpha: 0.45)
-                      : AppColors.border.withValues(alpha: 0.22),
-                ),
+                // No edge, hover or not: the tile's ground already lifts on hover
+                // and its label brightens, and a 1 px box around a tile that sits
+                // on a card is chrome on chrome. The lit state used to tint its
+                // edge with [accent] as well — that edge is what a dashboard full
+                // of tiles turns into a grid of coloured boxes.
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

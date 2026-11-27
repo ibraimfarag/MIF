@@ -94,6 +94,51 @@ void main() {
     expect(find.text('Finding'), findsOneWidget);
   });
 
+  testWidgets('a caller can drop the outline when the ground already bounds it',
+      (WidgetTester tester) async {
+    await pumpHarness(
+      tester,
+      AppTable(columns: _columns, rows: _rows(), edge: BorderSide.none),
+    );
+
+    final Container body = tester.widget<Container>(
+      find.descendant(of: find.byType(AppTable), matching: find.byType(Container)).first,
+    );
+    final BoxDecoration decoration = body.decoration! as BoxDecoration;
+    expect(decoration.border, Border.fromBorderSide(BorderSide.none));
+  });
+
+  testWidgets('and the outline takes the header rule with it', (
+    WidgetTester tester,
+  ) async {
+    // The dashboard's findings table is the caller this exists for: it passes
+    // `BorderSide.none` because its card already bounds it, and it was still
+    // drawing the header's own `border` line until the rule learned to follow the
+    // outline. A coloured line under a table header inside a card is chrome.
+    await pumpHarness(
+      tester,
+      AppTable(columns: _columns, rows: _rows(), edge: BorderSide.none),
+    );
+
+    final Container header = tester.widget<Container>(
+      find.descendant(of: find.byType(AppTable), matching: find.byType(Container)).at(1),
+    );
+    expect((header.decoration! as BoxDecoration).border,
+        Border(bottom: BorderSide.none));
+  });
+
+  testWidgets('a table standing on the page keeps its header rule', (
+    WidgetTester tester,
+  ) async {
+    await pumpHarness(tester, AppTable(columns: _columns, rows: _rows()));
+
+    final Container header = tester.widget<Container>(
+      find.descendant(of: find.byType(AppTable), matching: find.byType(Container)).at(1),
+    );
+    final BoxDecoration decoration = header.decoration! as BoxDecoration;
+    expect(decoration.border, Border(bottom: BorderSide(color: AppColors.border)));
+  });
+
   testWidgets('AppListRow is the dense item, not a table', (
     WidgetTester tester,
   ) async {

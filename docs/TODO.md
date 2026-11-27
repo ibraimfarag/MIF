@@ -13,7 +13,11 @@
 > re-planned around a hard constraint the project had not written down: it is
 > open source with no budget, so nothing can be bought** — no certificate, no tool,
 > no service. Two consequences. *(a)* **The documents were wrong in places, and are
-> fixed**: the JSON-RPC surface is **73** methods (measured 2026-11-09; the recount of
+> fixed**: the JSON-RPC surface is **73** methods (measured 2026-11-27: 73 arms in
+> `engine/src/dispatcher.rs`, `net.interfaces` (D-066) the newest of them, and
+> `qa/methods.json` must carry a row per method; the 2026-11-09 count of 73 was right when
+> taken and the surface read 72 in between — D-052 removed `llm.explain` and
+> `nl.command`, and D-054 added `explorer.menu.set`; the recount of
 > 2026-11-07 found 66 where the docs said 65, and the ROADMAP said 62 in
 > one row); i18n is **19 module files per language / 307 keys** (measured
 > 2026-11-13 with D-054; the 2026-11-13 count of 303 was right when taken and four
@@ -555,6 +559,28 @@ Open a fresh session and paste exactly this:
 > من جديد (72 method, 149 controls). ملاحظة تصميم: نغمة اللوحة سلّم **الصحة**
 > (`AppColors.healthColor`) مش سلّم الدرجة، و**"مفيش بيانات" ≠ 0%** — الاتنين
 > فاضيين والفرق في الكلام بس.
+> اتحدّث 2026-11-25: بلوك «حالة الحماية» اتقسّم من جديد — الدرع (المقياس `AppRingVariant.shield`)
+> بقى على **الجهة الأمامية بعرض 40%** (`Expanded(flex: 2)` جوه `Center`) والخمس طبقات بقت
+> **كروت حقيقية مرصوصة على 60%** (`Expanded(flex: 3)`) L1 فوق وL5 تحت؛ وتحت عرض **600px**
+> (`_sideBySideWidth`) الدرع فوق والخمس كروت تحته بالعرض الكامل — والرقم 600 مقيس من أسماء
+> الطبقات الخمس الحقيقية في الحزمتين (أطول اسم `محركات الملفات` بيتقصّ عند 580 وبيستحمل عند 600).
+> الكارت الجديد `AppLayerCard` (ملف جديد `lib/widgets/app_layer_card.dart`) على أرضية `sunken`
+> جوه كارت الهيرو `surface`، وجواه `AppStratumPlate(stratum, framed: false)` — يعني البلاطة
+> نفسها هي الكارت (مافيش تكرار لمنطق الشريط/الحالة/الرقم، والتفاعل في مكانه الواحد جوه البلاطة،
+> وطبقة بلا وجهة بترسم نص مش زرار ميت). الـledger اتولّد من جديد (الكنترولات بقت `L1`..`L5`).
+> التفاصيل والأرقام في الـDone log.
+> اتحدّث 2026-11-25: الـdashboard بقى بيتقري بترتيب واحد: **النصيحة الأول** (`score.whatNow`)،
+> بعدين الدرع والدرجة، بعدين عدّادات الطبقات، بعدين الملخص والجدول. **صف الـQuick Actions
+> اتشال** — أربع مربّعات كانت بتكرّر وجهات الشريط (`/scanner`، `/vulns`، `/audit`، وإعادة
+> الفحص) — و**الـsubtitle اللي كان تحت عنوان الصفحة اتشال** كمان. القياس (1440×860، وأرضية
+> 1100×700): النصيحة عند y=100، الدرع 294..631 وجوّه الدرجة 334..591 — يعني **الدرجة كاملة
+> فوق الطية حتى عند الأرضية** (591 من 648)، والجدول بيبدأ عند 817 عند النافذة الافتراضية
+> (9 px تحت الطية) و919 عند الأرضية. الـledger: **149 → 145** (أربع إزالات، و`screens.dashboard`
+> بقى 16 كنترول)، والـreport اتولّد من جديد (72 method، 39 test file، 207 حالة)، والـ4 لوحات
+> الفاتحة اتعملت من جديد — **لوحة الداشبورد لوحدها اللي اتغيّرت** (`b75ec1fa…6914` بدل
+> `0aa9f99d…0a51`، والتلاتة التانية بنفس الهاش بالحرف) — ومفتاح `dashboard.actions` الميّت
+> اتشال من الباكتين (408 مفاتيح في كل لغة بدل 409). بوابة جديدة:
+> `test/dashboard_layout_test.dart` — الترتيب مش بيتغيّر من غير اختبار يفشل.
 
 | # | الجزء | ملاحظة |
 |---|-------|--------|
@@ -572,7 +598,7 @@ Open a fresh session and paste exactly this:
 | 12 | settings sections (5 من 10 ملفات) | **خلص** — `about`, `diagnostics`, `engine`, `privacy`, `updates` بقت على النظام: 0 `fontSize:` + 0 `withValues(alpha` + 0 `TextStyle(` + 0 حرفيات خام، و`Text('…')` المباشرة نزلت 5 → 0 (كلها من `context.tr`). الـ4 `EdgeInsets.` المتبقية كلها بتلف `AppSpace` توكنز (`symmetric(vertical: AppSpace.xs)`, `EdgeInsets.zero`, `only(top: …)`) — مش حرفيات. مفاتيح المحرك بايت-بايت زي ما هي في الخمسة (الـdiff على `request(`/`['key']` فاضي). الـgate: `flutter analyze` 0، **294** اختبار عدّوا، البوابة البصرية 30 لقطة جديدة |
 | 12b | settings_layout snackbar alpha | `showSettingsSnack` لسه بيستخدم `AppColors.red.withValues(alpha: 0.85)` (أول alpha خام في كود متهاجر) — محتاج توكن خطير مكتوم في `lib/widgets` قبل ما يتشال؛ مش جزء من صف 12 |
 | 13 | Slice 13: بوابة بصرية | **خلص** — البوابة اشتغلت: 30 لقطة (15 سطح × وضعين، 30/30) والتباين 94 زوج (47/47 في كل وضع)، و0 حرفيات خام في الـ13 شاشة. **اللي فاضل محتاج عين بني آدم**: موديل الجلسة مابيشوفش صور، فالـPNGs في `build\visual\{dark,light}\` تتفتح وتتراجع (مش متكومّة ✓ `build/` متجاهل) |
-| 13b | الـdashboard: هيرو بيتحرك + لوحات الطبقات بدل العدادات | **خلص** — `AppHeroDepth` و`AppLayerStrata`، التفاصيل في الـDone log |
+| 13b | الـdashboard: هيرو بيتحرك + لوحات الطبقات بدل العدادات، وترتيب بلوك الحماية (الدرع أمامًا) | **خلص** — `AppHeroAura` (اتسمى `AppHeroDepth` قبل D-062) و`AppLayerStrata`، وآخرها ترتيب `AppPostureBlock`: الدرع 40% على الجهة الأمامية والخمس طبقات كروت `AppLayerCard` على 60% (وتحت 600px الدرع فوق) — التفاصيل في الـDone log |
 | 14 | النهاية | build release exe + portable copy + تحديث التوثيق |
 
 ### 0.0b مؤجَّل: الـsweep مش شايف بعض الكنترولز (محاولة اتتراجعت)
@@ -1210,6 +1236,7 @@ what was measured. Do not bundle two slices because one "looks small".
 
 | Slice | Done means |
 |---|---|
+| **tray menu slice** — **done 2026-11-26 (D-064)** | The native menu stops being two fixed labels and becomes the icon's own reading of the machine: built on **every open** (`showTrayMenu` asks the engine for `guard.status` and `net.connections` under a 300 ms budget, reads the settings, then `setContextMenu` + `popUpContextMenu`) instead of being drawn once at boot, so a guard that stopped an hour ago cannot still read `On`. It draws two disabled state lines (`guard: On/Off`, `connections: n` with the panel's `—` for "the engine has not answered"), the three check marks that mirror Settings → Protection (guard, do-not-disturb, keep running in the background) and the ways out (`shell.tray.open`, `shell.tray.panel` — one new key in both packs — and `shell.tray.quit`). Every key lands on the same `TrayPanelController` method the panel's switches call, the guard's checkbox flips against what the engine last said (`guard.stop` when the menu drew `On`), and the panel's `setGuardRunning` is now shared rather than duplicated. The left click opens the menu and D-040's styled panel is one item down. Proved by `test/tray_menu_test.dart` (**4 cases**, testing the menu as data) and by driving the `tray_manager` channel itself: the menu the platform receives is in the language Settings was set to a moment earlier, with no `setContextMenu` at the moment of the change; the fast tier is green (analyze, **395 Flutter tests**, 211 declared cases, engine tests, clippy, signer) and `qa/report.md`/`.html` were regenerated (145 controls, 211 declared Dart cases in 40 files, 4 of them this slice). **Honest limits:** the test says what was *sent* to `tray_manager`, not what `AppendMenuW` drew — no real Windows menu was looked at in this session; the connection count is the engine's list at the moment the menu opened (it does not live-update while open, and this plugin cannot); and the panel moving one item lower changes a habit D-040's build taught. |
 | **tray exit slice** — **done 2026-11-13 (D-053)** | The native tray menu's two labels come from the language packs and are re-drawn when Settings changes language (a listener on `settingsProvider`/`i18nProvider`, not a boot-time literal), and the tray surface's Arabic is rewritten in فصحى (`شغّال`/`مقفول`/`الفايروول`/`بيتصل` → `مفعّل`/`معطّل`/`الجدار الناري`/`جارٍ الاتصال`). `Quit` is now a labelled **full exit**: `shell.tray.quit` reads "Quit MI CS completely" (ar: "إغلاق MI CS بالكامل") with a `shell.tray.quitHint` tooltip, `TrayPanelController.quit()` stops the owned engine and then always destroys the window (both best-effort, so neither can strand the other), and `stopOwnEngine` cancels the reconnect timers before the ownership test. Proved by a new case in `test/tray_panel_test.dart` that taps Quit and asserts the fake engine's stop ran and `window_manager` received `destroy`; by the regenerated `qa/ui/ledger.json` line (`OutlinedButton(Quit MI CS completely)`) and `qa/report.md` (157 declared Dart cases); and by `scripts\pipeline.ps1 -Tier fast` green (analyze, 187 Flutter tests, engine tests, clippy, signer). **Honest limit:** that case proves the app *asks* for both halves, in order — it is not a process-tree proof. On Windows the engine is additionally ended by the synchronize handle it holds on this process (`engine/src/platform/windows/parent.rs` waits on it), so a real quit should leave no engine, but confirming an empty `tasklist` needs a built package and was not run in this slice. |
 | **Explorer verb slice** — **done 2026-11-13 (D-054)** | The right-click entry a portable or Store copy never had: **Settings → Protection → Add to the Explorer right-click menu** writes the same three per-user verbs `installer/mics.nsi` has written since D-041 (`HKCU\Software\Classes\*\shell\MICS`, `Directory`, `Directory\Background`; command `"<mics_app.exe>" --scan "%1"`, `%V` on the empty space), and turning it off deletes exactly those three trees. The engine owns the write — one `mutating` method, `explorer.menu.set` = `{enabled: true\|false}` — key paths and command lines come from pure functions (`entries`, `scan_command`, and `command_exe` for reading back what Explorer would run) over a `UserRegistry` seam, and **`HKCU` only, never `HKLM`**: no elevation, so a portable copy gets the same feature as an installed one. **Off by default** (`explorer_menu: false`), the flag being the app's memory of what *it* registered, which is what lets the surviving window call `syncExplorerMenu()` at start and refresh a stale path after the folder moved. Labels are the app's own pack text (`scanner.menuFile`/`scanner.menuFolder`, ar: "فحص هذا الملف/هذا المجلد باستخدام MI CS"). Proved by the engine's six new cases in `engine/src/tests.rs` (a path with spaces and non-ASCII, the enable/disable key sets compared for equality, `command_exe` read-back against `scan_command`), by `test/ui_screens_test.dart` and `test/settings_model_test.dart`, and by the regenerated registry: `qa/methods.json` 72 rows, ledger 103 controls (`SwitchListTile(Add to the Explorer right-click menu)`), report 158 declared Dart / 209 engine cases — with `scripts\pipeline.ps1 -Tier fast` green (analyze, 188 Flutter tests, engine tests, **clippy after a `chunks_exact` → `as_chunks` fix**, signer). **Honest limits:** an installed copy still gets its entry from the installer at install time, with the fixed English label, while the app's flag starts `false` — so on that copy the switch can read off while the entry is present; turning it on adopts the pack's language and turning it off removes it. And the stored `command` value can be rewritten by any same-user process, exactly as before D-054: the entry starts MI CS, which validates the path it is handed like any other. |
 | ~~**ز2-ب** hang detector~~ — **done** (2026-11-02) | A `std::thread` watchdog started with the session marks a heartbeat the tokio runtime bumps; if the heartbeat stops for the deadline the watchdog writes a `hang` report itself (a plain OS thread still runs when the runtime is wedged) and logs it. The report says how long the runtime was stuck and what the last request was. Tested by freezing the heartbeat on purpose; the honest limit (a hang that takes the whole process, e.g. a deadlock inside the allocator, is invisible) goes in the code and the Done log. |
@@ -1456,7 +1483,7 @@ somebody who signs for free.
 | 12 | ~~**`LICENSE` was a 5-line placeholder**~~ | ✅ | — | **closed in this pass**: the verbatim GPL-3.0 text, 35,149 bytes / 553 lines |
 | 13 | **The engine is the one file a rebuild cannot match** — `MICS_MANIFEST` records the SHA-256 of every other shipped file *as signed*, so a rebuild signed with another key changes that document and therefore `mics-engine.exe` (this is F-11's remaining half, and `verify-reproducible.ps1` accepts it only after proving the difference is the signature) | ✅ engineering only | a **D-025 revision** + the work | make the document cover **content** instead of signatures: inject the payload hash `Get-MicsUnsignedHash` already computes, make the engine's start-up self-check hash the same way (the certificate table, the optional-header checksum and the security directory are not the code), record in D-025 why, and then delete the "explained" verdict from `verify-reproducible.ps1` because the engine matches too |
 | 14 | ~~**The engine is not tied to the app's lifetime**~~ | ✅ | nobody | **closed 2026-11-08 (D-039)**: the app starts it as `service --parent <its own pid>`, and the engine holds a handle to that process — so a close, a crash and a Task Manager kill all end it, with the reason in its log and no crash report. A deliberate quit asks first: the new `shutdown` method answers `stopping` and only then ends, and the client does not treat that disconnect as a reason to reconnect. Closing the window quits by default; **Settings -> Protection -> "Keep running in the background"** (`close_to_tray`, off by default) is the opt-in for the old hide-to-tray behaviour. The app stops an engine only when it started it (`status.pid` against the pid it spawned), so a second MI CS that merely attached does not end protection somebody else owns. Measured: `scripts\verify-lifecycle.ps1` **19 checks, 0 skipped, 0 failures, 9.6 s** (now the pipeline's `engine.lifecycle` step), +6 engine tests (**158** total, 0 failed), the fast tier is **4 of 4, 94.6 s, 158 engine tests**, and the README's "protection survives the window" claims rewritten to what still holds |
-| 15 | ~~**The tray menu is two labels** (`Open MI CS`, `Quit`) — `tray_manager 0.5.2` builds it with `AppendMenuW`, which renders labels, separators and check marks only: no icons, no styling (measured 2026-11-08 in the plugin's `windows\tray_manager_plugin.cpp`)~~ | ✅ | nobody | **closed 2026-11-08 (D-040)**: a left click opens a Flutter panel inside the app's own window — 392×486, non-resizable, always-on-top and out of the taskbar, anchored above the notification area, closed by `Escape`/click-away/✕ — carrying live state (engine, guard, firewall default-deny, connection count) and quick actions (Open MI CS, Quit, and switches that write the same settings Settings → Protection writes); the native menu stays on the right click as the fallback. Evidence: `flutter test` **146**, `test/tray_panel_test.dart` (4 cases), and the sweep treats the panel as a surface — `surfaces.trayPanel` = **6 controls** in `qa/ui/ledger.json` |
+| 15 | ~~**The tray menu is two labels** (`Open MI CS`, `Quit`) — `tray_manager 0.5.2` builds it with `AppendMenuW`, which renders labels, separators and check marks only: no icons, no styling (measured 2026-11-08 in the plugin's `windows\tray_manager_plugin.cpp`)~~ | ✅ | nobody | **closed 2026-11-08 (D-040)**: a left click opens a Flutter panel inside the app's own window — 392×486, non-resizable, always-on-top and out of the taskbar, anchored above the notification area, closed by `Escape`/click-away/✕ — carrying live state (engine, guard, firewall default-deny, connection count) and quick actions (Open MI CS, Quit, and switches that write the same settings Settings → Protection writes); the native menu stays on the right click as the fallback. Evidence: `flutter test` **146**, `test/tray_panel_test.dart` (4 cases), and the sweep treats the panel as a surface — `surfaces.trayPanel` = **6 controls** in `qa/ui/ledger.json` — and **extended 2026-11-26 (D-064)**: the native menu is no longer the two-label fallback it was left as, but the icon's own reading of the machine — built on every open, two disabled state lines (guard, connection count) and the three switches that mirror Settings → Protection, through the same `TrayPanelController` methods the panel calls, with the styled panel now reached from its own item (`shell.tray.panel`) and both clicks opening the menu. Evidence: `test/tray_menu_test.dart` **4 cases** and the regenerated `qa/report.md` |
 | 16 | ~~**Nothing scans a file from Explorer** — there is no context-menu verb anywhere in the tree, and the app has no single-instance mutex to receive a path with~~ | ✅ | nobody | **closed 2026-11-08 (D-041)**: `HKCU\Software\Classes\{*,\Directory,Directory\Background}\shell\MICS` is written by the installer (label `Scan with MI CS`, this copy's icon, `"<install>\mics_app.exe" --scan "%1"`, `%V` for the empty space inside a folder) and deleted by the uninstaller; the new `app.activate` method (68th) answers whether another transport is attached and, when it is, raises `event`/`activate` with the handed path — so a second launch hands over and ends instead of opening a second window, and the launch that finds nobody is the window: it raises itself, navigates to the scanner, and starts the scan with the handed path shown in the path field. Measured: `scripts\verify-handoff.ps1` **10 checks, 0 failures, 5.1 s** against a real engine with two real pipe clients, +4 engine tests, `test\handoff_test.dart` **11 tests**, `verify-installer.ps1` extended with the verb keys (install, uninstall, refused uninstall). Honest limits: Explorer's rendered menu cannot be read by a script, the live install half could not run in the writing session (see D-041), multi-selection is unproven, and MSIX/portable copies get no verb |
 | 17 | ~~**The firewall is Windows' rule list, not an enforcement engine of ours** — blocking is real and Windows-enforced, but there are no per-connection decisions, no live feed and no one-click block, and the brief's "ETW + WFP usermode" is unimplemented~~ | âœ… | nobody | **closed and measured 2026-11-09 (D-042/D-043/D-044/D-045)** — the missing half was always the elevated run, and it happened, in the order Â§0 item 7 prescribes: `scripts\reset-wfp.ps1` **7 passed, 0 skipped, 0 failed, 1 s** (it found what it exists for — `before: sublayer=True filters=4`, four of our own `MICS-mics-engine.exe … probe` filters left behind by the 2026-11-08 teardown — and removed 6 objects, ending at `filters=0 sublayer=False` with `watch: state=clear`); `scripts\verify-wfp.ps1` **16 passed, 2 skipped, 0 failed, 5 s** — a real persistent `FWP_ACTION_BLOCK` in `FWPM_LAYER_ALE_AUTH_CONNECT_V4`, read back by Windows' own `netsh wfp show filters` with the application path, remote port 65001 and protocol 6 as conditions, explicitly not a permit, and gone from both our list and Windows' state after the undo; `scripts\verify-connections.ps1` **24 passed, 0 skipped, 0 failed, 6 s** — 462 rows, 147 offering a block, a **real row's own spec** accepted, the BFE one filter heavier, `fw.wfp.unblock` taking the machine back to where it started; `scripts\verify-wfp-watch.ps1` **34 passed, 1 skipped, 0 failed, 4 s** — part 1 read the **real** BFE (`state=clear recorded=0 live=0`, `live=0` being the second proof that nothing of ours was left on the machine). The slices themselves: **(a)** MI CS' own provider, sublayer and persistent filters through the helper, 4 ops and 4 methods, 12 unit tests; **(b)** the four connection tables walked with IPv6 (`windows\conns.rs`), the block spec derived on the engine side from the row's own image path, peer port and protocol, a per-row block button behind a confirmation, 6 engine tests + 2 app tests; **(c)** a record beside the objects (`meta` row `wfp_baseline`) compared against the machine by `fw.wfp.watch` into `guarded`/`tampered`/`clear`/`unrecorded`/`unknown`, one HIGH guard event per change into the incidents list and a card of its own, polled by the guard thread about every 30 s, 10 engine tests + 2 app tests. 73 methods, 109 controls, `cargo test` **192**, `flutter test` **162**. **The honest limits, none of them a row:** an allow/block *prompt* per new connection needs a kernel callout driver and `SECURITY.md` says usermode only; the run left four claims uncomposed rather than disproven — the *enforcement effect* (no connection was opened through a filter to watch it be refused), a **reboot** (persistence is the flag Windows prints, `FWPM_FILTER_FLAG_PERSISTENT`, not a reload we observed), whether our sublayer weight (`0x7fff`) outranks a built-in permit rule, and a **real** filter deleted behind the engine's back (the watch's detector is measured over an injected status); the list is a snapshot with no push feed, so a delete-and-re-add inside the 30 s poll window is invisible; and the installed `MICSHelper` is still a release build from before D-045, so the app's **own unelevated** write path answers `0x80320004` until it is reinstalled from a fixed build (`engine\target\debug\mics-engine.exe install-helper` in an elevated shell) |
 | 18 | **One signing identity per release** (ب7) — `make-release.ps1` mints a certificate for each build, so D-051's pin makes every engine refuse the *next* release's payload (the MED row in §7) | 🟡 **the engineering half is done and measured 2026-11-12; one secret is left** | nothing to build — a certificate kept in `MICS_PFX` and `MICS_PFX_PASSWORD` | `scripts\verify-signer-identity.ps1` (new, **18 checks, 0 failed, 5.1 s**) proves the mechanism with no engine, no build, **no store write** and no SDK: one PFX signs two scratch manifests and both detached signatures carry one thumbprint, equal to the certificate inside that PFX, while a second PFX signs a third and carries a different one — the identity the engine refuses (`verify-update.ps1` parts 4 and 7). The same probe holds the *names* end to end, which is where this failed once already (D-047): the workflow's `secrets.MICS_PFX` → `MICS_PFX_B64` → the lane's `-PfxPath`, one `@signArgs` for the staged binaries and `dist\update.json`, both refusals of a PFX without its password, the throwaway fallback and the `Remove-Item` on its key folder, and the four readers of `MICS_UPDATE_SIGNER_THUMBPRINT` (`signature.rs`, `verify-manifest.ps1`, `verify-update.ps1`, the probe) — so it is now the `signer.verify` step of `scripts\pipeline.ps1 -Tier fast`. The release report is where a reader meets the decision: `pinned : <thumbprint>`, and a `WARN` when the identity is the one whose key the script deletes before it returns. **Measured 2026-11-12, end to end**: a full lane run printed `pinned : 7FB05790C8CBCF876BF3CC429CA5FAE93129F4B8` and the WARN and returned `RESULT: PASS`; an identity passed as `-PfxPath` whose chain this machine does not trust never reaches that report — the lane's own `Get-AuthenticodeSignature` pass refuses the 7 signed files (`UnknownError`) and publishes nothing. **Measured 2026-11-13: the `WARN` state and a green release tier cannot coexist.** Against a `dist\` the throwaway identity had signed, `-Tier release`'s `engine.test` failed **4** cases — `a_signed_release_binary_is_accepted` (`mics-engine.exe is signed by make-release.ps1 -Sign and must pass`), `the_name_pin_accepts_our_certificate_and_refuses_another`, `the_thumbprint_pin_accepts_our_binary_and_refuses_a_name_alike`, `a_tampered_copy_of_a_signed_binary_is_refused` — while the same tier over a `dist\` signed by a kept store certificate is **14/14**. So `-Sign` with no PFX is a state to diagnose in, not to publish from. **What is left is a minute of the owner's time** — the copy-paste recipe is `docs/SIGNING.md` §7 item 6 — and the only deadline is the next publish |
@@ -1653,6 +1680,162 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 | P6 | Full QA harness + HTML report, malware lab (later) | **the harness is done**: **د1** (the `qa/` contract harness over all 67 methods (row 14 added `shutdown`)), **د2** (every screen and control swept, ledger committed — and since D-040 the tray panel is swept the same way, as a *surface* rather than a screen) and **د4** (the generated `qa/report.md` + `report.html`, byte-gated so the fast tier fails when it drifts) all landed; **د3** (the E2E acceptance on the per-machine installer) **ran on 2026-11-07 and is closed** — §0.6 row 2, §0.2 item 1. The malware lab stays "later" by design |
 
 ### Done log (append only)
+
+- **The plate's depth moves to its ground, the satellite gets a rig, and the score's art keeps its own white — 2026-11-27**
+  - **What was asked, in the owner's words.** The plates on the ring should keep their text and their
+    bar at full strength — depth should read as distance, not as a smudge — the thing on the track
+    beside the L1 plate should look like the satellite it is called, and the score's art should wear
+    the verdict's own band tone.
+  - **The cue moved off the ink.** `AppLayerDepthScope` (`lib/widgets/app_layer_depth.dart`, an
+    `InheritedWidget` carrying the depth as its ground's loss, `groundLoss`) replaces the whole-plate
+    `Opacity`: `AppLayerOrbit` computes each plate's depth from its phase on the lap and publishes
+    it, while the name, the reading and the bar draw at full ink at every depth. Scale stays the
+    depth cue the lap itself gives, and nothing ticks — the cue is a function of the phase, so it
+    holds still for whoever is reading it, exactly as D-065 requires.
+  - **The satellite is drawn as a satellite.** `AppLayerSatellite` → `_Rig` / `_RigPainter`
+    (`lib/widgets/app_layer_satellite.dart`): two solar wings, a mast, a dish and a beacon, with the
+    L1 plate still centred on the track — the plate rides the rig, the rig does not replace it.
+  - **The score's art keeps its own white.** `lib/widgets/app_score.dart` maps the art's baked blues
+    onto the band tone from `AppColors.scoreColor` and leaves the art's white and near-black where
+    they are; the generated art file is untouched.
+  - **What was measured.** `flutter analyze`: no issues (9.4 s). `flutter test`: **403 passing, 0
+    failing** (54 s). The rows that pin this slice are in `test/widgets/app_layer_orbit_test.dart`
+    (the scope's ground loss, the plate's full ink at depth, the satellite's rig) and
+    `test/widgets/app_shield_test.dart` (the band tone). In the running app, two reads of the
+    dashboard 40 s apart show the ring advanced with the plate still on the rig; those frames were
+    not kept as files, so the tests are the durable evidence.
+  - **Commit.** Not made: the working tree carries uncommitted work from more than one phase (the
+    last commit is `80e13e8`, 2026-11-24), so a phase-scoped commit is the owner's call.
+
+- **The tray menu says what the machine is doing, and is built when you open it —
+  2026-11-26**
+  - **What changed, and why.** D-040 left the native menu as the right-click fallback with two
+    labels (`Open MI CS`, `Quit`), drawn once at boot; D-053 moved those labels into the language
+    packs but kept them fixed. So the one place a user looks to find out whether the guard is
+    running answered with what was true at boot — a guard that stopped an hour ago still read
+    `On`. `lib/core/window/tray_menu.dart` (new) builds the menu **per open**: `showTrayMenu(ref)`
+    reads the state it is about to draw, then asks the platform — `guard.status` and
+    `net.connections` under a **300 ms** budget, the settings document, then `setContextMenu` +
+    `popUpContextMenu`. A slow engine costs *freshness* and nothing else: the reads fall back to
+    the last answer, and the connections line keeps its old number across its own refresh (that
+    provider is empty while it reloads, which would otherwise print `0`, a lie that means "nothing
+    is connected").
+  - **What it draws.** Two read-only state lines — `guard: On/Off` and `connections: n`, with the
+    panel's own `—` for "the engine has not answered" — then the three check marks that mirror
+    Settings → Protection (guard, do-not-disturb, keep running in the background), then
+    `shell.tray.open`, **`shell.tray.panel` (one new key, both packs)** and `shell.tray.quit`.
+    `AppendMenuW` renders labels, separators and check marks only (measured 2026-11-08), which is
+    exactly enough for a state line and a check, and is what the two fixed commands were spending.
+  - **One surface, one behaviour.** `TrayMenuActions` holds the panel controller and nothing else:
+    `guard` → `toggleGuard()` (which flips against the engine's last answer and therefore calls
+    `guard.start`/`guard.stop` — a native check mark hands out a click, not a value),
+    `dnd`/`background` → `toggleDnd()`/`toggleCloseToTray()`, `Open MI CS` → `showApp()`, the panel
+    item → `open()`, `Quit` → `quit()`. `TrayPanelController.setGuardRunning` is now shared by the
+    panel's switch and the menu's checkbox instead of duplicated, so the two surfaces cannot
+    disagree. A key the menu does not own, and `null` from a state line, are no-ops: a menu can
+    outlive the build that drew it by a moment, and an exception in a desktop callback is a tray
+    icon that stops answering. `lib/main.dart`'s handlers now call the shared `showTrayMenu` on the
+    **left click as well as the right** — the styled panel is one item down instead of being the
+    surface a stray click lands on (D-040 amended).
+  - **Evidence.** `test/tray_menu_test.dart` (**4 cases**, new): a state line is not clickable and
+    carries no key; both engine reads are made rather than defaulted; every key lands on the
+    controller method it names and an unknown key is quiet; and the `tray_manager` channel receives
+    a menu whose label is the language Settings was set to a moment before, with **no**
+    `setContextMenu` at the moment of the change — D-053's promise measured at the wire now, not at
+    the string. `flutter analyze --no-pub --fatal-infos` clean, `flutter test` **395 passing** (211
+    declared cases in 40 files, 4 of them this slice), `qa/report.md`/`.html` regenerated (145
+    controls), and `scripts\pipeline.ps1 -Tier fast` green: flutter.analyze, flutter.test,
+    engine.test, engine.clippy, signer.verify — 5 steps, 154.4 s, head `80e13e8`.
+  - **Honest boundary.** What the test pins is what was *sent* to `tray_manager`, not what
+    `AppendMenuW` drew: no real Windows menu was looked at in this session, so a check mark's
+    on-screen rendering is unverified. The connection count is the engine's list at the moment the
+    menu opened — it does not live-update while the menu is open, and this plugin cannot. And the
+    panel moving one item lower undoes a habit D-040's build taught; that was taken deliberately so
+    a left click answers with state rather than a 392×486 window.
+
+- **The protection block is a list now: the shield leads, the five layers are cards
+  under it — 2026-11-25**
+  - **What changed, and why.** `lib/widgets/app_posture_block.dart` no longer reads
+    as a circle with details around it. The shield (`AppRingVariant.shield`) sits on
+    the **leading** side of the row — the right in RTL — on **40 %** of the width
+    (`Expanded(flex: 2)` inside a `Center`), and the five strata take the other
+    **60 %** (`Expanded(flex: 3)`) as five real cards, **L1 on top and L5 on the
+    bottom**. Under **600 px** (`_sideBySideWidth`) they stop sharing a row: the
+    shield goes on top and the same five cards queue under it, full width.
+  - **A new card, and no second copy of the reading.** `lib/widgets/app_layer_card.dart`
+    (new): `AppLayerCard` puts `AppStratumPlate(stratum, framed: false)` on an
+    `AppCard` whose ground is the **`sunken` well**, not `surface` — five of them sit
+    inside the hero's own `surface` card and `cardEdge` is off in both modes, so a
+    surface card on a surface card would be a boundary only the eye cannot see. It
+    re-reads nothing: the plate is already the whole reading (id, name, state word,
+    figure over its bar), so a card and a bare plate can never disagree about a
+    layer — and the interaction (focus, Enter and Space, hover) stays defined once,
+    inside the plate. A layer with nowhere to go draws a card of text, not a dead
+    button.
+  - **The card edge went off in both modes, so the grounds carry the blocks.** The
+    layer card cannot be read on a `surface` card only because `AppColors.cardEdge`
+    is now `false` (`lib/core/theme/tokens.dart`, `app_theme.dart`): dark mode never
+    wanted the 1 px `border` (3.31:1 on the card — a bright outline around every
+    block), and light mode had it only because `#FFFFFF` on `#F4F7FB` is 1.19:1, so
+    there the edge *was* the boundary — which reads on a screen as a dashboard of
+    outlined boxes. `border` itself is untouched (fields, tables, dialogs and
+    dividers still draw it, and they are what the 3:1 rows in `docs/CONTRAST.md`
+    measure), and a card that names its own colour (`AppCard.borderColor` — a state
+    card in red, green or cyan) keeps its edge, because that edge is information and
+    not chrome. This is why the other three screens' screenshots move as well.
+  - **The dial's light rides the hero's one loop.** The shield's score light divides
+    the hero's `AppAura.period` and is gated by `AppAura.looping` with
+    `AppAura.pulse` instead of starting a second animation, so the shield and the
+    aura behind it read as one light.
+  - **The small edits.** `lib/widgets/app_layer_strata.dart` and
+    `lib/widgets/widgets.dart` carry the export and the tweak the card needs, and
+    `lib/features/dashboard/screens/dashboard_screen.dart` and `docs/DESIGN.md` had
+    the sentences that still called the score or the ring the centre of the block.
+    The shell took the same decision the card edge did: `app_shell.dart` drops the
+    `VerticalDivider` between the rail and the page (the two grounds already say where
+    one stops, and a full-strength `border` line is a bright seam down the window),
+    `shell_header.dart`'s `—` chip wears `Icons.shield_outlined` where it wore
+    `Icons.speed_outlined` (the same icon the protection section, the guard
+    destination and a protection alert card wear — this chip is that reading, so it is
+    not the one place that draws it as a speedometer), and `sidebar.dart`'s hairline
+    goes to `border` at `alpha: 0.22`.
+  - **The screenshots and the table.** `tool/write_screenshots_test.dart` regenerated
+    the four light-theme images in `docs/images/` (the dashboard moves by 37 % of its
+    sampled pixels, the other three by 1–2 % from the card edge and the shell), and
+    `docs/DESIGN.md`'s enforcement table had two rows pointing at test files that no
+    longer exist (`app_hero_depth_test.dart`, `app_layer_strata_test.dart`) — replaced
+    with the files that prove those claims, plus two rows for this block. The hero row
+    was wrong in what it claimed and not only in its filename: the aura never moves the
+    child it wraps, so "the hero drifts by its token reaches" is no longer the rule.
+  - **Open — the dark edge.** Turning `cardEdge` off reaches past this block: every
+    `AppCard` in the app changed, dark mode lost the `#5C6C80` outline it used to draw
+    (3.31:1 on the card; what is left is the ground step, **1.09:1** dark against
+    **1.07:1** light), and no shipped screenshot shows it, because `docs/images/`
+    carries the four light plates only. If dark should keep its outline, `cardEdge =
+    true` in the dark branch of `app_theme.dart` is the one-line revert — the five
+    layer cards would then need an explicit no-edge opt-out inside the hero, which
+    `AppCard` does not have yet. `docs/DESIGN.md` describes the current state now, so
+    it moves with any revert.
+  - **Evidence.** `flutter analyze --no-pub --fatal-infos`: **No issues found!**
+    (8.4 s). `flutter test --no-pub` **378/378**. `flutter test --no-pub
+    qa/ui/visual_gate_test.dart` **30 plates**. A pixel scan of the 1440×900 plate
+    found the five bars at y = 224 / 277 / 330 / 383 / 436 (an 8 px bar, a 53 px gap)
+    — `#34D399` on the dark ground, `#065F46` on the light one — and the cards' ink
+    centres at pixel meanX = **371** (range 48..698) against the shield's at meanX =
+    **972** (920..1018): the shield on the leading side and the cards after it, which
+    is the arrangement, measured rather than assumed.
+  - **Where 600 px comes from.** Two bounds meet and the wider one wins. The ring is
+    a fixed size on 40 % of the row, so the row can be no narrower than `200 / 0.4` =
+    500 px before the ring is squeezed rather than centred — but each card needs a
+    whole line, and the bound that decides is the longest name: measured on the five
+    real layer names of **both** packs, in the widget-test font (wider than `Cairo`,
+    so the number errs on the safe side), `محركات الملفات` clips at **580** and holds
+    at **600**, where a card is **350 px** wide and its name has **334** of them.
+    Narrower than that the row would clip the reading, so the ring goes on top.
+  - **The ledger was regenerated.** `qa/ui/ledger.json` was rebuilt for the new
+    arrangement; the five layers now read `L1`..`L5` as their names in the ledger.
+  - **Commit.** The phase's single commit had not been made when this entry was
+    written; the entry ships with it, per the one-phase-one-commit rule.
 
 - **The hero stops following the pointer and throws sparks instead — 2026-11-24**
   - **What was asked, in the owner's words.** Take the parallax out of the
@@ -6144,8 +6327,68 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
     `flutter test` 4/4, 401-file scan found a YARA match, killed engine at
     `processed=64` → resumed to `processed=401 / state=done` with findings
     intact, `tool/pipe_smoke.dart` ALL PASS.
-- `cee9c57` (previous session) ETW kernel provider, actionable toast, portable
-  assets.
+- **The dashboard leads with what to do; the *Quick Actions* row is gone (2026-11-25).**
+  - **Reading order.** The body was hero (score + the five layer plates) → a four-tile
+    *Quick Actions* row (`/scanner`, `/vulns`, `/audit`, re-run the scan) → the four
+    counters → the advice card → findings. It is now **advice → hero → counters →
+    findings**, and the page subtitle under the title went with it. The four tiles were
+    a second navigation beside destinations the rail already carries and the page
+    header's own refresh action already performs.
+  - **Measured, not eyeballed** (`tester.getTopLeft` on the mounted screen, both window
+    sizes): advice top **y=100**; hero **294..631** with the score block **334..591**
+    inside it; counters 663; findings table **817** at 1440×860 and **919** at the
+    1100×700 floor. The score block therefore ends at **591 of the 648** px the floor
+    leaves the page — above the fold at the smallest window, where the old order kept a
+    tile row.
+  - **The gate, not the pixels.** `test/dashboard_layout_test.dart` (new) mounts the real
+    screen against the canned engine at 1440×860 and at 1100×700 and fails on (a) the
+    order advice → hero → counters → summary, (b) any rail destination reappearing as a
+    tile inside the page, (c) the score block crossing the fold at the floor, (d) a
+    render overflow. Reordering the body again without deciding to cannot pass.
+  - **Surface consequences.** `qa/ui/ledger.json` regenerated: **149 → 145 controls**
+    (`screens.dashboard` 20 → 16); `qa/report.md`/`.html` regenerated from it (72
+    methods, 145 controls, 39 test files, 207 declared cases). The four shipped plates
+    were regenerated and **only the dashboard moved** — `light-dashboard.png` sha256
+    `0aa9f99d…0a51` → `b75ec1fa…6914`, while `light-audit.png` `f7cbc8a1…97aa`,
+    `light-intel.png` `73d294f6…f89a` and `light-settings.png` `e701f9fa…6999` came back
+    byte-identical; the visual gate read them green (30 checks).
+  - `dashboard.actions` was the only key the removed row owned, so it left both packs:
+    **409 → 408 keys each** (`ConvertFrom-Json` over all 19 modules, ar and en still
+    key-for-key).
+  - Checks: `flutter analyze --no-pub` no issues, `flutter test --no-pub` **384 passed**.
+
+- **The Network screen shows what each adapter actually carries (2026-11-27).**
+  - **`net.interfaces` (D-066), the 73rd method.** `GetIfTable2` gives every adapter its
+    cumulative received/sent bytes and its link speed and needs no elevation, so the screen
+    reads a number the OS already keeps instead of summing its own traffic: **72 → 73
+    methods** in `qa/methods.json`.
+  - **The rate is a delta, not a counter.** The provider holds the previous read and divides
+    by the real elapsed time, so a rate takes two samples to exist — the first frame cannot
+    show `0` as if the link were idle. The bytes/rate formatter is new (none existed in the
+    tree) and `test/byte_format_test.dart` covers both sides of 1000 vs 1024.
+  - **A third segment on the Network & Firewall screen**: one row per adapter — name,
+    description, link speed, received/sent, rate — over the same provider pattern as the
+    sockets table. i18n packs **408 → 423 keys** each, `en`/`ar` key-for-key (parity and
+    voice gates green).
+  - **QA had no way to see it, so the fake engine was taught the method.** It answered
+    `net.interfaces` with nothing, so a plate of a healthy surface would have painted a rate
+    of zero. It now serves four adapters (Ethernet, vEthernet (WSL), Loopback, Wi-Fi) whose
+    counters **advance on every read**, and `captureScreenPng` gained an optional `after`
+    hook that performs an interaction before the frame is painted — the only way to plate a
+    view that lives behind a control without inventing a route for it.
+  - **The visual gate grew, deliberately: 30 → 32 plates.** A plate is one per route, and the
+    adapter table is a view behind a segment of a route the gate already captured, so it had
+    no picture at all. `network-interfaces` is written in both palettes now, and
+    `qa/README.md` reads 16 per palette so the count a reviewer is told is the count on disk.
+  - **Checks.** `flutter analyze` no issues · `flutter test` **427 passed** · the sweep
+    **30/30** against the committed ledger, which `qa/report.md`/`.html` still match
+    (73 methods, **145 controls** unchanged) · the visual gate **32/32** · `cargo test` 223
+    passed · `cargo clippy --release -- -D warnings` clean.
+  - **Finding.** The README's fast tier still says *4 steps, ~3 min*; the runner declares
+    **five** (`signer.verify` joined the tier) and this phase's green run is its own
+    measurement: `scripts\pipeline.ps1 -Tier fast` **PASS, 5/5 steps, 82.1 s** on the tree
+    with the adapter table on it. The README's count is stale by one; one line next time
+    that block is touched settles it.
 
 ---
 
@@ -6154,7 +6397,7 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 | # | Request | State | Where / note |
 |---|---|---|---|
 | 1 | Rounded window corners | **done** (needs visual check on Win10 + HiDPI) | `lib/core/window/window_corners.dart` |
-| 2 | Translation as separate files with keys | **done** — **19** module files × 2 languages, **301** keys each (measured 2026-11-10; the 2026-11-09 count of 299 was stale by two keys — one with the engine-refusal line, one with the unrenderable-tag notice), parity + no-hardcoded-copy tests | D-009 |
+| 2 | Translation as separate files with keys | **done** — **19** module files × 2 languages, **301** keys each (measured 2026-11-10; the 2026-11-09 count of 299 was stale by two keys — one with the engine-refusal line, one with the unrenderable-tag notice) — **corrected 2026-11-25**: the packs hold **408** keys each by `ConvertFrom-Json` over all 19 modules, so the 301 had gone stale, and one key left that day (`dashboard.actions`, dead when the dashboard's *Quick Actions* row went) with ar and en still key for key, parity + no-hardcoded-copy tests | D-009 |
 | 3 | Code signing | **not bought, and free to obtain (D-035 + D-036)** — the self-signed script works and names the publisher locally (`CN=MI CS Code Signing, O=Mourad Ibrahim (MI CS)`), and the release takes a real certificate as two secrets with **no code change** (D-034). Nothing is purchased (D-035); `docs/SIGNING.md` records the two free routes that sign for us instead — the Microsoft Store re-signing an MSIX after certification (available today; packaging work plus the three unknowns in its §3) and OSSign's project certificate (~2027-04-27) — while the public half is carried meanwhile by reproducible builds + published hashes | D-002, D-034, D-035, D-036, `scripts/sign.ps1` |
 | 4 | Permissions asked once, publisher name | **code complete; one UAC click left** — the helper, its closed op set, the audit trail and the Settings card are shipped and proven unelevated, and the **installer** now creates the service (ب4, D-026), so one prompt covers product + helper; the per-machine run is §0.6 row 2. Publisher naming is the certificate, and it is not purchased (D-035) | D-007, D-026, `docs/PRIVILEGED-OPS.md` |
 | 5 | Complete advanced Settings screen | **done** — 8 sections, every field writes through `settings.set` | D-008 |
@@ -6269,6 +6512,14 @@ signing certificate respectively), so this is the work that is always available.
       re-read in small step 7 (the protection sheet has 10 sections and a "how these
       claims are checked" table; the threat model carries the assets, adversaries,
       boundaries and F-1...F-10).
+- [x] `net.interfaces` data layer: model + provider + the rate derived from the delta
+      between two reads and the real elapsed time (D-066) — landed 2026-11-27 with the
+      engine's counters, the bytes/rate formatter and the adapter table on the Network
+      screen's third segment (see the Done log).
+- [ ] Network-speed layer cards: five per-layer cards in `lib/widgets/app_layer_*.dart`,
+      each with its own drawn identity, over that data layer. The ring/orbit layer cards
+      already in the tree are uncommitted work. Waiting on the owner's reading of the
+      five-card visual spec.
 
 ---
 
@@ -6898,3 +7149,25 @@ A phase is done only when all of these hold and are pasted into the Done log:
     `exit(0)` exits **0** with no Application Error and no WER entry. The branch calls the third
     now, and check 3 of the probe asserts the exit code, so this cannot come back unnoticed: it
     reads `FAIL ... (exit code -1073740771)` against either of the first two.
+
+35. **The hero's shield is drawn at 200 px, not 160, and the figures in its painter were re-measured
+    at the size the hero uses.** The shield is the dashboard's one illustration, so the ask was for
+    more of it: `_heroRingSize` in `lib\widgets\app_posture_block.dart` moves from `AppSpace.giant *
+    4` to `* 5`, and the ring's share of the row stays a fraction, so the row's own floor moves with
+    it — `200 / 0.4` = **500 px**, still under the **600** the longest layer name sets, which is why
+    the row's layout is unchanged. Everything the painter derives is a fraction of the box, so it
+    scales exactly, and that is measured rather than assumed: rendering the shield at both sizes at
+    pixelRatio 1 (`.devrun\write_shield_pair_test.dart`) and walking the painted pixels
+    (`.devrun\scan-shield.ps1`) puts the silhouette at **181 x 200** px against **145 x 160** — 1.25x
+    in both axes, crest, shoulders and point intact — with the track's dark at **8 px** and the gap
+    between two ticks at **4 px** rather than 3. `app_score.dart`'s comments carry the new numbers,
+    and the glow's composite figures (0.05 at the tick gaps, 0.42 in the lit run, 0.00 on the sunken
+    track) are labelled with the 160 px dial they were measured at, with the 200 px gap measured
+    against them: the tails have further to reach across a wider gap, so the composite can only be
+    at or under what was measured. `flutter analyze --no-pub` clean; `flutter test --no-pub`
+    **381/381**; `flutter test --no-pub qa/ui/visual_gate_test.dart` **30 plates**, so no plate
+    pinned the old size. The four shipped plates were regenerated from the new build:
+    `light-dashboard.png` sha256 `0aa9f99d…0a51`, `light-audit.png` `f7cbc8a1…97aa`,
+    `light-intel.png` `73d294f6…f89a`, `light-settings.png` `e701f9fa…6999`. The running build was
+    captured too (into `.devrun\app-now.png`), but the read-back came through too coarse to judge by
+    eye, so the size claim rests on the two pixel scans rather than on that image.

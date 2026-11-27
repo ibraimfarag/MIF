@@ -4,8 +4,9 @@ import 'package:mics_app/core/theme/tokens.dart';
 
 import 'app_text.dart';
 
-/// Which of the three grounds a card sits on. Depth in this UI is a ground and
-/// a 1 px border, never a shadow.
+/// Which of the three grounds a card sits on. Depth in this UI is a ground and,
+/// where the ground is not enough to separate the card from what it sits on, a
+/// 1 px edge — never a shadow.
 enum AppCardVariant {
   /// On the page: `AppColors.surface`.
   surface,
@@ -17,10 +18,10 @@ enum AppCardVariant {
   sunken,
 }
 
-/// The surface primitive: a bordered, rounded panel.
+/// The surface primitive: a rounded panel on one of the three grounds.
 ///
 /// Every screen's card, stat tile, settings group and detail pane is one of
-/// these, so radius, border and ground cannot drift between them. It never
+/// these, so radius, edge and ground cannot drift between them. It never
 /// draws a shadow — [variant] carries the depth instead.
 ///
 /// A tappable card ([onTap] set) adds ink, a pointer cursor and a
@@ -69,6 +70,18 @@ class _AppCardState extends State<AppCard> {
     return _base;
   }
 
+  /// The card's edge. A caller's own colour always wins — a state card in red,
+  /// green or cyan is carrying information, not chrome. Otherwise the palette
+  /// decides ([AppColors.cardEdge]), which is off in both modes: the ground alone
+  /// separates the card from the page, and an outline around every block is what a
+  /// screen of outlined blocks looks like.
+  BorderSide get _edge {
+    final own = widget.borderColor;
+    if (own != null) return BorderSide(color: own);
+    if (!AppColors.cardEdge) return BorderSide.none;
+    return BorderSide(color: AppColors.border);
+  }
+
   @override
   Widget build(BuildContext context) {
     final padding =
@@ -84,7 +97,7 @@ class _AppCardState extends State<AppCard> {
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.borderLg,
-          side: BorderSide(color: widget.borderColor ?? AppColors.border),
+          side: _edge,
         ),
         child: child,
       ),

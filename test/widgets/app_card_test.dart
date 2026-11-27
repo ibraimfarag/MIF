@@ -6,8 +6,8 @@ import 'package:mics_app/widgets/widgets.dart';
 
 import 'harness.dart';
 
-/// The card's own ground carrier: the `Material` it paints the rounded, bordered
-/// shape with.
+/// The card's own ground carrier: the `Material` it paints the rounded shape
+/// (and, when it has one, the edge) with.
 Material _ground(WidgetTester tester) {
   return tester
       .widgetList<Material>(
@@ -17,7 +17,7 @@ Material _ground(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('AppCard is a rounded border on the page surface, never a shadow', (
+  testWidgets('AppCard is a rounded ground on the page, never a shadow', (
     WidgetTester tester,
   ) async {
     await pumpHarness(tester, const AppCard(child: AppText.body('panel')));
@@ -28,7 +28,45 @@ void main() {
     expect(material.elevation, 0);
     final shape = material.shape! as RoundedRectangleBorder;
     expect(shape.borderRadius, AppRadius.borderLg);
-    expect(shape.side.color, AppColors.border);
+  });
+
+  testWidgets('dark mode draws no card edge: the ground carries the block', (
+    WidgetTester tester,
+  ) async {
+    await pumpHarness(tester, const AppCard(child: AppText.body('panel')));
+    await tester.pumpAndSettle();
+
+    final shape = _ground(tester).shape! as RoundedRectangleBorder;
+    expect(shape.side, BorderSide.none);
+    expect(AppColors.cardEdge, isFalse);
+  });
+
+  testWidgets('light mode draws no card edge either: the ground carries it', (
+    WidgetTester tester,
+  ) async {
+    await pumpHarness(
+      tester,
+      const AppCard(child: AppText.body('panel')),
+      brightness: Brightness.light,
+    );
+    await tester.pumpAndSettle();
+
+    final shape = _ground(tester).shape! as RoundedRectangleBorder;
+    expect(AppColors.cardEdge, isFalse);
+    expect(shape.side, BorderSide.none);
+  });
+
+  testWidgets('a card with its own colour keeps that edge in dark mode', (
+    WidgetTester tester,
+  ) async {
+    await pumpHarness(
+      tester,
+      AppCard(borderColor: AppColors.red, child: const AppText.body('blocked')),
+    );
+    await tester.pumpAndSettle();
+
+    final shape = _ground(tester).shape! as RoundedRectangleBorder;
+    expect(shape.side.color, AppColors.red);
   });
 
   testWidgets('the three variants pick the three grounds', (

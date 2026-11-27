@@ -102,7 +102,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       onRefresh: () => ref.read(auditProvider.notifier).runAudit(),
       child: AppPage(
         titleKey: 'nav.dashboard',
-        subtitleKey: 'app.tagline',
         actions: <Widget>[
           AppButton.secondary(context.tr('common.refresh'),
               icon: Icons.refresh,
@@ -155,15 +154,21 @@ class _DashboardBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        // What to do leads. The report's own worst finding — or the notice that
+        // there is nothing to do — is the reason anyone opens this screen, so it
+        // sits above the reading it came from. Everything under it explains it:
+        // the posture, then the counts, then the whole table.
+        _WhatNow(top: report.topAction),
+        AppSpace.gapXl,
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // One card, one reading: the score ring with the five layers it
-              // is a verdict on, around it. The depth agrees with the reading
-              // it surrounds — the ring's own colour feeds the glow — and the
-              // report is the turn, so a fresh audit blooms once and the same
-              // one never re-blooms.
+              // One card, one reading: the score ring leading, and the five
+              // layers it is a verdict on stacked after it as cards. The depth
+              // agrees with the reading they surround — the ring's own colour
+              // feeds the glow — and the report is the turn, so a fresh audit
+              // blooms once and the same one never re-blooms.
               AppHeroAura(
                 accent: AppColors.scoreColor(report.score),
                 turn: report,
@@ -178,52 +183,13 @@ class _DashboardBody extends StatelessWidget {
                   child: _Posture(report: report),
                 ),
               ),
-              AppSpace.gapXl,
-              Container(
-                height: 1,
-                color: AppColors.border.withValues(alpha: 0.22),
-              ),
-              AppSpace.gapXl,
-              AppText.title(context.tr('dashboard.actions')),
-              AppSpace.gapMd,
-              // The three places a report usually sends someone, plus a re-run.
-              // Labels and icons are the rail's own, so a tile reads as the
-              // destination it opens.
-              AppActionBar(
-                actions: <Widget>[
-                  AppActionTile(
-                    labelKey: 'nav.scanner',
-                    icon: Icons.bug_report_outlined,
-                    accent: AppColors.cyan,
-                    onTap: () => context.go('/scanner'),
-                  ),
-                  AppActionTile(
-                    labelKey: 'nav.vulns',
-                    icon: Icons.gpp_maybe_outlined,
-                    accent: AppColors.red,
-                    onTap: () => context.go('/vulns'),
-                  ),
-                  AppActionTile(
-                    labelKey: 'nav.audit',
-                    icon: Icons.analytics_outlined,
-                    accent: AppColors.orange,
-                    onTap: () => context.go('/audit'),
-                  ),
-                  AppActionTile(
-                    labelKey: 'common.refresh',
-                    icon: Icons.refresh,
-                    accent: AppColors.green,
-                    onTap: onRetry,
-                  ),
-                ],
-              ),
             ],
           ),
         ),
+        // The break between the reading and the counts is air, not a rule: the
+        // dashboard draws no chrome lines, so the gap does the separating.
         AppSpace.gapXl,
         _FindingsSummary(report: report),
-        AppSpace.gapXl,
-        _WhatNow(top: report.topAction),
         AppSpace.gapXl,
         _Findings(report: report),
       ],
@@ -389,6 +355,10 @@ class _Findings extends StatelessWidget {
         AppText.title(context.tr('dashboard.findings')),
         AppSpace.gapSm,
         AppTable(
+          // No outline: the section's own heading and the zebra grounds already
+          // separate the rows from the page, so an edge here is only a coloured
+          // box around a table that is not standing on anything.
+          edge: BorderSide.none,
           columns: <AppColumn>[
             AppColumn(context.tr('dashboard.col.issue'), flex: 3),
             // Pinned, not flexible: a badge is a chip of a fixed metric, and a
@@ -441,6 +411,7 @@ class _Posture extends ConsumerWidget {
       strata: <AppStratum>[
         for (final LayerPosture layer in posture.layers)
           AppStratum(
+            id: layer.id,
             labelKey: 'layer.${layer.id.toLowerCase()}',
             statusKey: layer.state.statusKey,
             health: layer.health,

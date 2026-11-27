@@ -2004,6 +2004,9 @@ window**: 392×486 logical pixels (360×420 floor), non-resizable, always-on-top
 taskbar, positioned above the notification area, closed by `Escape`, by its ✕, or by
 clicking anywhere else. The right click still opens the native menu: D-040 supersedes the
 "deliberately small" reading of that menu, not the menu. Three consequences, all deliberate:
+*(Since D-064 — 2026-11-26 — clicking the icon opens that menu, which now carries the state lines and
+the three switches, and this panel is reached from its own item rather than from a left click; see the
+amendment at the end of this entry.)*
 
 1. **One window, not two.** A second window means a second Flutter engine and a second
    Riverpod container, and every number in the panel would have to be synced between them.
@@ -2051,6 +2054,13 @@ native menu keeps working, which is what makes it a fallback rather than a lefto
 **Does not commit us to:** a second window or a second Flutter engine, tray badges or
 overlay icons, richer panel content (charts, incident lists), or removing the native menu —
 it stays the right-click path for anything the panel does not do.
+
+**Amended 2026-11-26 (D-064).** The menu stopped being a two-label fallback: it is built on every
+open, carries the guard and the connection count as read-only state lines, and carries the same three
+switches the panel does, through the same controller methods. Both clicks open the menu, and the
+styled panel is reached from its own item (`shell.tray.panel`) rather than from a left click, so this
+entry's "a left click opens a Flutter panel" is the constructor's copy, not current behaviour.
+Everything else here stands: one window, live providers, the same placement, the same ways out.
 
 ## D-041 — Explorer's verb hands the path to the window that is already open
 
@@ -3732,3 +3742,284 @@ and stops for reduced motion, and a fresh turn blooms once and then stops. `AppP
 remaining references in `lib/`, `test/` or `qa/`. `docs/DESIGN.md` (the hero paragraph) and
 `lib/widgets/README.md` carry the new reading; `lib/core/theme/tokens.dart` carries the fence in
 the doc comment beside the token it describes.
+
+## D-063 — The card says which language it is written in, and Windows reads it that way
+
+**Status:** implemented (2026-11-25), engine suite 221 passing.
+
+**Context.** One setting, two surfaces, and a rule only one of them followed. The window picks a pack
+with `AppLang.byCode`, which answers a regional tag through its primary subtag — `ar-EG` opens the
+Arabic pack, and D-049 wrote that rule down as *"regional tags through their primary subtag, as
+`byCode` always did"*. The engine's own copy table compared the whole tag (`if lang == "ar"`), so
+`settings.lang = ar-EG` put Arabic in the frame and English on the desktop card: one setting, two
+languages, and nothing on screen telling the reader which surface was wrong.
+
+The card's *rendering* was never decided at all. The payload named no locale, and that is the
+documented default for toast text — the language Windows measures the text in, and therefore the font
+and the shaping it picks, is the **reader's UI language**. Every card MI CS raised on an English
+Windows was measured as English, the Arabic ones included.
+
+**Decision.**
+
+1. **The engine reads a tag the way the UI does.** `settings::primary_subtag` lower-cases and keeps
+   what is before the `-`, and `notify::alert::copy_for` asks *that* for `ar`: `ar`, `ar-EG`, `ar-SA`
+   and `AR` all choose the Arabic copy, so one setting is one language on both surfaces. A
+   hand-edited tag that is no language at all still ends in English — that is D-049's ending, not a
+   new one.
+2. **The card carries its own language.** `build_toast_xml` takes the card's language and writes it
+   once, on `<binding template="ToastGeneric" lang="...">`; the schema inherits a language from the
+   enclosing element down to its `<text>` children, which is why one attribute covers both the title
+   and the body. A tag that cannot be used writes **no attribute** rather than `lang=""`: the
+   reader's UI language is the old default, and a locale Windows cannot read is worse than none.
+3. **The honest limit: the buttons.** The toast schema has no `lang` on `<action>`, so the action
+   labels on a threat card still follow the default. The newer `Notification` /
+   `NotificationBinding` API does expose `Language` (the legacy `ToastNotification` type does not),
+   and moving the notify path onto it is a decision of its own, not a detail to slip in here.
+
+**Consequences.** `notify::alert::tests::a_region_does_not_change_which_language_a_card_is_written_in`
+pins the copy rule for `ar`, `ar-EG`, `ar-SA`, `AR`, `en`, `en-GB`, `""` and a non-language tag;
+`notify::toast::tests::the_card_names_the_language_it_is_written_in` pins the attribute, that it
+appears exactly once, and that an empty tag leaves it off entirely. Engine suite **221 passing**
+(2026-11-25).
+
+**Not established here.** No card was raised by hand to look at the result: the attribute is in the
+payload and the copy rule is pinned, but the *visual* difference on an Arabic card in an Arabic-UI
+Windows was not measured in this session. Whichever run does the next live threat test should raise a
+toast with `settings.lang = ar` and say whether it is shaped as Arabic — that look is what moves this
+entry from implemented to verified.
+
+## D-064 — The tray menu is drawn when it opens, and the panel is one of its items
+
+**Context.** D-040 kept the native menu as the right-click fallback and put the styled surface in a
+Flutter panel; D-053 made the menu's two labels (`Open MI CS`, `Quit`) come from the language packs
+instead of a boot-time literal. What was still wrong is what the menu *said*: nothing. The icon is
+where a user checks on the machine — is the guard running, how many connections are open — and a
+menu built once at boot answers with what was true at boot, so a guard that stopped an hour ago still
+reads `On`. `AppendMenuW` has exactly three ways to say something — labels, separators, check marks
+(measured 2026-11-08, `tray_manager_plugin.cpp`) — which is enough for a state *line* and a *check*,
+and was being spent on two fixed commands.
+
+**Decision.**
+
+1. **Built on every open, never at boot.** `showTrayMenu(ref)` reads what it is about to draw and then
+   asks the platform: ask the engine for the two things that can have moved (`guard.status`,
+   `net.connections`), read the settings, `setContextMenu`, `popUpContextMenu`. Rebuilding is cheap;
+   being wrong about the machine is not. This is a *reading* of D-040's fallback, not a new surface.
+2. **What it draws, in the order the questions are asked.** Two disabled state lines — `guard: On/Off`
+   and `connections: n`, with the panel's own `—` for "the engine has not answered" (`tray_panel.dart`)
+   rather than a `0` that means "nothing is connected" — then the three check marks that mirror
+   Settings → Protection (process guard, do-not-disturb, keep running in the background), then
+   `shell.tray.open`, `shell.tray.panel`, `shell.tray.quit`. One new key exists for the panel item, in
+   both packs; the state lines carry **no key**, because nothing answers a click on them and
+   `MF_GRAYED` already says so.
+3. **One surface, one set of actions.** `TrayMenuActions` calls the methods the panel's switches call
+   (`TrayPanelController.toggleGuard/toggleDnd/toggleCloseToTray/showApp/open/quit`), so a checkbox here and a
+   switch there cannot drift apart. The guard's checkbox flips against what the engine last said —
+   `guard.stop` when the menu drew `On` — and the panel's `setGuardRunning` is now shared rather than
+   duplicated for the menu.
+4. **The left click opens the menu, and the styled panel is one item down.** Both clicks open the
+   native menu (`popUpContextMenu` draws at the pointer); D-040's panel is reached from `shell.tray.panel`
+   instead of from a stray left click. The panel keeps everything D-040 gave it — one window, live
+   providers, `Escape`/click-away to put it away — it is simply no longer the surface an accidental
+   click lands on.
+5. **Nothing in a platform callback may raise.** A key the menu does not own, and `null` from a state
+   line, are both no-ops: a menu can outlive the build that drew it by a moment, and an exception
+   there is a tray icon that stops answering.
+
+**Consequences.** `test/tray_menu_test.dart` (4 cases) tests the menu as data — a state line is not
+clickable, both reads come from the engine/settings rather than a default, every key lands on the
+controller method it names, unknown keys are quiet — and drives the platform boundary once: the
+`tray_manager` channel receives a menu whose label is the language Settings was set to a moment
+before, with no `setContextMenu` at the moment of the change (D-053's promise, now measured at the
+wire rather than at the string). A slow engine loses only freshness: the two engine reads share a
+300 ms budget, and the connections line holds its previous number across its own refresh (that list is
+emptied while it reloads). `qa/report.md`/`.html` regenerated — 145 controls, **211 declared Dart
+cases** in 40 files, 4 of them this slice.
+
+**Honest limits.** The test says what was *sent* to `tray_manager`, not what `AppendMenuW` drew: no
+check mark on a real Windows menu was looked at in this session. The connection count is the engine's
+list at the moment the menu opened — the menu does not live-update while it is open, and cannot.
+A user who learned D-040's build finds the panel one item lower than it was, which is a real change to
+a habit, taken deliberately so that a left click answers with state instead of a 392×486 window.
+
+**Does not commit us to:** removing the styled panel, tray badges or overlay icons (impossible with
+this plugin — labels, separators and check marks only), a menu that refreshes itself while open, or
+putting the menu's switches anywhere other than the controller the panel already uses.
+
+## D-065 — The ring rides the aura's one loop, and holds its phase for whoever is reading it
+
+**Status:** implemented (2026-11-27), full suite 403 passing, `flutter analyze` clean,
+`test/widgets/app_layer_orbit_test.dart` 15/15.
+
+**Context.** D-062 took the pointer out of the hero and left the app with exactly one perpetual
+loop, `AppAura.looping` (4 s), on the rule that *a perpetual ticker is banned*, because a loop
+hangs every `pumpAndSettle()` in the suite and hands each QA capture a phase that depends on when
+the capture ran. The hero then wanted a second thing a reader watches: the five layer plates
+arranged on a ring in depth, so the hero reads as a stack rather than a glow. The easy build — a
+second `AnimationController..repeat()` — breaks that rule twice over.
+
+**Decision.**
+
+- **The lap is a phase of the loop that already exists.** `AppOrbit.revolution` is 120 s, thirty
+  aura cycles exactly, and the ring runs only while `AppAura.looping` is true. The gates are read
+  in `build` as well as on the event, because `AppAura.looping` is a plain flag and not a
+  listenable: without that, the lap would stay stopped when the aura's loop came back on and start
+  again only on the next dependency change.
+- **A gate holds the phase; it never rewinds.** Reduced motion (`MediaQuery.disableAnimations`),
+  `TickerMode` off in an ancestor, a backgrounded app and a pointer on the ring all stop the lap
+  where it is. The ring keeps the composition the reader was looking at rather than snapping to
+  phase 0 under their eyes, and leaving the ring hands the track back from where it was held.
+- **Depth is cued twice off one number.** Scale (`_behindScale` 0.72 at the crest) and ink
+  (`_behindInk` 0.16) both come from `depth^2.2`, so a plate cannot be small but bright and the two
+  signals cannot drift apart.
+- **The plates are built once per arrangement and reused for every frame.** The memo compares
+  layers field by field (`_sameLayers`), not by list identity: a caller reading live health hands
+  over a fresh list of the same layers on every rebuild, and `AppStratum` carries no `==`, so an
+  identity check rebuilt all five plates sixty times a second. The test *"the plates are built once:
+  the same five widgets every frame"* is what caught it — the widget contradicted its own comment,
+  which had promised to tolerate a fresh list all along.
+- **The wires reach, they are not spokes.** A wire is drawn to its plate and pulled back to 72% of
+  the run at the far end (`AppOrbit.wireRetract` 0.28); five reaches make a lap (`AppOrbit.wire`,
+  24 s), staggered by `AppOrbit.wireLag` (0.06 of a cycle) so the reach travels round the ring as a
+  wave instead of blinking as one. The head dot (`AppOrbit.wireHead`, 1.8 px) hides at full reach
+  and appears as the wire pulls back.
+
+**Honest limits.** The gates and the cue *set* are pinned by tests; the aesthetic reading of the
+ring in motion is not, and has not been made yet — that is the remaining item on this slice. One
+test failure in this slice was a gap in the test rather than in the widget: releasing the pointer
+does not advance the clock, so the case needed a pump before it could see the lap resume. The 120 s
+lap is pinned by the token and the tests' stride arithmetic, not by watching a wall clock.
+
+**Does not commit us to:** a second perpetual ticker (D-062 stands), a ring that answers the
+pointer as a control rather than as a gate, a third depth cue, or a static track — a track drawn
+still would be a different widget, and this one is defined by a phase that can be held.
+
+**Amended 2026-11-27 (D-067).** The reading this decision left open was made: the dashboard was run
+and read twice, 40 s apart, and the lap had advanced with the plate still centred on its companion's
+rig. D-067 also moved the depth cue off the plate's ink — the ground and the edge carry it now — so
+"one lap, held for whoever is reading it" stands unchanged, while a plate no longer dims its own
+name, reading and bar. See D-067.
+
+## D-066 — The engine counts the bytes the kernel already counted, and the rate stays the reader's arithmetic
+**Status:** implemented (2026-11-27), full suite 223 passing, `clippy --release -- -D warnings` clean,
+both re-run by the coordinator rather than taken on report.
+**Context.** The L1 card wants to show a link moving — how fast it is going down and up — and the
+engine had no byte counter anywhere in it. The obvious way to get a speed is to measure one, and
+every way of measuring one sends bytes somewhere the app has never sent bytes before: rule 8 names
+that the thing this app does not do. The numbers a speed is made of already exist, though, and the
+kernel is the one holding them: Windows' interface table can be read in usermode, so a rate can be
+derived without a single packet leaving the machine.
+**Decision.**
+- **The engine publishes counters, never a rate.** `net.interfaces` answers with one row per
+  interface — `name`, `description`, `received_bytes`, `sent_bytes`, `link_speed_bps`,
+  `operational`, `loopback` — and every byte figure is cumulative since boot, exactly as the kernel
+  reported it. No delta, no smoothing, no estimate crosses the wire.
+- **The subtraction is the reader's.** Only the caller knows how long ago it last read these
+  numbers, so the caller is the only one who can divide honestly. An engine-computed rate would be
+  an average over an interval the engine had to invent.
+- **Loopback rows are carried and marked, not filtered.** What to draw is the UI's decision, not
+  the collector's; a collector that silently drops rows hides the case where the sum looks wrong.
+- **`operational` is literally `IfOperStatusUp`**, and `link_speed_bps` is
+  `max(ReceiveLinkSpeed, TransmitLinkSpeed)` because a link is full-duplex in practice and the
+  faster figure is the one a "1 Gbps" label means when the two disagree. `0` means the OS stated
+  neither — unknown, never "no link".
+- **An unreadable table is an error, never an empty list.** A failed read that arrived as "no
+  interfaces" would reach the UI as a flat rate, which is a lie with a number on it.
+- **No privilege, so no elevation.** `GetIfTable2` is unprivileged; this method never routes
+  through the elevated helper, and D-058's rule that a privileged call is a decision stands
+  untouched.
+- **`Win32_NetworkManagement_Ndis` is now declared explicitly.** `GetIfTable2` and `MIB_IF_ROW2`
+  are gated on it, and it was arriving only transitively through `sysinfo`'s default `network`
+  feature — a dependency's default feature should not be the thing holding up a direct API use.
+- **No new dependency, and no new destination.** The feature was already enabled on the pinned
+  `windows` crate; the method adds no crate, and adds nothing to the outbound list in
+  `THREAT-MODEL.md` §B6, because it opens nothing.
+**Honest limits.** The counters are the adapter's, not the process's: nothing here says which
+process spent the bytes, or which interface carries the default route, and virtual and VPN adapters
+appear like any other row, so picking the ones to sum is a UI judgement that can be wrong. The rate
+is unsmoothed by design, so a single slow read shows as a spike. No test asserts a byte value or
+that traffic is non-zero, because this machine's state is not the test's business — the tests pin
+the shape and that the figures parse, not the numbers.
+**Does not commit us to:** a rate computed in the engine, a sampling loop or background timer in
+the engine, per-process or per-connection byte attribution, interface history or persistence, or
+any outbound measurement of link speed — a speed test remains the thing rule 8 forbids.
+
+## D-067 — The plate's depth is its ground, not its ink; the satellite is a rig; the score's art keeps its own white
+
+**Context.** D-065 put the five layer plates on one lap and made the aura the only clock, but drew a
+plate's depth by wrapping the whole plate in an `Opacity` — which dims the layer's name, its reading
+and its bar exactly the way it dims the panel behind them. At the ends of the lap that reads as a
+smudge rather than as distance, and the same layer's contrast becomes a function of the clock. The
+L1 plate's companion on the track was a dark rectangle wearing the plate's own silhouette, and the
+score's baked art carried blues that fought the verdict's band tone.
+
+**Decision.** Three things, one slice:
+- **The cue is the plate's ground and edge, never its ink.** `AppLayerDepthScope`
+  (`lib/widgets/app_layer_depth.dart`) is an `InheritedWidget` that carries the depth down as its
+  ground's loss (`groundLoss`) and the edge that belongs with it. `AppLayerOrbit` computes each
+  plate's depth from its phase on the lap and publishes it; the name, the reading and the bar keep
+  full ink at every depth. Scale remains the cue the lap itself gives.
+- **The satellite is drawn as one.** `AppLayerSatellite` → `_Rig` / `_RigPainter`
+  (`lib/widgets/app_layer_satellite.dart`): two solar wings, a mast, a dish and a beacon. The plate
+  is still centred on the track — the plate rides the rig.
+- **The score's art keeps its own white.** `lib/widgets/app_score.dart` maps the art's baked blues
+  onto the band tone from `AppColors.scoreColor` and leaves its white and near-black alone; the
+  generated art file is untouched.
+
+**Why the ink was the wrong dial.** (a) A plate is there to be read at every point of the lap;
+(b) an `Opacity` on the subtree softens the bar too, so the same layer reads differently depending on
+where the lap has got to — a reading that changes with the clock is not a reading; (c) `Opacity` over
+a subtree re-rasterises it every frame.
+
+**Evidence.** `flutter analyze`: no issues. `flutter test`: 403 passing, 0 failing. Rows in
+`test/widgets/app_layer_orbit_test.dart` and `test/widgets/app_shield_test.dart` pin the ground loss,
+the full ink at depth, the rig, and the band tone.
+
+**Honest limits.** The depth-to-ground-loss mapping is a chosen curve, not a physical falloff, and it
+is tuned against the widget-test font; a plate read in isolation — a test, a single screenshot —
+cannot show that the far end of the lap is still legible, which is what the running app is for. The
+rig is drawn, not modelled: nothing about the satellite reflects engine state.
+
+**Does not commit us to:** a second perpetual ticker (D-062 and D-065 stand), a satellite that
+carries live engine data, per-layer custom art, a regenerated score image, or moving the band tone
+into the art itself.
+
+## D-068 — Five cards, five identities: every layer card draws what its layer does
+
+**Status:** accepted (2026-11-27 — the owner read the five metaphors and ordered the build:
+the engine's byte counters first, then the data layer, then one card per commit, L1 → L5).
+
+**Context.** D-065/D-067 built five identical plates and put the rig on L1. The owner rejected
+the uniformity outright: five plates that differ only by their word and their count read as one
+plate repeated, and asked for per-layer drawn identities and per-layer motion. The engine half
+that makes the figures real landed first: `net.interfaces` (D-066) plus the adapter table on the
+Network screen.
+
+**Decision.** The five metaphors, drawn in `docs/DESIGN.md` §The five layer cards:
+
+- **L1 network gate — the satellite** (the rig D-067 drew), with the connection state and the
+  measured download/upload rate beside it; the signal rings' pace follows the rate.
+- **L2 attack radar — a turning beam.** The honest content is the blocked-domain count; no
+  attack feed is invented (rule 8 keeps one out of the app anyway).
+- **L3 guard — a sentry** whose eye pulses on real kernel events: instant when ETW is active,
+  on the 2 s poll cadence when it is not.
+- **L4 file engines — a scanning line** whose pace follows whether a scan runs.
+- **L5 mind — a beacon** that marks the incident count and a new incident's arrival.
+
+**Motion budget.** No card owns a ticker (D-062/D-065 stand): every card's motion is a phase of
+`AppAura.looping` or the ring's lap and holds under the same gates.
+
+**Supersedes.** Two clauses of D-067's *Does not commit us to* — "a satellite that carries live
+engine data" and "per-layer custom art" are now committed to. The rest of D-067 stands.
+
+**Evidence so far.** `net.interfaces` registered (73 rows in `qa/methods.json`), the adapter
+table on the Network screen, 427 Dart tests passing, engine 223 passing, clippy clean.
+
+**Honest limits.** None of the five cards is drawn yet. A card's rate needs two reads, so its
+first frame shows no rate. The radar's beam is decorative by decision. Which surface hosts the
+cards — the ring's plates replaced, or a row beside the ring — is the next slice's first
+decision.
+
+**Does not commit us to:** inventing figures (a live attack feed stays out — rule 8), a second
+perpetual ticker, or replacing the ring arrangement.
+

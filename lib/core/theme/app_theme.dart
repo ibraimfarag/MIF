@@ -7,6 +7,24 @@ class AppColors {
   static Color background = const Color(0xFF0A0E14);
   static Color surface = const Color(0xFF111826);
   static Color border = const Color(0xFF5C6C80);
+
+  /// Whether a plain card draws its own 1 px [border] edge.
+  ///
+  /// Off in both modes. Dark mode never wanted it: the card is `#111826` on a
+  /// `#0A0E14` page, and a full-strength hairline (3.31:1 on the card) reads there
+  /// as a bright outline around every block instead of as a boundary. Light mode
+  /// had it because `#FFFFFF` on `#F4F7FB` is 1.19:1, so there the edge *was* the
+  /// boundary — but a dashboard of outlined boxes is what the outline reads as on
+  /// a screen, so the grounds carry the blocks in both modes now.
+  ///
+  /// [border] itself is unchanged: fields, tables, dialogs and dividers are still
+  /// drawn with it, and they are what the 3:1 rows in `docs/CONTRAST.md` measure.
+  ///
+  /// A card that names its own colour ([AppCard.borderColor] — a state card in
+  /// red, green or cyan) keeps its edge in both modes: that edge is information,
+  /// not chrome.
+  static bool cardEdge = false;
+
   static Color cyan = const Color(0xFF22D3EE);
   static Color green = const Color(0xFF34D399);
   static Color red = const Color(0xFFFB5F7B);
@@ -62,6 +80,7 @@ class AppColors {
     background = const Color(0xFF0A0E14);
     surface = const Color(0xFF111826);
     border = const Color(0xFF5C6C80);
+    cardEdge = false;
     cyan = const Color(0xFF22D3EE);
     green = const Color(0xFF34D399);
     red = const Color(0xFFFB5F7B);
@@ -89,6 +108,8 @@ class AppColors {
     background = const Color(0xFFF4F7FB);
     surface = const Color(0xFFFFFFFF);
     border = const Color(0xFF74849B);
+    // No card edge in light mode either: see [cardEdge].
+    cardEdge = false;
     cyan = const Color(0xFF0E7490);
     green = const Color(0xFF065F46);
     red = const Color(0xFFBE123C);
@@ -263,7 +284,12 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.cyan,
-          side: BorderSide(color: AppColors.border),
+          // No side: an outlined secondary action was a `border` box around a
+          // cyan label, which is the same bright outline a card edge was. The
+          // label and the icon carry the button, and the tone's own overlay still
+          // answers hover and press. `AppButton.tone.secondary` is this theme's
+          // only real caller, so this is what every secondary action looks like.
+          side: BorderSide.none,
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
           textStyle: TextStyle(
             fontSize: AppTypography.label,

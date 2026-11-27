@@ -43,7 +43,11 @@ things that have names.
 ## Surfaces
 
 Four grounds, each one step away from the last. Depth is expressed by *which*
-ground a panel is on, and by the 1 px border — not by a shadow.
+ground a panel is on — not by a shadow, and not by a card's own 1 px edge:
+`AppColors.cardEdge` is off in both modes, so a card *is* its ground. `border`
+still outlines what needs an outline (fields, tables, dialogs, dividers), and a card
+that names its own colour (`AppCard.borderColor` — a state card) keeps its edge,
+because there the edge is information and not chrome.
 
 | Token | dark | light | Use for |
 |---|--:|--:|---|
@@ -53,9 +57,11 @@ ground a panel is on, and by the 1 px border — not by a shadow.
 | `surfaceSunken` | `#06090E` | `#E8EEF6` | a recessed well: log output, code block, zebra row |
 
 `surfaceRaised` is deliberately *lighter* than `surface` in dark mode and only a
-whisper lighter in light mode; in light mode the border carries the separation, so
-`surfaceRaised` does not have to be a visible grey. A fourth grey that is 2 % off
-its neighbour is how a card stops looking like a card.
+whisper lighter in light mode — a 1.06:1 step against dark's 1.03:1, and the card
+against the page is 1.09:1 and 1.07:1 — so it is the ground for what floats *above* a
+card (dialog, popup menu, command palette, hover row) and not for a panel that has to
+read as its own block. A fourth grey that is 2 % off its neighbour is how a card stops
+looking like a card.
 
 ## Ink
 
@@ -210,10 +216,16 @@ still frame instead of a slow loop, and `TickerMode` stops the ticker whenever t
 hero is not on screen. Every other thing that moves still settles once, through
 `AppMotion.of`.
 
-`AppPostureBlock` reads the same surface one line per layer: name, verdict word,
-figure, over a plate that fills by the reading. The fill is clipped and rounded,
-never an alpha, because a colour diluted over another colour is a colour nobody
-measured.
+`AppPostureBlock` reads the same surface one card per layer (`AppLayerCard`): the
+layer's id, its name, its verdict word and its figure, over a plate that fills by
+the reading. The score leads — the shield at the head of the leading ~40 %
+column (`flex: 2` against the cards' `flex: 3`), the five cards stacked in the other
+~60 % — and the shield is a fixed size at the head of that column, not 40 % of the
+row — because five readings are a list, and the number
+they add up to is read before the list it is a verdict on. The ring is **not** the
+centre of the block: nothing orbits it, and on a narrow card the shield simply
+comes first and the cards queue under it. The fill is clipped and rounded, never an
+alpha, because a colour diluted over another colour is a colour nobody measured.
 
 * A plate **with** a destination is a control: focusable, answers Enter and Space
   (an `ActivateIntent` action, not a click handler that happens to be reachable),
@@ -229,6 +241,33 @@ measured.
 * The tone is the **health** ladder — `green` at ≥ 0.9, `orange` above 0, `muted`
   at nothing — which is deliberately *not* the score ladder (`scoreColor`,
   80 / 50). A score is a report card; health is a state.
+
+The halo has the shape of what it surrounds: the shield's glow is drawn from the
+shield's own path and started outside it, so the light never washes over the one
+number the shield exists to carry.
+
+The face is the owner's own mark, not a shape drawn to hold a number: the crest,
+the shoulder lenses and the chevrons are the logo file's own geometry and colours
+(`brand_shield.dart`), so the screen's most repeated object *is* the brand rather
+than an illustration of it. The reading is carried inside that mark — the band
+lights the run along the rim and fills the centre plate — and never as a wash
+over it.
+
+Around that reading the dashboard puts the **strata themselves** — the five layers
+as plates on an ellipse, each a line of its own, wired back to the shield's rim
+over a track faint enough to read as infrastructure and not as a drawn object. Two
+things keep it a composition rather than a diagram:
+
+* **The crest is a place, not a gap.** The two upper plates are placed to either
+  side of the shield's head rather than reaching over it, and the orbit measures
+  every plate against the crest before it draws a track: if one would touch the
+  band, the ring stands down and the five lay out as cards. The reading in the
+  middle is never the thing that gets covered.
+* **It is measured in the reader's text, so it gives way rather than overreach.** A
+  plate is one line — id, name, state word, figure — and a line grows with the
+  reader's text scale. The slot each plate is laid out to scales with it, and the
+  track is fitted into the width that is left, which is why a large-text reader is
+  given cards instead of a ring drawn across the crest.
 
 ## Motion
 
@@ -246,6 +285,76 @@ Curves: `AppMotion.standard` (`easeOutCubic`) for something entering,
 `Duration.zero` when the platform asks for reduced motion. This is a health
 feature, not polish: the shell is open for long stretches, and a user who has
 turned motion off at the OS level must not get an animated console anyway.
+
+## The orbit ring
+
+The hero's five layer plates hang on a ring that turns once every `AppOrbit.revolution`
+(120 s — thirty of the aura's cycles exactly). Slow on purpose, about fifteen pixels a
+second at the widest card: a reader finds the plates where the last pass left them rather
+than watching them go by. The ring is a **frame the plates hang in**, not a second
+animation beside the shield's own.
+
+**It rides the aura's one loop.** The ring adds no ticker of its own: its lap is a phase
+of the loop `AppAura.looping` already owns (D-062), and every gate that loop answers to
+stops it.
+
+| Gate | What the reader sees |
+|---|---|
+| reduced motion (`MediaQuery.disableAnimations`) | the ring holds its phase |
+| `TickerMode` off in an ancestor | the ring holds its phase |
+| app backgrounded, hidden or detached | the ring holds its phase |
+| a pointer on the ring | the ring holds its phase |
+
+**A gate holds, it never rewinds.** The lap stops where it is, so the composition the
+reader was looking at stays put instead of snapping back to phase 0 under their eyes, and
+leaving the ring hands the track back from there.
+
+**Depth is cued twice, off one number.** A plate on the far side is drawn smaller
+(`_behindScale` 0.72 at the crest) *and* paler (`_behindInk` 0.16), both driven by
+`depth^2.2`, so the pair cannot drift apart and a plate can never be small but bright.
+
+**The wires reach; they are not spokes.** Each wire runs from its port to its plate and is
+pulled back to 72% of that run at the far end of its reach (`AppOrbit.wireRetract` 0.28).
+Five reaches make a lap (`AppOrbit.wire`, 24 s) and `AppOrbit.wireLag` (0.06 of a cycle)
+staggers them, so the reach travels round the ring as a wave rather than blinking as one.
+The head dot (`AppOrbit.wireHead`, 1.8 px) hides under the plate at full reach and appears
+as the wire pulls back.
+
+**The plates are built once per arrangement.** A plate is a line or two of text with a
+health bar, and rebuilding five of them every frame to move them is work for nothing: the
+lap rebuilds the wrappers that *place* the plates and hands the same plate widgets back.
+The memo compares the layers field by field — a caller reading live health hands over a
+fresh list of the same layers on every rebuild, and `AppStratum` carries no `==`, so an
+identity check would rebuild all five plates sixty times a second.
+
+## The five layer cards
+
+Approved by the owner on 2026-11-27. Five identical plates read as one plate repeated;
+each layer card now carries a drawn identity of its own and motion that means what the
+layer does. Every figure a card shows is one the engine published (`net.interfaces`,
+`ids.status`, `guard.status`, `scan.schedule`, `incident.list` — D-066); nothing is drawn
+that was not measured.
+
+* **L1 Network gate — the satellite.** The rig is already drawn (`AppLayerSatellite`:
+  two solar wings, a mast, a dish, a beacon). Beside it: the connection state and the
+  link's rate. The signal rings out from the dish, and their pace follows the measured
+  throughput — a busy link reads busy, an idle one rests.
+* **L2 Attack radar — the sweep.** A radar face whose beam turns. The honest limit is
+  drawn in: there is no live attack feed to plot, so the beam is the layer's clock and
+  the figure beside it is the blocked-domain count — the radar never draws an "attack".
+* **L3 Guard — the sentry.** A tower whose eye pulses on real kernel events: instant
+  when ETW is active, on the 2 s poll cadence when it is not.
+* **L4 File engines — the lens.** A scanning line crossing a surface; the schedule and
+  the last run are the figures, and the line's pace follows whether a scan is running.
+* **L5 Mind — the beacon.** A command-post light that marks the incident count and
+  marks a new incident when one arrives.
+
+**Motion budget.** One loop stays the whole budget (D-062/D-065): every card's motion is
+a phase of `AppAura.looping` or of the ring's own lap, holds under the same gates
+(reduced motion, `TickerMode`, backgrounded, pointer), and no card owns a ticker.
+
+**Not decided yet:** whether the cards replace the plates on the ring or sit beside the
+ring as the protection block's own row; that is the next slice's first decision.
 
 ## Focus and keyboard
 
@@ -276,15 +385,22 @@ the migration went too far.
 
 1. **The frame.** The screen's body becomes `AppPage(title:, subtitle:, eyebrow:,
    actions:, child:)`. The page owns the padding and the title; the screen stops
-   drawing either.
+   drawing either. It owns the **subtitle** as well, and a screen does not restate a
+   destination the rail or its own `actions:` already carries — a second navigation
+   on the page is a second thing to keep true. The dashboard's *Quick Actions* row
+   went that way on 2026-11-25 (`test/dashboard_layout_test.dart` fails if it
+   returns).
 2. **Text.** Every `Text(...)` becomes an `AppText.<slot>(...)`. Page title →
    `headline`, card title → `title`, a row's primary line → `subtitle`, prose →
    `body`, a timestamp or unit → `caption`, a column header → `label`, an
    overline → `micro`. No `fontSize:` survives.
 3. **Containers.** Every `Container`/`Material` that draws a ground becomes an
    `AppCard` — `surface` for something on the page, `raised` for something that
-   floats, `sunken` for a well (log output, code, a zebra row). A card has a
-   border and no shadow.
+   floats, `sunken` for a well (log output, code, a zebra row, the track a
+   plate's bar fills). A plain card is its ground
+   and no shadow: `AppColors.cardEdge` is off in both modes, so no edge is drawn —
+   a card that names its own colour (`AppCard.borderColor` → a state card) keeps that
+   edge, because there the edge is information.
 4. **Pills and banners.** An inline label becomes an `AppBadge`; a multi-line
    message becomes an `AppInlineNotice`. Neither is hand-built from a `Container`
    with a radius and an alpha.
@@ -330,8 +446,11 @@ greps come back empty for that file —
 | Spacing, radius and type tokens are ordered | `test/ui_type_scale_test.dart` |
 | Reduced motion yields a zero duration | `test/ui_type_scale_test.dart` |
 | A score's face fits its ring at any score or size, the verdict word agrees with the band colour, and a tile with no action is announced once and does nothing | `test/widgets/app_shield_test.dart` |
-| The hero drifts by its token reaches and moves nothing else, and no layer animates without a state change | `test/widgets/app_hero_depth_test.dart` |
-| A plate states itself once to a reader, a plate with a route is a control, a plate without one is inert, and the tone is the health ladder | `test/widgets/app_layer_strata_test.dart` |
+| The aura never moves the child it wraps, is still on its own, and blooms once on a fresh turn while reduced motion schedules no frame | `test/widgets/app_hero_aura_test.dart` |
+| A plate states itself once to a reader, a plate with a route is a control, a plate without one is inert, and the tone is the health ladder | `test/widgets/app_stratum_plate_test.dart` |
+| The protection block puts the shield on the leading side (40 %) with the five layers as cards after it (60 %), stacks them under 600 px, and that breakpoint is where a card stops showing a whole line | `test/widgets/app_posture_block_test.dart` |
+| A layer is a card whose only way in is the plate inside it, and a layer with nowhere to go is text, not a dead button | `test/widgets/app_layer_card_test.dart` |
+| The ring is a lap: a revolution returns the composition, the five plates are built once per arrangement and travel round, a plate on the far side is set back *and* paler, the wires reach one place at a time, and reduced motion, a subtree with its tickers off, a backgrounded app and a pointer on the ring each hold the lap's phase | `test/widgets/app_layer_orbit_test.dart` |
 | Every colour pairing in this document clears WCAG 2.2 | `test/dark_contrast_audit_test.dart`, `test/light_contrast_audit_test.dart` |
 | Every palette token appears in a measured pair | both audits' coverage test |
 | Nothing in a screen is a raw number or a literal | review — no automated check exists for this, and pretending otherwise would be worse than saying so |
