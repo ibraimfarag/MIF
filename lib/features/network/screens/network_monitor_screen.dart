@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mics_app/core/format/bytes.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/network_models.dart';
+import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/widgets/widgets.dart';
 
 // ---------- providers ----------
@@ -180,6 +182,9 @@ class _NetworkMonitorScreenState extends ConsumerState<NetworkMonitorScreen> {
     });
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_tab == 0) ref.read(connectionsProvider.notifier).refresh();
+      // The interface table rides the same tick, and it has to: a rate is the
+      // difference between two reads, so the ticker is what makes one exist.
+      if (_tab == 2) ref.read(networkInterfacesProvider.notifier).refresh();
     });
   }
 
@@ -212,13 +217,23 @@ class _NetworkMonitorScreenState extends ConsumerState<NetworkMonitorScreen> {
                   label: Text(context.tr('network.firewall')),
                   icon: const Icon(Icons.security),
                 ),
+                ButtonSegment<int>(
+                  value: 2,
+                  label: Text(context.tr('network.interfaces')),
+                  icon: const Icon(Icons.settings_ethernet),
+                ),
               ],
               selected: <int>{_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
             ),
           ),
           AppSpace.gapXl,
-          if (_tab == 0) const _ConnectionsView() else const _FirewallView(),
+          if (_tab == 0)
+            const _ConnectionsView()
+          else if (_tab == 1)
+            const _FirewallView()
+          else
+            const _InterfacesView(),
         ],
       ),
     );
@@ -547,6 +562,183 @@ class _FirewallView extends ConsumerWidget {
                     onPressed: () => _removeRule(context, ref, r.name),
                   ),
                 ]),
+              ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The adapter table: what Windows reports per interface, and the rate the last
+/// two reads of that table imply.
+///
+/// The counters are the engine's own facts and are always there. The rate is
+/// derived here, from two reads and the clock between them (D-066), so a first
+/// read has no rate at all - the cell says so rather than showing zero.
+class _InterfacesView extends ConsumerStatefulWidget {
+  const _InterfacesView();
+
+  @override
+  ConsumerState<_InterfacesView> createState() => _InterfacesViewState();
+}
+
+class _InterfacesViewState extends ConsumerState<_InterfacesView> {
+  /// Parts of a name or a description that make an adapter a virtual one.
+  ///
+  /// The table the engine reads carries a name and a description, not the media
+  /// type, so this is a reading of the name and nothing more: it labels a row on
+  /// screen, and no rule is ever built from it. The day the engine publishes the
+  /// media type, that becomes the answer and this list goes.
+  static const List<String> _virtualMarkers = <String>[
+    'vethernet',
+    'hyper-v',
+    'virtual',
+    'vmware',
+    'virtualbox',
+    'npcap',
+    'tap-',
+    'tun',
+    'wireguard',
+    'openvpn',
+    'tailscale',
+    'zerotier',
+    'wan miniport',
+    'bluetooth',
+    'teredo',
+    'isatap',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    // The first read is what lets a second one produce a rate, so it is asked
+    // for as the view opens; the screen's ticker asks again from there.
+    Future.microtask(
+      () => ref.read(networkInterfacesProvider.notifier).refresh(),
+    );
+  }
+
+  /// A machine value in the mono face at the caption step; see
+  /// [_ConnectionsViewState._mono].
+  Widget _mono(String text, Color color) => Text(
+    text,
+    style: AppTheme.mono(size: AppTypography.caption, color: color),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
+
+  bool _looksVirtual(NetworkInterfaceCounters row) {
+    // The engine marks the loopback adapter itself, and it belongs to no virtual
+    // machine; the markers below would only blur two different facts.
+    if (row.loopback) return false;
+    final haystack = '${row.name} ${row.description}'.toLowerCase();
+    return _virtualMarkers.any(haystack.contains);
+  }
+
+  /// One badge, because a column is narrow: what the adapter is beats how it is
+  /// doing, and both would be a second line under a name that is already long.
+  Widget _stateCell(NetworkInterfaceCounters row) {
+    if (row.loopback) {
+      return AppBadge.info(context.tr('network.interfaceLoopback'));
+    }
+    if (_looksVirtual(row)) {
+      return AppBadge.neutral(context.tr('network.interfaceVirtual'));
+    }
+    return row.operational
+        ? AppBadge.success(context.tr('network.interfaceUp'))
+        : AppBadge.neutral(context.tr('network.interfaceDown'));
+  }
+
+  /// The link speed, or the dash: an adapter that is down reports zero, and
+  /// zero is not a speed.
+  Widget _linkCell(NetworkInterfaceCounters row) => _mono(
+    formatLinkSpeed(row.linkSpeedBps) ?? context.tr('network.interfaceUnknown'),
+    AppColors.muted,
+  );
+
+  /// The rate cell: both directions, or the dash that says "no second read yet".
+  /// The arrows are glyphs, so they need no translation and read the same way
+  /// round either.
+  Widget _rateCell(InterfaceThroughput? rate) {
+    if (rate == null) {
+      return _mono(context.tr('network.interfaceUnknown'), AppColors.muted);
+    }
+    final down = formatBytesPerSecond(rate.receivedBytesPerSecond);
+    final up = formatBytesPerSecond(rate.sentBytesPerSecond);
+    return _mono('↓ $down  ↑ $up', AppColors.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(networkInterfacesProvider);
+    if (state.interfaces.isEmpty) {
+      if (state.loading) return const AppLoadingState();
+      if (state.error != null) {
+        return AppErrorState(
+          titleKey: 'network.interfaceLoadFailed',
+          reason: state.error!,
+          retry: () => ref.read(networkInterfacesProvider.notifier).refresh(),
+          retryLabelKey: 'common.refresh',
+        );
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        // A failed read keeps the table that is already on screen, so the
+        // sentence sits above it rather than replacing it.
+        if (state.error != null) ...<Widget>[
+          AppInlineNotice(message: state.error!, tone: AppNoticeTone.error),
+          AppSpace.gapLg,
+        ],
+        AppSectionHeader(
+          title: context.tr('network.interfaces'),
+          action: AppButton.secondary(
+            context.tr('common.refresh'),
+            icon: Icons.refresh,
+            onPressed: () =>
+                ref.read(networkInterfacesProvider.notifier).refresh(),
+          ),
+        ),
+        AppSpace.gapSm,
+        AppText.caption(
+          context.tr('network.interfaceCaption'),
+          color: AppColors.muted,
+        ),
+        AppSpace.gapLg,
+        AppTable(
+          columns: <AppColumn>[
+            AppColumn(context.tr('network.interfaceName'), flex: 3),
+            // A badge has a fixed padding and never ellipsizes, so the column
+            // that holds one is the one that gets the room.
+            AppColumn(context.tr('network.state'), flex: 3),
+            AppColumn(context.tr('network.interfaceLink'), flex: 2),
+            AppColumn(context.tr('network.interfaceReceived'), flex: 2),
+            AppColumn(context.tr('network.interfaceSent'), flex: 2),
+            AppColumn(context.tr('network.interfaceRate'), flex: 3),
+          ],
+          emptyLabelKey: 'network.noInterfaces',
+          rows: <List<AppTableCell>>[
+            for (final row in state.interfaces)
+              <AppTableCell>[
+                AppTableCell.custom(
+                  _mono(
+                    row.name.isEmpty
+                        ? context.tr('network.interfaceUnknown')
+                        : row.name,
+                    AppColors.text,
+                  ),
+                ),
+                AppTableCell.custom(_stateCell(row)),
+                AppTableCell.custom(_linkCell(row)),
+                AppTableCell.custom(
+                  _mono(formatBytes(row.receivedBytes), AppColors.cyan),
+                ),
+                AppTableCell.custom(
+                  _mono(formatBytes(row.sentBytes), AppColors.orange),
+                ),
+                AppTableCell.custom(_rateCell(state.throughput[row.name])),
               ],
           ],
         ),

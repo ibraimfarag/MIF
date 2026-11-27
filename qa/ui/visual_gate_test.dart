@@ -8,7 +8,8 @@
 //   flutter test --no-pub qa/ui/visual_gate_test.dart
 //
 // Output: `build/visual/dark/<name>.png` and `build/visual/light/<name>.png`,
-// one per route plus `shell` and `tray`. The PNGs are a review artefact, not an
+// one per route, one per view behind a control (`network-interfaces`), plus
+// `shell` and `tray`. The PNGs are a review artefact, not an
 // assertion: the gate reports what the UI looks like, it does not fail when the
 // UI changes. Read them, or hand them to a human who cannot run the app.
 
@@ -59,6 +60,27 @@ final Map<String, Widget Function()> _screens = {
 /// UI is redesigned.
 const List<int> _pngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
+/// A surface that is not a route: a view behind a control on a screen the gate
+/// already captures. A plate shows the view its screen opens on, so a second
+/// view - the adapter table behind the Network screen's third segment - is
+/// invisible to a reviewer until it has one of its own. [open] performs the
+/// interaction on the mounted, settled frame; the capture settles again after.
+class _View {
+  const _View(this.route, this.screen, this.open);
+
+  final String route;
+  final Widget Function() screen;
+  final After open;
+}
+
+final Map<String, _View> _views = {
+  'network-interfaces': _View(
+    '/network',
+    () => const NetworkMonitorScreen(),
+    (tester) async => tester.tap(find.byIcon(Icons.settings_ethernet)),
+  ),
+};
+
 void main() {
   setUpAll(loadVisualFonts);
 
@@ -71,6 +93,20 @@ void main() {
             screen: entry.value(),
             route: '/${entry.key}',
             mode: mode,
+          );
+          _writeAndCheck(mode, entry.key, bytes);
+        });
+      }
+
+      for (final entry in _views.entries) {
+        testWidgets(entry.key, (tester) async {
+          final view = entry.value;
+          final bytes = await captureScreenPng(
+            tester,
+            screen: view.screen(),
+            route: view.route,
+            mode: mode,
+            after: view.open,
           );
           _writeAndCheck(mode, entry.key, bytes);
         });

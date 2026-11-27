@@ -128,10 +128,19 @@ Future<Uint8List> captureScreenPng(
   required String route,
   required VisualMode mode,
   FakeEngine? engine,
+  After? after,
 }) =>
     _render(tester,
         mode: mode, size: visualViewport, screen: screen, route: route,
-        shell: true, engine: engine);
+        shell: true, engine: engine, after: after);
+
+/// What a capture does between mounting a screen and painting it: press the
+/// control that reveals the surface being reviewed, so a view behind a segment
+/// switch can be captured without becoming a route of its own.
+///
+/// It runs on the mounted, settled frame, and the capture settles once more
+/// afterwards, so a callback only has to perform the interaction.
+typedef After = Future<void> Function(WidgetTester tester);
 
 /// Captures the shell alone — title bar and navigation rail — with an empty
 /// page, so the chrome is reviewed without any one screen under it.
@@ -183,6 +192,7 @@ Future<Uint8List> _render(
   required String route,
   required bool shell,
   FakeEngine? engine,
+  After? after,
 }) async {
   // The steady state: past the first-run welcome, so the captures paint the
   // shell the operator sees on an ordinary start.
@@ -287,6 +297,10 @@ Future<Uint8List> _render(
   // pushed traffic has something to show instead of an empty list.
   fake.goLive();
   await settle(tester);
+  if (after != null) {
+    await after(tester);
+    await settle(tester);
+  }
 
   return _png(tester, key);
 }

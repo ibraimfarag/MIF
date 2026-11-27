@@ -211,6 +211,20 @@ impl Dispatcher {
                     None
                 }
             }
+            "net.interfaces" => {
+                // Cumulative byte counters; the UI subtracts two reads for a
+                // rate. A table that cannot be read is an error (update.check's
+                // shape), not a silent empty list.
+                info!("Fetching network interfaces...");
+                let collectors = crate::platform::windows::collectors::WindowsCollectors;
+                match collectors.get_network_interfaces().await {
+                    Ok(interfaces) => Some(json!(interfaces)),
+                    Err(e) => {
+                        error!("net.interfaces: {e:#}");
+                        return detailed_error(req, "net.interfaces", e);
+                    }
+                }
+            }
             "fw.default_deny.enable" => {
                 info!("Enabling default outbound deny...");
                 if let Err(e) = crate::firewall::FirewallManager::set_default_deny_outbound(true).await {

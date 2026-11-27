@@ -54,6 +54,13 @@
       "note": "Enumerates live TCP/UDP connections (all four tables, IPv4 and IPv6) with each row's image path, protocol number and peer port, and the block spec a one-click block would send - or null for a row that cannot become one (D-043). A snapshot, not a feed."
     },
     {
+      "method": "net.interfaces",
+      "class": "read",
+      "params": null,
+      "expect": "array",
+      "note": "One row per network interface: its name and description, whether it is operational, whether it is a loopback, its link speed, and its bytes received and sent since boot. Cumulative counters only - no rate, because a rate needs two reads and the elapsed time between them, which is the caller's business (D-066). A snapshot, not a feed."
+    },
+    {
       "method": "fw.default_deny.enable",
       "class": "mutating",
       "skip": "changes the Windows firewall profile of this machine",

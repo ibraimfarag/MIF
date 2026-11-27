@@ -1,6 +1,6 @@
 # qa — the contract between the app and the engine
 
-The UI never touches the OS: it speaks 65 JSON-RPC methods over
+The UI never touches the OS: it speaks 73 JSON-RPC methods over
 `\\.\pipe\mics_engine` and nothing else ([D-006](../docs/DECISIONS.md)). That
 pipe is therefore the product's entire public surface, and `qa/` is what proves
 the surface is still there, still shaped the way the UI expects, and still
@@ -68,7 +68,7 @@ flutter test --no-pub qa/ui/visual_gate_test.dart
 ```
 | | |
 |---|---|
-| Output | `build/visual/dark/<name>.png` and `build/visual/light/<name>.png` — 15 per palette: the 13 routes by name, plus `shell` and `tray`. `build/` is git-ignored: the PNGs are a review artefact, regenerated on demand, not a committed source of truth. |
+| Output | `build/visual/dark/<name>.png` and `build/visual/light/<name>.png` — 16 per palette: the 13 routes by name, the views that are not routes and sit behind a control (`network-interfaces`), plus `shell` and `tray`. `build/` is git-ignored: the PNGs are a review artefact, regenerated on demand, not a committed source of truth. |
 | Viewport | 1440x900 for the screens and the shell. The tray is captured at its own window size, 392x486, because the panel is a separate window (`TrayPanelController.panelSize`), not a smaller app. |
 | Language | Arabic, the app's real default (`rtlProvider` falls back to `AppLang.ar`), so every capture is laid out right-to-left. |
 | Content | The same fake engine and fixtures the sweep uses, driven to its healthy steady state (`goLive`), so a screen shows real rows instead of a placeholder. |

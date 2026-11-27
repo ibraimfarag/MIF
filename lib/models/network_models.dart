@@ -129,6 +129,133 @@ class NetworkConnection {
   };
 }
 
+/// Mirrors engine JSON for net.interfaces (traits.rs NetworkInterface).
+///
+/// Named for the counters rather than the engine's bare `NetworkInterface`
+/// because `dart:io` has owned that name since long before this app, and seven
+/// files under `lib/` import both.
+class NetworkInterfaceCounters {
+  /// The adapter alias Windows shows in `Get-NetAdapter` ("Ethernet").
+  final String name;
+
+  /// The adapter's description ("Intel(R) Ethernet Connection ...").
+  final String description;
+
+  /// Bytes received since boot. Cumulative, never a rate.
+  final int receivedBytes;
+
+  /// Bytes sent since boot. Cumulative, never a rate.
+  final int sentBytes;
+
+  /// The link's nominal speed in bits per second, 0 when the OS reports none.
+  final int linkSpeedBps;
+
+  /// Operationally up, per the table's own status.
+  final bool operational;
+
+  /// A software loopback adapter, carried by the engine and marked here: what
+  /// to draw with it is the caller's decision, not the collector's.
+  final bool loopback;
+
+  const NetworkInterfaceCounters({
+    required this.name,
+    this.description = '',
+    this.receivedBytes = 0,
+    this.sentBytes = 0,
+    this.linkSpeedBps = 0,
+    this.operational = false,
+    this.loopback = false,
+  });
+
+  factory NetworkInterfaceCounters.fromJson(Map<String, dynamic> j) =>
+      NetworkInterfaceCounters(
+        name: j['name'] as String? ?? '',
+        description: j['description'] as String? ?? '',
+        receivedBytes: (j['received_bytes'] as num?)?.toInt() ?? 0,
+        sentBytes: (j['sent_bytes'] as num?)?.toInt() ?? 0,
+        linkSpeedBps: (j['link_speed_bps'] as num?)?.toInt() ?? 0,
+        operational: j['operational'] as bool? ?? false,
+        loopback: j['loopback'] as bool? ?? false,
+      );
+}
+
+/// What two reads of one interface, and the real time between them, say.
+///
+/// Every field is measured: the two counters came from the kernel and [elapsed]
+/// from the caller's clock. There is no partial answer - a rate that cannot be
+/// computed is absent from the map, never present as zero.
+class InterfaceThroughput {
+  const InterfaceThroughput({
+    required this.receivedBytesPerSecond,
+    required this.sentBytesPerSecond,
+    required this.elapsed,
+  });
+
+  final int receivedBytesPerSecond;
+  final int sentBytesPerSecond;
+
+  /// The gap the two reads were actually taken over, which is the divisor a
+  /// caller that guessed it would be publishing a number it never measured.
+  final Duration elapsed;
+}
+
+/// One read of the whole table, stamped with the reading clock's own elapsed
+/// time.
+///
+/// The stamp is a [Duration] off a stopwatch rather than a wall clock reading,
+/// on purpose: a wall clock can be corrected or stepped mid-session, and a
+/// corrected clock would turn every rate drawn from this read into a lie. Only
+/// the gap between two stamps is ever used, so any monotonic scale will do.
+class NetworkInterfaceRead {
+  const NetworkInterfaceRead(this.at, this.interfaces);
+
+  /// Monotonic - comparable to another read's stamp, meaningless as a time.
+  final Duration at;
+
+  final List<NetworkInterfaceCounters> interfaces;
+
+  /// The rate each interface showed over the gap since [before], keyed by
+  /// interface name.
+  ///
+  /// An interface is left out of the result - rather than carried with a
+  /// fabricated or zero rate - whenever there is nothing honest to divide:
+  ///
+  ///  * there is no [before] read at all;
+  ///  * the gap between the two stamps is not positive, which is what two
+  ///    reads asked for back to back produce, and a rate over no time is not a
+  ///    number;
+  ///  * the interface is not in [before], so it appeared in between and there
+  ///    is no earlier counter for it;
+  ///  * either counter went backwards, which means the adapter restarted or the
+  ///    machine rebooted and the kernel began counting again - that difference
+  ///    is not traffic that happened during the gap.
+  Map<String, InterfaceThroughput> throughputAgainst(
+      NetworkInterfaceRead? before) {
+    if (before == null) return const <String, InterfaceThroughput>{};
+    final micros = (at - before.at).inMicroseconds;
+    if (micros <= 0) return const <String, InterfaceThroughput>{};
+
+    final earlier = <String, NetworkInterfaceCounters>{
+      for (final row in before.interfaces) row.name: row,
+    };
+
+    final rates = <String, InterfaceThroughput>{};
+    for (final row in interfaces) {
+      final was = earlier[row.name];
+      if (was == null) continue;
+      final received = row.receivedBytes - was.receivedBytes;
+      final sent = row.sentBytes - was.sentBytes;
+      if (received < 0 || sent < 0) continue;
+      rates[row.name] = InterfaceThroughput(
+        receivedBytesPerSecond: received * 1000000 ~/ micros,
+        sentBytesPerSecond: sent * 1000000 ~/ micros,
+        elapsed: Duration(microseconds: micros),
+      );
+    }
+    return rates;
+  }
+}
+
 /// Mirrors engine FirewallRule JSON.
 class FirewallRule {
   final String name;

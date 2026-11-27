@@ -92,6 +92,36 @@ pub struct NetworkConnection {
     pub block: Option<NetworkBlock>,
 }
 
+/// One network interface's **cumulative** byte counters, read from Windows' IP
+/// Helper table (`GetIfTable2`).
+///
+/// The engine publishes what the kernel counted and nothing else: no rate, no
+/// delta, no estimate. A rate is the UI's business, because only the UI knows
+/// how long ago it last read these numbers — two snapshots subtracted give the
+/// speed, and inventing one here would be a guess the engine cannot defend.
+///
+/// Loopback entries are carried, not filtered, and marked: what to draw is the
+/// UI's decision, not the collector's.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct NetworkInterface {
+    /// The adapter alias Windows shows in `Get-NetAdapter` ("Ethernet").
+    pub name: String,
+    /// The adapter's description ("Intel(R) Ethernet Connection ...").
+    pub description: String,
+    /// Bytes received since boot. Cumulative, never a rate.
+    pub received_bytes: u64,
+    /// Bytes sent since boot. Cumulative, never a rate.
+    pub sent_bytes: u64,
+    /// The link's nominal speed in bits per second, the faster of the two
+    /// directions the row carries (they are equal on almost every adapter),
+    /// and 0 when the OS reports none.
+    pub link_speed_bps: u64,
+    /// Whether the interface is operationally up, per the table's `OperStatus`.
+    pub operational: bool,
+    /// A software loopback adapter, included on purpose.
+    pub loopback: bool,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SoftwareEntry {
     pub name: String,
@@ -128,6 +158,9 @@ pub trait PlatformCollectors: Send + Sync {
     async fn audit_hosts_file(&self) -> Result<Vec<AuditFinding>>;
     async fn audit_remote_tools(&self) -> Result<Vec<AuditFinding>>;
     async fn get_network_connections(&self) -> Result<Vec<NetworkConnection>>;
+    /// Per-interface cumulative byte counters (the UI's source for a rate).
+    /// Fails — never an empty list — when the interface table cannot be read.
+    async fn get_network_interfaces(&self) -> Result<Vec<NetworkInterface>>;
     async fn get_software_inventory(&self) -> Result<Vec<SoftwareEntry>>;
 }
 

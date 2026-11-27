@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/models/audit_models.dart';
 import 'package:mics_app/models/layer_models.dart';
+import 'package:mics_app/models/network_models.dart';
 
 /// Full audit state: not-run / loading / ready / error.
 class AuditState {
@@ -164,3 +165,80 @@ final engineStateProvider = StreamProvider<EngineState>((ref) {
   ipc.ensureRunning();
   return ipc.statusStream;
 });
+
+/// The interface table, and the rate the last two reads of it imply.
+class NetworkInterfacesState {
+  /// Cumulative counters as the engine last published them, in table order.
+  final List<NetworkInterfaceCounters> interfaces;
+
+  /// Bytes per second per interface name, over the gap between the last two
+  /// reads. Empty until two reads exist: what "cannot be computed" means, and
+  /// why an interface is absent rather than zero, is [NetworkInterfaceRead].
+  final Map<String, InterfaceThroughput> throughput;
+
+  final bool loading;
+  final String? error;
+
+  const NetworkInterfacesState({
+    this.interfaces = const <NetworkInterfaceCounters>[],
+    this.throughput = const <String, InterfaceThroughput>{},
+    this.loading = false,
+    this.error,
+  });
+}
+
+/// Reads `net.interfaces` and derives the rates a card can draw.
+///
+/// The engine publishes counters and refuses to publish a rate (D-066); the
+/// clock that turns one into the other lives here, because a provider is the
+/// only thing in the app that knows when it last asked.
+class NetworkInterfacesNotifier extends Notifier<NetworkInterfacesState> {
+  /// Monotonic, so a system clock correction mid-session cannot stretch or
+  /// shrink a gap and quietly change the rate. Only differences are read.
+  final Stopwatch _clock = Stopwatch()..start();
+
+  NetworkInterfaceRead? _last;
+
+  @override
+  NetworkInterfacesState build() {
+    ref.watch(engineIpcProvider);
+    return const NetworkInterfacesState();
+  }
+
+  /// Asks again, and folds the answer into rates against the previous read.
+  ///
+  /// A failed read keeps the counters and rates already on screen, and leaves
+  /// [_last] untouched, so the next good read measures its gap from the last
+  /// good one - a longer gap, and still a real one.
+  Future<void> refresh() async {
+    state = NetworkInterfacesState(
+      interfaces: state.interfaces,
+      throughput: state.throughput,
+      loading: true,
+    );
+    try {
+      final answer =
+          await ref.read(engineIpcProvider).request('net.interfaces');
+      final rows = <NetworkInterfaceCounters>[
+        for (final row in (answer as List? ?? const <Object>[]))
+          NetworkInterfaceCounters.fromJson(row as Map<String, dynamic>),
+      ];
+      final read = NetworkInterfaceRead(_clock.elapsed, rows);
+      state = NetworkInterfacesState(
+        interfaces: rows,
+        throughput: read.throughputAgainst(_last),
+      );
+      _last = read;
+    } catch (e) {
+      state = NetworkInterfacesState(
+        interfaces: state.interfaces,
+        throughput: state.throughput,
+        error: e.toString(),
+      );
+    }
+  }
+}
+
+final networkInterfacesProvider =
+    NotifierProvider<NetworkInterfacesNotifier, NetworkInterfacesState>(
+        NetworkInterfacesNotifier.new);

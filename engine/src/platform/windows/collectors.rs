@@ -1,14 +1,18 @@
 use crate::platform::traits::{
-    AuditFinding, FindingStatus, NetworkConnection, PlatformCollectors, ScheduledTaskEntry,
-    Severity, SoftwareEntry, StartupEntry,
+    AuditFinding, FindingStatus, NetworkConnection, NetworkInterface, PlatformCollectors,
+    ScheduledTaskEntry, Severity, SoftwareEntry, StartupEntry,
 };
 use crate::platform::windows::process::ToolCall;
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use std::path::PathBuf;
 use tracing::warn;
-use windows::core::PCWSTR;
+use windows::core::{Error, HRESULT, PCWSTR};
 use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::NetworkManagement::IpHelper::{
+    FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK, MIB_IF_ROW2, MIB_IF_TABLE2,
+};
+use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::System::Registry::{
     RegCloseKey, RegEnumKeyExW, RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
     KEY_READ, KEY_WOW64_32KEY, REG_VALUE_TYPE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
@@ -667,6 +671,13 @@ impl PlatformCollectors for WindowsCollectors {
         Ok(crate::platform::windows::conns::snapshot())
     }
 
+    async fn get_network_interfaces(&self) -> Result<Vec<NetworkInterface>> {
+        // One read of the IP Helper interface table; the UI derives a rate from
+        // two of these snapshots. No privilege is needed for `GetIfTable2`, so
+        // this never routes through the elevated helper.
+        interface_snapshot()
+    }
+
     async fn get_software_inventory(&self) -> Result<Vec<SoftwareEntry>> {
         const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
         let mut entries = Vec::new();
@@ -707,6 +718,65 @@ impl PlatformCollectors for WindowsCollectors {
         entries.sort_by_key(|a| a.name.to_lowercase());
         Ok(entries)
     }
+}
+
+// ---- network interface counters (net.interfaces) ----
+
+/// One read of Windows' interface table (`GetIfTable2`).
+///
+/// The table is the kernel's own per-interface state, read in usermode: no
+/// driver, no filter, no per-packet work. It is a **snapshot** — the counters
+/// are cumulative since boot, and the delta between two reads is the UI's job,
+/// never something this function computes.
+///
+/// `GetIfTable2` allocates the table and hands back the pointer, so the caller
+/// frees it with `FreeMibTable`. A non-zero status or a null table is an error,
+/// never a fabricated empty list: an unreadable table must not read as "no
+/// interfaces" to a UI that would then show a flat rate.
+pub(crate) fn interface_snapshot() -> Result<Vec<NetworkInterface>> {
+    let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+    let status = unsafe { GetIfTable2(&mut table) };
+    if status != ERROR_SUCCESS {
+        return Err(Error::from_hresult(HRESULT::from_win32(status.0)).into());
+    }
+    if table.is_null() {
+        anyhow::bail!("GetIfTable2 returned a null table");
+    }
+
+    // SAFETY: the call succeeded, so `table` points at a live MIB_IF_TABLE2 and
+    // `NumEntries` rows follow the header (the array is declared with length 1
+    // because the real length is only known at runtime).
+    let entries = unsafe {
+        let count = (*table).NumEntries as usize;
+        std::slice::from_raw_parts((*table).Table.as_ptr(), count)
+    };
+    let interfaces = entries.iter().map(interface_from_row).collect();
+
+    // SAFETY: the table came from `GetIfTable2` and this is the one hand-back.
+    unsafe { FreeMibTable(table as *const core::ffi::c_void) };
+
+    Ok(interfaces)
+}
+
+/// The contract shape for one table row. Raw counters only — no rate.
+fn interface_from_row(row: &MIB_IF_ROW2) -> NetworkInterface {
+    NetworkInterface {
+        name: from_wide(&row.Alias),
+        description: from_wide(&row.Description),
+        received_bytes: row.InOctets,
+        sent_bytes: row.OutOctets,
+        // A link is full-duplex in practice, so the two equal; the faster is
+        // the one a "1 Gbps" label means when they do not.
+        link_speed_bps: row.ReceiveLinkSpeed.max(row.TransmitLinkSpeed),
+        operational: row.OperStatus == IfOperStatusUp,
+        loopback: row.Type == IF_TYPE_SOFTWARE_LOOPBACK,
+    }
+}
+
+/// The text from a NUL-terminated UTF-16 buffer of the fixed size the table uses.
+fn from_wide(buf: &[u16]) -> String {
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..len])
 }
 
 // ---- state helpers used by the Hardening Center (mirror the audit checks) ----

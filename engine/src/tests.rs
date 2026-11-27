@@ -1286,6 +1286,12 @@ mod tests {
             self.note("net.connections");
             Ok(Vec::new())
         }
+        async fn get_network_interfaces(
+            &self,
+        ) -> anyhow::Result<Vec<crate::platform::traits::NetworkInterface>> {
+            self.note("net.interfaces");
+            Ok(Vec::new())
+        }
         async fn get_software_inventory(
             &self,
         ) -> anyhow::Result<Vec<crate::platform::traits::SoftwareEntry>> {
@@ -1332,6 +1338,83 @@ mod tests {
         );
         // defender + firewall each contribute a CRITICAL (25 + 25).
         assert_eq!(report["score"], serde_json::json!(50));
+    }
+
+    /// `net.interfaces` is the UI's source for a download/upload rate, so the
+    /// wire contract is pinned here: an array of raw **cumulative** counters,
+    /// loopback included and marked, and never a derived rate. No byte value is
+    /// asserted — this machine's traffic is not the test's business.
+    #[tokio::test]
+    async fn net_interfaces_publishes_raw_counters_not_a_rate() {
+        let request = crate::rpc::JsonRpcRequest {
+            jsonrpc: "2.0".to_string(),
+            method: "net.interfaces".to_string(),
+            params: None,
+            id: Some(serde_json::json!(11)),
+        };
+        let response = crate::dispatcher::Dispatcher::handle_request(request, None).await;
+        assert!(
+            response.error.is_none(),
+            "net.interfaces must answer, not fail: {:?}",
+            response.error
+        );
+        let result = response.result.expect("net.interfaces answers");
+        let entries = result.as_array().expect("the result is an array");
+
+        // Windows always reports at least the software loopback interface, so an
+        // empty array here would mean the table walk silently dropped rows.
+        assert!(!entries.is_empty(), "every Windows box has at least one interface");
+
+        let expected: std::collections::BTreeSet<&str> = [
+            "name",
+            "description",
+            "received_bytes",
+            "sent_bytes",
+            "link_speed_bps",
+            "operational",
+            "loopback",
+        ]
+        .into_iter()
+        .collect();
+
+        for entry in entries {
+            let object = entry.as_object().expect("an interface is an object");
+            let keys: std::collections::BTreeSet<&str> = object.keys().map(String::as_str).collect();
+            assert_eq!(keys, expected, "an interface carries exactly the contract fields: {entry}");
+            for field in ["name", "description"] {
+                assert!(entry[field].is_string(), "{field} is a string: {entry}");
+            }
+            for field in ["received_bytes", "sent_bytes", "link_speed_bps"] {
+                assert!(entry[field].as_u64().is_some(), "{field} is a u64: {entry}");
+            }
+            for field in ["operational", "loopback"] {
+                assert!(entry[field].is_boolean(), "{field} is a bool: {entry}");
+            }
+        }
+    }
+
+    /// The counters are present and 64-bit, so a UI that subtracts two reads
+    /// gets a plausible rate instead of a wrapped number. Nothing here asserts a
+    /// byte value or that any traffic happened.
+    #[test]
+    fn interface_counters_are_u64_and_loopback_is_kept() {
+        use crate::platform::windows::collectors::interface_snapshot;
+
+        let interfaces = interface_snapshot().expect("the interface table is readable on Windows");
+        assert!(!interfaces.is_empty(), "an unreadable table must be an error, not this");
+        for iface in &interfaces {
+            let value = serde_json::to_value(iface).expect("an interface serialises");
+            assert!(value["received_bytes"].as_u64().is_some(), "{value}");
+            assert!(value["sent_bytes"].as_u64().is_some(), "{value}");
+            assert!(value["link_speed_bps"].as_u64().is_some(), "0 is a value, not a hole: {value}");
+            // The flag on the wire is the flag on the struct — no filtering.
+            assert_eq!(value["loopback"].as_bool(), Some(iface.loopback), "{value}");
+        }
+        // The engine does not decide for the UI: loopback stays in the list.
+        assert!(
+            interfaces.iter().any(|i| i.loopback),
+            "the loopback entry is carried and marked, never dropped"
+        );
     }
 
     #[test]
@@ -1479,6 +1562,11 @@ mod tests {
         async fn get_network_connections(
             &self,
         ) -> anyhow::Result<Vec<crate::platform::traits::NetworkConnection>> {
+            Ok(Vec::new())
+        }
+        async fn get_network_interfaces(
+            &self,
+        ) -> anyhow::Result<Vec<crate::platform::traits::NetworkInterface>> {
             Ok(Vec::new())
         }
         async fn get_software_inventory(

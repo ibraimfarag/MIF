@@ -12,19 +12,19 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 
 | Surface | Registered | Proven by | Enforced by |
 |---|---|---|---|
-| JSON-RPC methods | 72 rows in `qa/methods.json` | 72 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
-| Contract cases | 72 declared in the registry, 16 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
+| JSON-RPC methods | 73 rows in `qa/methods.json` | 73 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
+| Contract cases | 73 declared in the registry, 16 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
 | Screens | 13 screens, 1 surface and the shell | every screen swept, `qa/ui/ledger.json` agrees | `test/ui_screens_test.dart` |
-| Controls | 149 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
+| Controls | 145 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
 | Languages | 2 languages, 38 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
-| Dart tests | 38 files | 204 declared cases (a floor: loops add more at run time) | `flutter.test` step |
-| Engine tests | 26 modules | 219 declared cases | `engine.test` step |
+| Dart tests | 43 files | 235 declared cases (a floor: loops add more at run time) | `flutter.test` step |
+| Engine tests | 26 modules | 223 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
 
-## The pipe: 72 methods
+## The pipe: 73 methods
 
 The UI speaks JSON-RPC and nothing else, so this is the product's whole public surface. Cases are the rows of `qa/methods.json` that make the harness call the engine; a method with none must carry a recorded reason instead.
 
@@ -34,7 +34,7 @@ The UI speaks JSON-RPC and nothing else, so this is the product's whole public s
 | `mutating` | 23 | 13 | 10 |
 | `network` | 4 | 0 | 4 |
 | `pure` | 5 | 5 | 0 |
-| `read` | 25 | 25 | 0 |
+| `read` | 26 | 26 | 0 |
 | `sandbox` | 13 | 13 | 0 |
 
 ### Every method
@@ -88,6 +88,7 @@ The UI speaks JSON-RPC and nothing else, so this is the product's whole public s
 | `job.list` | `read` | 1 |  |
 | `job.resume` | `read` | 1 |  |
 | `net.connections` | `read` | 1 |  |
+| `net.interfaces` | `read` | 1 |  |
 | `noise.mute` | `sandbox` | 2 |  |
 | `noise.stats` | `read` | 1 |  |
 | `noise.unmute` | `sandbox` | 2 |  |
@@ -137,13 +138,13 @@ Each of these is a recorded decision, not a gap: the class decides what the harn
 | `update.download` | `network` | downloads the configured update manifest |
 | `vuln.scan.start` | `network` | starts a durable job that queries NVD |
 
-## The screens: 13 screens and the shell, 149 controls
+## The screens: 13 screens and the shell, 145 controls
 
 The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with `qa/ui/ledger.json`. The ledger is a ratchet in both directions.
 
 - `screens.audit` - 4 controls
 - `screens.canaries` - 6 controls
-- `screens.dashboard` - 20 controls
+- `screens.dashboard` - 16 controls
 - `screens.guard` - 3 controls
 - `screens.hardening` - 3 controls
 - `screens.ids` - 5 controls
@@ -213,10 +214,12 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 |---|---|
 | `test/alert_card_test.dart` | 2 |
 | `test/audit_merge_test.dart` | 7 |
+| `test/byte_format_test.dart` | 10 |
 | `test/canary_status_test.dart` | 4 |
 | `test/confirm_undo_test.dart` | 6 |
 | `test/crash_report_model_test.dart` | 3 |
 | `test/dark_contrast_audit_test.dart` | 0 |
+| `test/dashboard_layout_test.dart` | 3 |
 | `test/engine_failure_card_test.dart` | 6 |
 | `test/engine_refusal_test.dart` | 3 |
 | `test/handoff_test.dart` | 13 |
@@ -232,6 +235,8 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/light_contrast_audit_test.dart` | 0 |
 | `test/models_test.dart` | 3 |
 | `test/network_connections_test.dart` | 2 |
+| `test/network_interfaces_screen_test.dart` | 4 |
+| `test/network_interfaces_test.dart` | 10 |
 | `test/opsec_baseline_test.dart` | 5 |
 | `test/package_integrity_test.dart` | 4 |
 | `test/qa_registry_test.dart` | 9 |
@@ -240,6 +245,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/settings_integrity_test.dart` | 2 |
 | `test/settings_model_test.dart` | 10 |
 | `test/sound_assets_test.dart` | 2 |
+| `test/tray_menu_test.dart` | 4 |
 | `test/tray_panel_test.dart` | 5 |
 | `test/ui_screens_test.dart` | 13 |
 | `test/ui_shell_test.dart` | 5 |
@@ -249,7 +255,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/vuln_screen_test.dart` | 2 |
 | `test/welcome_flow_test.dart` | 3 |
 | `test/widget_test.dart` | 1 |
-| **total** | **204** in 38 files |
+| **total** | **235** in 43 files |
 
 ### Engine: the modules under engine/src with tests
 
@@ -261,9 +267,9 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/guard/canary.rs` | 6 |
 | `engine/src/jobs.rs` | 4 |
 | `engine/src/lifecycle.rs` | 4 |
-| `engine/src/notify/alert.rs` | 10 |
+| `engine/src/notify/alert.rs` | 11 |
 | `engine/src/notify/sound.rs` | 2 |
-| `engine/src/notify/toast.rs` | 4 |
+| `engine/src/notify/toast.rs` | 5 |
 | `engine/src/platform/windows/caller.rs` | 11 |
 | `engine/src/platform/windows/conns.rs` | 6 |
 | `engine/src/platform/windows/integrity.rs` | 2 |
@@ -278,10 +284,10 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/secrets.rs` | 5 |
 | `engine/src/selfcheck.rs` | 10 |
 | `engine/src/settings.rs` | 10 |
-| `engine/src/tests.rs` | 59 |
+| `engine/src/tests.rs` | 61 |
 | `engine/src/update.rs` | 4 |
 | `engine/src/watchdog.rs` | 5 |
-| **total** | **219** in 26 modules |
+| **total** | **223** in 26 modules |
 
 ## What runs where
 

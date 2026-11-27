@@ -55,6 +55,11 @@ class FakeEngine extends EngineIpc {
   /// could answer. A non-empty list after a test is a hole in the harness.
   final List<String> unanswerable = [];
 
+  /// How many times `net.interfaces` has been read. The counters have to move
+  /// between reads, or the rate the table measures is always zero and a surface
+  /// that is working looks like one that is not.
+  int _ifaceReads = 0;
+
   final _events = StreamController<Map<String, dynamic>>.broadcast();
   final _progress = StreamController<Map<String, dynamic>>.broadcast();
   final _alerts = StreamController<Map<String, dynamic>>.broadcast();
@@ -221,6 +226,8 @@ class FakeEngine extends EngineIpc {
         final next = params?['lang'];
         if (next is String) _lang = next;
         return {'status': 'ok', 'lang': _lang};
+      case 'net.interfaces':
+        return _interfaces();
       case 'scan.start':
         return _startJob('scan', params);
       case 'vuln.scan.start':
@@ -286,6 +293,54 @@ class FakeEngine extends EngineIpc {
         return {'deleted': _crash.remove(id) != null, 'bug_id': id};
     }
     return null;
+  }
+
+  /// The four adapters `net.interfaces` answers with, one of each kind the
+  /// table has to tell apart: a wired one that is up, a virtual adapter Windows
+  /// reports only as a name and a description, the loopback the engine marks
+  /// itself, and one that is down. The counters grow on every read, so a second
+  /// read has a delta to measure a rate from.
+  List<Map<String, dynamic>> _interfaces() {
+    _ifaceReads++;
+    final moved = (_ifaceReads - 1) * 45 * 1024 * 1024;
+    return <Map<String, dynamic>>[
+      <String, dynamic>{
+        'name': 'Ethernet',
+        'description': 'Intel(R) Ethernet Connection I219-V',
+        'received_bytes': 1536 * 1024 * 1024 + moved,
+        'sent_bytes': 13200000 + moved,
+        'link_speed_bps': 1000000000,
+        'operational': true,
+        'loopback': false,
+      },
+      <String, dynamic>{
+        'name': 'vEthernet (WSL)',
+        'description': 'Hyper-V Virtual Ethernet Adapter',
+        'received_bytes': 220000000 + moved,
+        'sent_bytes': 41000000 + moved,
+        'link_speed_bps': 0,
+        'operational': true,
+        'loopback': false,
+      },
+      <String, dynamic>{
+        'name': 'Loopback',
+        'description': '',
+        'received_bytes': 900000 + moved,
+        'sent_bytes': 900000 + moved,
+        'link_speed_bps': 0,
+        'operational': true,
+        'loopback': true,
+      },
+      <String, dynamic>{
+        'name': 'Wi-Fi',
+        'description': 'Killer(R) Wi-Fi 6 AX1650x 160MHz Wireless Network Adapter',
+        'received_bytes': 0,
+        'sent_bytes': 0,
+        'link_speed_bps': 0,
+        'operational': false,
+        'loopback': false,
+      },
+    ];
   }
 
   static final _bugId = RegExp(r'^MICS-\d{8}-[0-9a-f]{6}$');
