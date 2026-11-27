@@ -11,6 +11,7 @@ import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/router/app_router.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/window/app_identity.dart';
+import 'package:mics_app/core/window/tray_menu.dart';
 import 'package:mics_app/core/window/tray_panel.dart';
 import 'package:mics_app/core/window/window_corners.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -79,25 +80,6 @@ class _BootstrapState extends ConsumerState<Bootstrap>
   Future<void> _setupTray() async {
     await trayManager.setIcon('assets/icons/mics.ico');
     await trayManager.setToolTip(appDisplayName);
-    await _applyTrayMenu();
-  }
-
-  /// Draws the native menu in the language Settings is set to, and with the
-  /// pack's labels rather than the raw keys when the tables are not warm yet.
-  Future<void> _applyTrayMenu() async {
-    final lang = ref.read(settingsProvider).value?.lang ?? AppLang.ar;
-    final tables = ref.read(i18nProvider).value ?? const <String, Map<String, String>>{};
-    String label(String key) => lookup(tables, lang, key);
-    try {
-      await trayManager.setContextMenu(Menu(items: [
-        MenuItem(key: 'show', label: label('shell.tray.open')),
-        MenuItem.separator(),
-        MenuItem(key: 'quit', label: label('shell.tray.quit')),
-      ]));
-    } catch (_) {
-      // A platform where `tray_manager` is not answering (a test, a stripped
-      // build) must not throw out of the boot sequence.
-    }
   }
 
   /// Closing the window hides MI CS to the tray and leaves the engine running —
@@ -115,13 +97,15 @@ class _BootstrapState extends ConsumerState<Bootstrap>
 
   @override
   void onTrayIconMouseDown() {
-    // A left click: the app when it is already on screen, else the panel.
-    ref.read(trayPanelProvider.notifier).clickedTray();
+    // A left click opens the menu, as a right click does: Windows users expect
+    // a menu from a tray icon, and the menu is the one surface that can state
+    // the guard and the connection count before anything is opened (D-064).
+    showTrayMenu(ref);
   }
 
   @override
   void onTrayIconRightMouseDown() {
-    trayManager.popUpContextMenu();
+    showTrayMenu(ref);
   }
 
   @override
@@ -136,11 +120,9 @@ class _BootstrapState extends ConsumerState<Bootstrap>
 
   @override
   void onTrayMenuItemClick(MenuItem item) {
-    if (item.key == 'show') {
-      ref.read(trayPanelProvider.notifier).showApp();
-    } else if (item.key == 'quit') {
-      _quit();
-    }
+    // Every item lands where the panel's own control lands: one behaviour, two
+    // ways in (D-064).
+    TrayMenuActions(ref.read(trayPanelProvider.notifier)).run(item.key);
   }
 
   @override
@@ -199,17 +181,6 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     ref.listenManual(settingsProvider, (prev, next) {
       final s = next.value;
       if (s != null) ipc.spawnEnv = s.engineEnv();
-      // The native tray menu is drawn by the app once; a language change has to
-      // redraw it, or the right-click menu keeps the old language while every
-      // Flutter surface follows Settings (D-053).
-      if (prev?.value?.lang != s?.lang) {
-        _applyTrayMenu();
-      }
-    });
-    // The tables land after the icon does; redraw once they are there so the
-    // menu shows words rather than the keys it was built with.
-    ref.listenManual(i18nProvider, (prev, next) {
-      _applyTrayMenu();
     });
     final s = ref.read(settingsProvider).value;
     if (s != null) ipc.spawnEnv = s.engineEnv();

@@ -7,6 +7,7 @@
 //! desktop (toast_enabled, DND, severity) is decided in [`crate::notify::alert`]
 //! so there is exactly one policy and it is unit-testable.
 
+use crate::settings;
 use anyhow::Result;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -124,7 +125,7 @@ pub fn show_toast_for_file(
         None => "open-ui".to_string(),
     };
 
-    let xml = build_toast_xml(title, body, actions, &launch);
+    let xml = build_toast_xml(title, body, actions, &launch, &text_lang());
 
     let doc = XmlDocument::new()?;
     doc.LoadXml(&HSTRING::from(xml))?;
@@ -213,14 +214,47 @@ fn ui_exe_path() -> Option<std::path::PathBuf> {
     None
 }
 
+/// The language the card's own words are written in.
+///
+/// Windows renders toast text in the reader's *UI* language unless the payload
+/// names a locale, so a card whose copy came out of the Arabic half of the
+/// table was still being measured as English. Empty when the stored tag is not
+/// one a locale could be read from, which leaves the attribute off instead of
+/// writing a `lang=""` Windows would have to reject.
+fn text_lang() -> String {
+    let lang = settings::current().lang;
+    if settings::is_language_tag(&lang) {
+        lang
+    } else {
+        String::new()
+    }
+}
+
 /// Builds the toast payload. Pure so the escaping can be tested: a `"` inside
 /// an attribute value used to end the attribute early, which made every card
 /// with an action (the "threat found → Quarantine" one) fail to parse and
 /// disappear without ever reaching the desktop.
-pub fn build_toast_xml(title: &str, body: &str, actions: &[&str], launch: &str) -> String {
+///
+/// `lang` carries the card's own language, and it sits on the binding because
+/// the schema lets a `<text>` override its binding and a binding override its
+/// visual: one attribute covers the whole card, and the card is what knows
+/// which language it was written in.
+pub fn build_toast_xml(
+    title: &str,
+    body: &str,
+    actions: &[&str],
+    launch: &str,
+    lang: &str,
+) -> String {
+    let lang = if lang.is_empty() {
+        String::new()
+    } else {
+        format!(r#" lang="{}""#, escape_xml(lang))
+    };
     let mut xml = format!(
-        r#"<toast activationType="foreground" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>"#,
+        r#"<toast activationType="foreground" launch="{}"><visual><binding template="ToastGeneric"{}><text>{}</text><text>{}</text></binding></visual>"#,
         escape_xml(launch),
+        lang,
         escape_xml(title),
         escape_xml(body)
     );
@@ -260,6 +294,7 @@ mod tests {
             r"C:\tmp\bad.exe — yara:EICAR",
             &["Quarantine", "Open MI CS"],
             r#"{"mics-action":"a1729"}"#,
+            "ar",
         );
         // The raw JSON quotes must never appear inside the attribute.
         assert!(
@@ -275,7 +310,7 @@ mod tests {
 
     #[test]
     fn text_and_action_copy_are_escaped() {
-        let xml = build_toast_xml("A & B <c>", "\"quoted\"", &["Say \"no\""], "open-ui");
+        let xml = build_toast_xml("A & B <c>", "\"quoted\"", &["Say \"no\""], "open-ui", "ar");
         assert!(xml.contains("A &amp; B &lt;c&gt;"));
         assert!(xml.contains("&quot;quoted&quot;"));
         assert!(xml.contains(r#"content="Say &quot;no&quot;""#));
@@ -283,9 +318,37 @@ mod tests {
 
     #[test]
     fn no_actions_means_no_actions_element() {
-        let xml = build_toast_xml("t", "b", &[], "open-ui");
+        let xml = build_toast_xml("t", "b", &[], "open-ui", "en");
         assert!(!xml.contains("<actions>"));
         assert!(xml.contains(r#"launch="open-ui""#));
+    }
+
+    #[test]
+    fn the_card_names_the_language_it_is_written_in() {
+        // Without a locale in the payload Windows measures toast text in the
+        // reader's *UI* language, so an Arabic card on an English Windows was
+        // styled as English. The card carries the app's own tag, and it carries
+        // it once, on the binding, which covers both text elements.
+        let arabic = build_toast_xml(
+            "تم العثور على تهديد",
+            "العنصر عُزل في الحجر.",
+            &[],
+            "open-ui",
+            "ar",
+        );
+        assert!(
+            arabic.contains(r#"<binding template="ToastGeneric" lang="ar">"#),
+            "{arabic}"
+        );
+        assert_eq!(arabic.matches("lang=").count(), 1);
+        // No usable tag means no attribute at all: `lang=""` is not a locale
+        // Windows can read, and the old default beats a broken value.
+        let untagged = build_toast_xml("t", "b", &[], "open-ui", "");
+        assert!(!untagged.contains("lang="), "{untagged}");
+        assert!(
+            untagged.contains(r#"<binding template="ToastGeneric">"#),
+            "{untagged}"
+        );
     }
 
     #[test]

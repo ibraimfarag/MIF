@@ -434,15 +434,17 @@ One screen, eight sections; every field is validated and persisted by the engine
   files next to the engine are the ones this package describes (see the *What MI CS
   does* table).
 
-**The tray icon** is the way in without the window. A **left click** opens a styled
-panel — whether the engine is up, whether the guard is running, the firewall's mode,
-how many connections are open, and the switches for the guard, do-not-disturb and
-*keep running in the background* — with **Open MI CS** and **Quit** under it, and
-`Escape` (or a click anywhere else) to put it away. A **right click** still opens the
-plain Windows menu, which is what the panel is built on top of rather than instead of
-(D-040). With *keep running in the background* on, closing the window hides MI CS and
-leaves the engine protecting; with it off — the default — closing the window stops the
-engine with it (D-039).
+**The tray icon** is the way in without the window. **Clicking it** opens a menu built at that
+moment, so it says what is true then: whether the **process guard** is running and how many
+**connections** are open (both read from the engine as the menu appears, with `—` while it has not
+answered), then the three switches — guard, do-not-disturb and *keep running in the background* —
+which write the same settings Settings → Protection writes, then **Open MI CS**, **MI CS panel**
+and **Quit MI CS completely** (D-064). **MI CS panel** opens the styled surface: the same state and
+switches in Arabic or English, laid out as a card — the engine, the guard, the firewall's mode, the
+connection count and the three controls — with **Open MI CS** and **Quit** under it, closed by
+`Escape`, by its ✕, or by a click anywhere else (D-040). With *keep running in the background* on,
+closing the window hides MI CS and leaves the engine protecting; with it off — the default —
+closing the window stops the engine with it (D-039).
 
 **Explorer's context menu** carries **Scan with MI CS** on a file, on a folder, and on
 the empty space inside a folder — the installer writes that entry for the user who
@@ -583,7 +585,7 @@ release builds of the engine and the app, the engine's own benchmark (CPU/RAM bu
 the update feed's own probe (`update.verify`, D-046/D-047: the compiled-in URL, the
 detached signature over the manifest, and the signer's pin) and the **contract harness**:
 `dart run qa\contract.dart` drives every one of the
-**73** JSON-RPC methods against a real engine on an isolated pipe — **74 declared
+**73** JSON-RPC methods against a real engine on an isolated pipe — **73 declared
 cases**, 16 of them classified not to run, plus the harness's own scenarios — and every
 method is either run or carries its
 reason. **release** runs against

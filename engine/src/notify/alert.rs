@@ -384,8 +384,23 @@ pub fn text(key: &str) -> &'static str {
     let lang = settings::current().lang;
     COPY.iter()
         .find(|(k, ..)| *k == key)
-        .map(|(_, ar, en)| if lang == "ar" { *ar } else { *en })
+        .map(|(_, ar, en)| copy_for(&lang, ar, en))
         .unwrap_or("MI CS")
+}
+
+/// Which of the two copies a stored tag selects.
+///
+/// The rule is the UI's rather than a second one: `AppLang.byCode` falls back
+/// to the primary subtag, so `ar-EG` opens the Arabic pack there. Comparing
+/// whole tags here kept the window Arabic and the engine's cards English for
+/// one and the same setting — one setting, two languages, and nothing telling
+/// the reader which surface was lying.
+fn copy_for<'a>(lang: &str, ar: &'a str, en: &'a str) -> &'a str {
+    if settings::primary_subtag(lang) == "ar" {
+        ar
+    } else {
+        en
+    }
 }
 
 fn fill(template: &str, placeholder: &str, value: &str) -> String {
@@ -395,6 +410,23 @@ fn fill(template: &str, placeholder: &str, value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_region_does_not_change_which_language_a_card_is_written_in() {
+        // The UI resolves `ar-EG` to the Arabic pack, so the engine must read
+        // the same tag as Arabic too: a setting is not allowed to mean Arabic
+        // in the window and English on the desktop card.
+        assert_eq!(copy_for("ar", "عربي", "en"), "عربي");
+        assert_eq!(copy_for("ar-EG", "عربي", "en"), "عربي");
+        assert_eq!(copy_for("ar-SA", "عربي", "en"), "عربي");
+        assert_eq!(copy_for("AR", "عربي", "en"), "عربي");
+        // Anything that is not Arabic stays English, including a hand-edited
+        // value that is no language at all.
+        assert_eq!(copy_for("en", "عربي", "en"), "en");
+        assert_eq!(copy_for("en-GB", "عربي", "en"), "en");
+        assert_eq!(copy_for("", "عربي", "en"), "en");
+        assert_eq!(copy_for("klingon", "عربي", "en"), "en");
+    }
 
     #[test]
     fn dnd_only_lets_critical_through() {

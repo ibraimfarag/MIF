@@ -107,11 +107,12 @@ void main() {
     // `layer.l1` is a layer *name* in the app's own copy (the id stays `L1`),
     // and the default language is Arabic, so the guard asks the app for the
     // string rather than hard-coding what the design once rendered.
-    final BuildContext strata = tester.element(find.byType(AppPostureBlock));
     expect(
         find.descendant(
             of: find.byType(AppPostureBlock),
-            matching: find.text(appLabel(strata, key: 'layer.l1'))),
+            matching: find.text(appLabel(
+                tester.element(find.byType(AppPostureBlock)),
+                key: 'layer.l1'))),
         findsOneWidget,
         reason: 'the hero should name its first layer');
     await _capture(tester, boundaryKey, 'light-dashboard.png');

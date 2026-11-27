@@ -1,4 +1,4 @@
-// The tray's own surface (row 15, D-040).
+// The tray's styled surface (row 15, D-040, D-064).
 //
 // Windows draws the native tray menu with `AppendMenuW`: labels, separators and
 // check marks, and nothing else — no icons, no colours, no typography (measured
@@ -11,10 +11,11 @@
 // firewall, connections, settings) and is live without any syncing. A second
 // window would need another engine and another container to say the same thing.
 //
-// The native menu stays where it is, on the icon's right-click, as the fallback
-// for anything this panel does not do — and because a left click that opens a
-// panel, with a right click that opens the old menu, is what Windows users
-// already expect from tray icons.
+// The native menu (`tray_menu.dart`) is where a click on the icon goes, and it
+// says the two numbers this panel's first row says — guard state, connection
+// count — so a click that wanted one of those gets it without a window opening
+// over the screen. What is left to the panel is the rest of the block: firewall
+// posture, and the guard's rules and last events.
 import 'dart:io' show exit;
 
 import 'package:flutter/material.dart';
@@ -60,22 +61,6 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   @override
   TrayPanelState build() => const TrayPanelState();
 
-  /// A left click on the icon: the app if it is already on screen, else the
-  /// panel. Clicking a second time puts the panel away.
-  Future<void> clickedTray() async {
-    if (state.open) {
-      await close();
-      return;
-    }
-    final visible = await _safe(() => windowManager.isVisible());
-    if (visible == true) {
-      await _safe(() => windowManager.show());
-      await _safe(() => windowManager.focus());
-      return;
-    }
-    await open();
-  }
-
   /// Shows the panel above the notification area.
   Future<void> open() async {
     if (state.open) return;
@@ -109,6 +94,47 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     await _restoreAppWindow();
     await _safe(() => windowManager.show());
     await _safe(() => windowManager.focus());
+  }
+
+  /// Starts or stops the process guard, then re-reads the engine so whatever
+  /// asked shows what actually happened rather than what was asked for.
+  ///
+  /// The panel's switch and the native menu's checkbox both come here (D-064):
+  /// the engine call, the refresh and the swallowed failure are one behaviour
+  /// in one place, and neither surface can disagree with the other.
+  Future<void> setGuardRunning(bool running) async {
+    try {
+      await ref
+          .read(engineIpcProvider)
+          .request(running ? 'guard.start' : 'guard.stop');
+    } catch (_) {
+      // The refresh below reports the truth either way.
+    }
+    await ref.read(guardProvider.notifier).refresh();
+  }
+
+  /// Flips the guard, which is what the menu's checkbox means: a native check
+  /// mark gives a click, not a value, so the state to write is the one the user
+  /// saw with the opposite sign.
+  Future<void> toggleGuard() =>
+      setGuardRunning(!ref.read(guardProvider).running);
+
+  /// Flips "do not disturb" — the menu's second checkbox, the panel's second
+  /// switch, and one field of `settings.json` (D-053).
+  Future<void> toggleDnd() async {
+    final settings = ref.read(settingsProvider).value;
+    await ref
+        .read(settingsProvider.notifier)
+        .setDnd(!(settings?.dndMode ?? false));
+  }
+
+  /// Flips "keep running": whether closing the window hides MI CS to the tray
+  /// or quits it (the opt-in half of D-039).
+  Future<void> toggleCloseToTray() async {
+    final settings = ref.read(settingsProvider).value;
+    await ref
+        .read(settingsProvider.notifier)
+        .setCloseToTray(!(settings?.closeToTray ?? false));
   }
 
   /// Ends this app on purpose — the engine it started included (D-039). Both
@@ -409,19 +435,13 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
     );
   }
 
-  /// Starts or stops the process guard, then re-reads the engine so the switch
-  /// shows what actually happened rather than what was asked for.
+  /// Starts or stops the process guard from the switch, holding the switch busy
+  /// until the engine has answered and been re-read — the work itself is
+  /// [TrayPanelController.setGuardRunning], which the menu's checkbox shares.
   Future<void> _setGuard(bool running) async {
     if (_busy) return;
     setState(() => _busy = true);
-    try {
-      await ref
-          .read(engineIpcProvider)
-          .request(running ? 'guard.start' : 'guard.stop');
-    } catch (_) {
-      // The refresh below reports the truth either way.
-    }
-    await ref.read(guardProvider.notifier).refresh();
+    await ref.read(trayPanelProvider.notifier).setGuardRunning(running);
     if (mounted) setState(() => _busy = false);
   }
 }

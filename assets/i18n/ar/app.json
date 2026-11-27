@@ -42,6 +42,7 @@
   "shell.tray.background": "الاستمرار في الخلفية",
   "shell.tray.backgroundHint": "إغلاق النافذة يخفي MI CS بدلًا من إنهاء التطبيق",
   "shell.tray.open": "فتح MI CS",
+  "shell.tray.panel": "فتح اللوحة",
   "shell.tray.quit": "إغلاق MI CS بالكامل",
   "shell.tray.quitHint": "يوقف المحرّك وكل ما شغّله MI CS",
   "shell.tray.close": "إغلاق اللوحة",

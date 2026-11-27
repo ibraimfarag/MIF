@@ -620,7 +620,7 @@ fn boolean(value: &Value, key: &str) -> Result<bool> {
 
 /// A language tag the UI can have a pack for: `xx` or `xx-YY`, lower-case
 /// primary subtag (BCP-47 shape, not a closed list — see the `lang` field).
-fn is_language_tag(tag: &str) -> bool {
+pub(crate) fn is_language_tag(tag: &str) -> bool {
     let (primary, region) = match tag.split_once('-') {
         Some((primary, region)) => (primary, Some(region)),
         None => (tag, None),
@@ -636,6 +636,18 @@ fn is_language_tag(tag: &str) -> bool {
             (2..=8).contains(&region.len()) && region.bytes().all(|b| b.is_ascii_alphanumeric())
         }
     }
+}
+
+/// The primary language subtag, lower-cased: `ar`, `ar-EG` and `AR` all answer
+/// `ar`. This is the rule the UI already applies when it picks a pack
+/// (`AppLang.byCode`), so the engine reads a stored tag the same way. A region
+/// says which Arabic a reader expects; it never says the copy is not Arabic.
+pub(crate) fn primary_subtag(tag: &str) -> String {
+    tag.to_ascii_lowercase()
+        .split('-')
+        .next()
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// The update feed MI CS ships, pointing at its own releases (D-046).
