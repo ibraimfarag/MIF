@@ -3,22 +3,48 @@ import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
 import 'app_layer_depth.dart';
+import 'app_layer_icons.dart';
 import 'app_text.dart';
 
-/// How thick a plate is, in logical pixels.
+/// One measured reading on a stratum: what it counts, the figure itself, and
+/// the direction a rate moves in.
 ///
-/// Deliberately not an [AppSpace] step: a plate is a reading, not a gutter. Thin
-/// enough to sit under a line of text as data, thick enough that a layer at a
-/// third shows a third — and a hairline would say "divider", which this card
-/// already has one of.
-const double _plateThickness = 8;
+/// The [value] is already formatted by the caller (`9.0 MB/s`, `2`, `24h`) —
+/// the plate draws it, it does not compute it. [arrow] is the direction the
+/// reading moves in (`↓` bytes arriving, `↑` bytes leaving): a direction that
+/// was measured, printed in the same pair in both languages so a figure reads
+/// the same on the Arabic and the English card.
+@immutable
+class AppStratumMetric {
+  const AppStratumMetric({
+    this.labelKey,
+    this.label,
+    required this.value,
+    this.arrow,
+  }) : assert(labelKey != null || label != null,
+            'a metric needs a name: a pack key or a literal');
 
-/// One stratum: a layer, the word for what it is doing, and how healthy that is.
+  /// The pack key that names the reading (`layer.download`).
+  final String? labelKey;
+
+  /// The same name as a literal, for a caller that has already translated it
+  /// or for a test. [label] wins over [labelKey].
+  final String? label;
+
+  /// The figure itself. A `0` here is real: the call succeeded and counted
+  /// none, and printing it claims a measurement that actually happened.
+  final String value;
+
+  /// The measured direction, when the reading has one.
+  final String? arrow;
+}
+
+/// One stratum: a layer, the word for what it is doing, and the readings the
+/// engine published for it.
 ///
-/// [health] is nullable because *unknown is not zero*. A layer nobody has
-/// reported draws an empty plate and the word for silence; a layer at 0 % draws
-/// an empty plate and the word for stopped. They read differently and they mean
-/// different things: one is a measurement, the other is a hole in the record.
+/// [health] is nullable because *unknown is not zero*. It decides only the
+/// tone a layer's state is drawn in — nothing prints a percentage off it any
+/// more, because a share built from a state word is a number nobody measured.
 @immutable
 class AppStratum {
   const AppStratum({
@@ -28,7 +54,7 @@ class AppStratum {
     this.statusKey,
     this.status,
     required this.health,
-    this.figure,
+    this.metrics = const <AppStratumMetric>[],
     this.onTap,
   })  : assert(labelKey != null || label != null,
             'a stratum needs a name: layer.l1 ... layer.l5, or a literal'),
@@ -52,7 +78,7 @@ class AppStratum {
 
   /// The word for its state. The caller picks it (`layer.active`,
   /// `layer.partial`, `layer.idle`, `common.unknown`) because only the caller
-  /// knows what 0.35 means for its own layer.
+  /// knows what the state means for its own layer.
   final String? statusKey;
 
   /// The same word as a literal. [status] wins over [statusKey].
@@ -60,31 +86,28 @@ class AppStratum {
 
   /// 0..1, or null when nothing has reported this layer yet.
   ///
-  /// A share, not a score: it is what the layer itself measured, so a plate draws
-  /// a bar for it. Layers that only ever report a *state* — a guard loop running
-  /// or not, a scanner scheduled every 24 h — leave this null and give [figure]
-  /// instead, because half of a bar nobody measured is a number the engine never
-  /// said.
+  /// The word's own tone: the hue the layer's state is drawn in. It is not a
+  /// share — no bar fills by it and no percentage is read off it.
   final double? health;
 
-  /// The layer's own number, already formatted by the caller: `12`, `ETW`,
-  /// `24h`. Shown where the share would be; [figure] wins over the percentage
-  /// read off [health].
-  final String? figure;
+  /// The layer's readings, in the order the card prints them: the engine's own
+  /// counts and rates, each one measured. A stratum with none shows none — the
+  /// state word covers a layer that published nothing to read.
+  final List<AppStratumMetric> metrics;
 
   /// Where this layer's numbers live. Without one the stratum is inert rather
   /// than a dead button.
   final VoidCallback? onTap;
 }
 
-/// One stratum drawn on its own: the id, the name, the state and the plate.
+/// One stratum drawn on its own: the id, the name, the state and the readings.
 ///
 /// The dashboard's hero ([AppPostureBlock]) lays these out — one reading per
 /// layer, each a way in — so the plate lives here, public, next to the data it
 /// draws ([AppStratum]) rather than inside the block: the widget tests drive a
-/// single plate to pin its contract (every plate drawn *and* stated in one line,
-/// a control when it has somewhere to go and inert when it does not), which is
-/// cheaper and sharper than reading the same rules off a composed hero.
+/// single plate to pin its contract (every plate drawn *and* stated, a control
+/// when it has somewhere to go and inert when it does not), which is cheaper
+/// and sharper than reading the same rules off a composed hero.
 class AppStratumPlate extends StatefulWidget {
   const AppStratumPlate({super.key, required this.stratum, this.framed = true});
 
@@ -125,19 +148,26 @@ class AppStratumPlateState extends State<AppStratumPlate> {
         health == null ? AppColors.muted : AppColors.healthColor(health);
     // Where the ring this plate stands on has set it back, if it stands on one.
     final double groundLoss = AppLayerDepthScope.of(context);
-    final int percent =
-        health == null ? 0 : (health.clamp(0.0, 1.0) * 100).round();
-    // What the layer reported, in its own units: the engine's figure when it
-    // gave one, else the share as a percentage, else nothing at all.
-    final String? reading = stratum.figure ?? (health == null ? null : '$percent%');
+    // What the layer measured, and nothing else: the engine's own readings, in
+    // the order the caller gave them. A plate with no readings prints no number
+    // — a share read off a state word is a figure nobody measured, and the
+    // state word is where that silence lives.
+    final List<AppStratumMetric> metrics = stratum.metrics;
     // The id leads the line, and leads it in the announcement too: it is how the
     // rail, the packs and the routes name this layer, so a reader who hears
     // "L1 Network Gate: active" can go straight to it.
     final String? id = stratum.id;
+    // The readings are announced name first, so the value is never a bare
+    // number: "download 9.0 MB/s" rather than "9.0 MB/s" of unknown what.
+    final String reading = <String>[
+      for (final AppStratumMetric metric in metrics)
+        '${appLabel(context, key: metric.labelKey, text: metric.label)} '
+            '${metric.value}',
+    ].join(', ');
 
     // A plate carries no text a reader could use, so the id, the name, the state
-    // and the figure are spelled out here as one line — and [excludeSemantics]
-    // keeps the visible text from being announced a second time underneath it.
+    // and the readings are spelled out here — and [excludeSemantics] keeps the
+    // visible text from being announced a second time underneath it.
     return Semantics(
       label: '${id == null ? '' : '$id '}$label: $status',
       value: reading,
@@ -181,7 +211,7 @@ class AppStratumPlateState extends State<AppStratumPlate> {
               curve: Curves.easeOut,
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.md,
-                vertical: AppSpace.sm,
+                vertical: AppSpace.xs,
               ),
               decoration: BoxDecoration(
                 // Frameless, the ground is only ever the highlight: the card
@@ -216,9 +246,18 @@ class AppStratumPlateState extends State<AppStratumPlate> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  // The header line: the layer's drawn icon in its tile, the id,
+                  // the name, and the state as a chip. One line — this is the
+                  // line a column of five cards scans, so everything on it is
+                  // identity and state, and the readings live under it.
                   Row(
                     children: <Widget>[
                       if (id != null) ...<Widget>[
+                        AppLayerIconTile(
+                          layer: appLayerIconOf(id),
+                          tone: tone,
+                        ),
+                        const SizedBox(width: AppSpace.sm),
                         // The id is data, not a state: a quiet label ahead of the
                         // name, in the slot the reader scans first.
                         AppText.caption(id, color: AppColors.muted),
@@ -232,24 +271,25 @@ class AppStratumPlateState extends State<AppStratumPlate> {
                         ),
                       ),
                       const SizedBox(width: AppSpace.md),
-                      AppText.caption(status, color: tone),
-                      if (reading != null) ...<Widget>[
-                        const SizedBox(width: AppSpace.sm),
-                        // A number and not a caption, so the figures are tabular
-                        // and a column of readings lines up under itself.
-                        AppNumber(
-                          reading,
-                          slot: AppTextSlot.caption,
-                          color: tone,
-                        ),
-                      ],
+                      _stateChip(status, tone, health),
                     ],
                   ),
-                  // Only a layer that measured a share gets a plate: an empty
-                  // bar under the word "active" is a zero the engine never said.
-                  if (health != null) ...<Widget>[
-                    const SizedBox(height: AppSpace.sm),
-                    _plate(tone, percent),
+                  // The readings the engine published, on one line under the
+                  // header: name first, figure second, so a value is never a
+                  // bare number of unknown what. A [Wrap], because a card has
+                  // only the width it is given — the line gives way rather than
+                  // clip, and no reading is dropped to fit.
+                  if (metrics.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: AppSpace.xs),
+                    Wrap(
+                      spacing: AppSpace.lg,
+                      runSpacing: AppSpace.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        for (final AppStratumMetric metric in metrics)
+                          _metric(metric),
+                      ],
+                    ),
                   ],
                 ],
               ),
@@ -260,32 +300,68 @@ class AppStratumPlateState extends State<AppStratumPlate> {
     );
   }
 
-  /// The stratum itself: the filled share is the reading, the rest is the ground
-  /// it sits on.
+  /// One reading on the figures line: its name in the caption ink, its figure
+  /// in the body ink beside it.
   ///
-  /// Clipped and rounded rather than mixed with an alpha, because a colour
-  /// diluted over another colour is a colour nobody measured
-  /// (`docs/CONTRAST.md`). This is only ever drawn for a share the layer
-  /// reported: a measured 0 fills nothing, and a layer that reported no share
-  /// carries no plate at all rather than a bar saying zero.
-  Widget _plate(Color tone, int percent) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(_plateThickness / 2),
-      child: SizedBox(
-        height: _plateThickness,
-        child: percent <= 0
-            ? ColoredBox(color: AppColors.surfaceSunken)
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(flex: percent, child: ColoredBox(color: tone)),
-                  if (percent < 100)
-                    Expanded(
-                      flex: 100 - percent,
-                      child: ColoredBox(color: AppColors.surfaceSunken),
-                    ),
-                ],
-              ),
+  /// The figure is an [AppNumber] — tabular, and forced LTR, so a digit run is
+  /// read the same way in Arabic and a column of readings lines up under
+  /// itself. The arrow rides with the figure it names, inside that same
+  /// left-to-right run.
+  Widget _metric(AppStratumMetric metric) {    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Flexible(
+          child: AppText.caption(
+            appLabel(context, key: metric.labelKey, text: metric.label),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: AppSpace.xs),
+        AppNumber(
+          metric.arrow == null ? metric.value : '${metric.arrow} ${metric.value}',
+          slot: AppTextSlot.caption,
+          color: AppColors.text,
+        ),
+      ],
+    );
+  }
+
+  /// The state chip at the end of the header line: a dot in the state's tone,
+  /// the state's word, on the wash that tone pairs with.
+  ///
+  /// The ground follows the same ladder the tone does — the tone is
+  /// [AppColors.healthColor]'s green, orange or muted, and each pairs with the
+  /// wash the palette has measured for it, the muted word on the sunken well.
+  /// A chip and not a bare word because the state is the one thing on the
+  /// header line that is a *status*: it earns the ground the other words
+  /// deliberately do not have.
+  Widget _stateChip(String status, Color tone, double? health) {
+    final Color ground = health == null
+        ? AppColors.surfaceSunken
+        : health >= 0.9
+            ? AppColors.successWash
+            : AppColors.warningWash;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xs,
+      ),
+      decoration: BoxDecoration(color: ground, borderRadius: AppRadius.borderXs),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: AppSpace.sm,
+            height: AppSpace.sm,
+            decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: AppSpace.xs),
+          Text(
+            status,
+            style: context.textTheme.labelMedium!.copyWith(color: tone),
+          ),
+        ],
       ),
     );
   }

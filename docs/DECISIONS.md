@@ -4023,3 +4023,60 @@ decision.
 **Does not commit us to:** inventing figures (a live attack feed stays out — rule 8), a second
 perpetual ticker, or replacing the ring arrangement.
 
+
+## D-069 — The five layer cards are measured two-line panels with their icons inside
+
+**Status:** accepted (2026-11-28 — the owner read the built cards and rejected the shape:
+some cards carried no real data, the L1 card showed one speed where the link has two, and
+the floating emblem drawings and the satellite rig were not the look. The target he
+approved is a compact two-line mini-panel per layer, orbit positions unchanged.)
+
+**Context.** D-068 put five drawn emblems above the plates and gave each card motion
+that meant what its layer does. Built, it failed the owner's eye on three counts: the
+emblems float above the panel they describe, the plate's one figure line carried only
+the dominant rate for L1 (the engine publishes both directions — D-066), and the plate
+printed a percentage read off the state word (`watching` filled 75 % of a bar nobody
+measured). The data behind the cards is real and stays.
+
+**Decision.** Every layer card is a compact two-line mini-panel:
+
+- **Header line** — the layer's drawn icon in a rounded tile, the id (`L1`…`L5`), the
+  layer's name, and the state as a chip (dot + word on the wash the state tone pairs
+  with).
+- **Readings line** — one line of the readings the engine published, each printed name
+  first (`Rules 3`, `Interval 24h`, `Kernel events on`, `↓ 9.0 MB/s`); a `Wrap`, so a
+  narrow card wraps instead of clips.
+
+The icon set is new line art (`app_layer_icons.dart`: gate, radar, sentry, lens,
+beacon — one stroke weight, round caps and joins, drawn to read at 20 px, still). The
+emblem band (`app_layer_marks.dart`) and the L1 satellite rig (`app_layer_satellite.dart`)
+are deleted with their tests and their plumbing (`AppLayerDepthScope.phase`, the
+ring's `l1Pace` and the utilization level it fed — the rates themselves are the reading
+now). The depth cue survives as `groundLoss` only.
+
+**What each card prints** (all engine-published; nothing derived from a state word):
+L1 — `↓` download and `↑` upload, both directions from `InterfaceThroughput`, a measured
+zero printed, both omitted together when no primary adapter is up, plus the rule count
+and the hosts-file word; L2 — blocked-domain count, `0` when the engine answered empty;
+L3 — rule count (zero stays unprinted: `unwrap_or_default` can mask a failed read) and
+the ETW word; L4 — interval and the last-run word (ran / never ran — no wall-clock age);
+L5 — incident count, `0` on an empty answer, `20+` at a full page.
+
+**Supersedes.** D-068's emblem/band portion — the four floating emblems, the satellite
+rig above L1, and per-card motion phases. D-068's data commitment stands and is
+completed: every card now carries the engine's real figures, including the second rate
+direction it lacked. D-062/D-065 stand untouched: the orbit keeps its one lap, no card
+owns a ticker, the icons do not move.
+
+**Evidence so far.** 438 Dart tests passing (analyzer clean, `--fatal-infos`); the
+dashboard still fits the window floor (posture bottom 616 px of 648 in the floor
+probe); the ledger's control inventory is unchanged (the emblems were not controls);
+the visual gate re-renders the dashboard in both modes for review.
+
+**Honest limits.** A rate needs two reads, so the L1 card's first frame shows the
+posture readings but no rates. The orbit's line-height estimate is measured on the
+tallest card (L1 with wrapped readings); a new reading or a longer word is the thing to
+re-measure.
+
+**Does not commit us to:** a second perpetual ticker (D-062 stands), animated icons, or
+a wider card than the first screenful can hold.

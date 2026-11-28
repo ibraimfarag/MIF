@@ -236,8 +236,8 @@ void main() {
     expect(dial.center.dx, lessThan(block.center.dx));
   });
 
-  group('the L1 link reading (D-068)', () {
-    testWidgets('the L1 plate carries the measured rate as its figure', (
+  group('the L1 link readings (D-068)', () {
+    testWidgets('the L1 card carries the measured rate, both directions', (
       WidgetTester tester,
     ) async {
       final List<AppStratum> strata = _strata();
@@ -246,7 +246,10 @@ void main() {
         label: 'Network Gate',
         status: 'active',
         health: 0.9,
-        figure: '↓ 9.0 MB/s',
+        metrics: const <AppStratumMetric>[
+          AppStratumMetric(label: 'download', value: '9.0 MB/s', arrow: '↓'),
+          AppStratumMetric(label: 'upload', value: '2.1 MB/s', arrow: '↑'),
+        ],
       );
       await pumpHarness(
         tester,
@@ -255,16 +258,18 @@ void main() {
           caption: 'score',
           verdict: 'protected',
           strata: strata,
-          l1Pace: 0.5,
         ),
         surface: const Size(1000, 520),
       );
       await tester.pumpAndSettle();
 
+      // One reading per direction: the dominant-direction-only figure read as
+      // "the link's rate" while half of the measurement was missing.
       expect(find.text('↓ 9.0 MB/s'), findsOneWidget);
+      expect(find.text('↑ 2.1 MB/s'), findsOneWidget);
     });
 
-    testWidgets('no reading yet leaves the posture figure alone', (
+    testWidgets('no reading yet leaves the posture figures alone', (
       WidgetTester tester,
     ) async {
       await pumpHarness(tester, _block(), surface: const Size(1000, 520));

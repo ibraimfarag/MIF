@@ -10,22 +10,28 @@ import 'package:mics_app/widgets/widgets.dart';
 import 'harness.dart';
 
 /// Five layers with the dashboard's own names, as literals, so no test here depends
-/// on a language pack. L5 has no health, which is what a plate looks like when the
-/// layer has nothing measured to report.
+/// on a language pack. L5 has no readings, which is what a plate looks like when
+/// the layer has nothing measured to report.
 List<AppStratum> _strata() => <AppStratum>[
       AppStratum(
         id: 'L1',
         label: 'Network Gate',
         status: 'active',
         health: 0.9,
-        figure: '12',
+        metrics: const <AppStratumMetric>[
+          AppStratumMetric(label: 'download', value: '9.0 MB/s', arrow: '↓'),
+          AppStratumMetric(label: 'upload', value: '2.1 MB/s', arrow: '↑'),
+          AppStratumMetric(label: 'rules', value: '2'),
+        ],
       ),
       AppStratum(
         id: 'L2',
         label: 'Attack Radar',
         status: 'active',
         health: 0.8,
-        figure: '24h',
+        metrics: const <AppStratumMetric>[
+          AppStratumMetric(label: 'domains blocked', value: '2'),
+        ],
       ),
       AppStratum(id: 'L3', label: 'Response', status: 'idle', health: 0.7),
       AppStratum(
@@ -33,7 +39,9 @@ List<AppStratum> _strata() => <AppStratum>[
         label: 'File Engines',
         status: 'active',
         health: 0.6,
-        figure: '12',
+        metrics: const <AppStratumMetric>[
+          AppStratumMetric(label: 'interval', value: '24h'),
+        ],
       ),
       AppStratum(id: 'L5', label: 'Mind', status: 'unknown', health: null),
     ];
@@ -207,22 +215,22 @@ void main() {
     }
   });
 
-  testWidgets('a plate is its own height: no health bar, a shorter plate',
+  testWidgets('a plate is its own height: no readings, a shorter plate',
       (WidgetTester tester) async {
     await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
 
     // Read at the place and cue-free. The depth cue scales a plate's ink rather than
     // its box, and the tree order is the depth order rather than the reading order —
     // the far pair is drawn first, and looks smaller for it.
-    final double withBar = tester.getSize(_plateAt(0)).height;
-    final double withoutBar = tester.getSize(_plateAt(4)).height;
-    expect(withoutBar, lessThan(withBar),
+    final double withReadings = tester.getSize(_plateAt(0)).height;
+    final double withoutReadings = tester.getSize(_plateAt(4)).height;
+    expect(withoutReadings, lessThan(withReadings),
         reason: 'the plate is content-sized on the orbit, not stretched to its slot');
 
     // The regression this guards: a plate filling its node's box instead of sizing
     // itself would be as tall as the whole orbit, not a line of it.
     final double orbit = tester.getSize(find.byType(AppLayerOrbit)).height;
-    expect(withBar, lessThan(orbit / 2));
+    expect(withReadings, lessThan(orbit / 2));
   });
 
   testWidgets('a doubled text scale drops the track rather than cover the crest',
@@ -535,18 +543,18 @@ void main() {
   });
 
 
-  group('the four emblems the five-card spec drew (D-068)', () {
-    testWidgets('every layer wears the emblem its spec named', (tester) async {
+  group('the icon tiles the two-line cards carry (D-069)', () {
+    testWidgets('every card carries its layer\'s drawn icon, and nothing is '
+        'mounted above it', (tester) async {
       await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
       await tester.pumpAndSettle();
 
-      // L1 keeps its rig; the other four wear the emblems the spec drew for
-      // them - one emblem per plate, five plates, five identities.
-      expect(find.byType(AppLayerSatellite), findsOneWidget);
-      expect(find.byType(AppLayerRadar), findsOneWidget);
-      expect(find.byType(AppLayerSentry), findsOneWidget);
-      expect(find.byType(AppLayerLens), findsOneWidget);
-      expect(find.byType(AppLayerBeacon), findsOneWidget);
+      // One icon tile per card, five cards, five identities — drawn inside the
+      // panel now, where the emblems the first spec drew floated above it. The
+      // satellite rig they retired is gone with them: no harness above L1, no
+      // band above any plate — the node's child is the card alone, and the
+      // heights test above already pins the card as the only thing it holds.
+      expect(find.byType(AppLayerIconTile), findsNWidgets(5));
     });
   });
 }

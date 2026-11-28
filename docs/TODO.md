@@ -6518,17 +6518,18 @@ signing certificate respectively), so this is the work that is always available.
       screen's third segment (see the Done log). L1's card followed the same day: the
       rig's beacon burns with the measured utilization and the plate's figure carries
       the dominant direction's rate (commit after `bef8732`).
-- [ ] Network-speed layer cards, L2 → L5: one bespoke card per commit over that data
-      layer — the radar sweep (L2: the beam is the layer's clock, the figure is the
-      blocked-domain count, no invented attack feed), the sentry's eye (L3: a pulse on
-      real kernel events, instant on ETW), the scanning lens (L4: the schedule and the
-      last run are the figures), and the beacon (L5: the incident count). Motion is a
-      phase of the aura's one loop or the ring's lap (D-062/D-065/D-068), and the
-      painter reads the phase through the depth-scope pattern rather than a rebuild.
-      **First design decision outstanding:** emblems drawn above every plate grow all
-      five nodes past the crest band the layout gate protects — whether they shrink,
-      move beside their plates, or the ring is redrawn around them is the owner's eye,
-      not code.
+- [x] Layer cards, L1 → L5, rebuilt as measured two-line mini-panels (D-069, done
+      2026-11-28): header line = drawn line-art icon in its tile (gate, radar, sentry,
+      lens, beacon — one stroke weight, still) + id + name + state chip; readings line
+      = the engine's own figures, name first — L1 both rate directions plus rules and
+      the hosts word, L2 the blocked-domain count (a measured `0` prints), L3 rules and
+      the ETW word, L4 interval and the last-run word, L5 the incident count. The
+      state-derived percentage and the health bar are gone; the emblem band and the L1
+      satellite rig are deleted with their tests and plumbing (`phase`, `l1Pace`,
+      utilization). The outstanding D-068 decision above is superseded: the icons live
+      inside the cards, the orbit mounts the card alone, and the crest gate still
+      protects the band. Motions in the cards are only hover/focus/press through
+      `AppMotion.of` (D-062/D-065 stand).
 
 ---
 

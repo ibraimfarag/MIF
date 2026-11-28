@@ -4,14 +4,14 @@ import 'package:mics_app/widgets/widgets.dart';
 
 import 'harness.dart';
 
-/// One layer, as the dashboard builds them: an id, a name, a state and a health
-/// (or the silence that stands in for one).
+/// One layer, as the dashboard builds them: an id, a name, a state, a tone and
+/// the readings the engine published (or the silence that stands in for them).
 AppStratum _stratum({
   String? id = 'L1',
   String label = 'Network Gate',
   String status = 'active',
   double? health = 0.35,
-  String? figure,
+  List<AppStratumMetric> metrics = const <AppStratumMetric>[],
   VoidCallback? onTap,
 }) {
   return AppStratum(
@@ -19,7 +19,7 @@ AppStratum _stratum({
     label: label,
     status: status,
     health: health,
-    figure: figure,
+    metrics: metrics,
     onTap: onTap,
   );
 }
@@ -60,28 +60,37 @@ void main() {
     expect(tester.widget<AppStratumPlate>(plate).stratum.id, 'L1');
   });
 
-  testWidgets('the card carries the id, the name, the state and the figure', (
+  testWidgets('the card carries the id, the name, the state and the readings', (
     WidgetTester tester,
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await pumpHarness(
       tester,
-      _card(_stratum(id: 'L3', label: 'Response', figure: '12')),
+      _card(
+        _stratum(
+          id: 'L3',
+          label: 'Response',
+          metrics: const <AppStratumMetric>[
+            AppStratumMetric(label: 'rules', value: '12'),
+          ],
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
-    // Everything the row is: which layer, what it is called, what state it is in,
-    // and what it published — the four things one line of the list is.
+    // Everything the card is: which layer, what it is called, what state it is
+    // in, and what it measured — with the reading named, not bare.
     expect(find.text('L3'), findsOneWidget);
     expect(find.text('Response'), findsOneWidget);
     expect(find.text('active'), findsOneWidget);
+    expect(find.text('rules'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
 
     // And the same four for a reader who cannot see them: the id leads.
     expect(find.bySemanticsLabel('L3 Response: active'), findsOneWidget);
     expect(
       tester.getSemantics(find.bySemanticsLabel('L3 Response: active')).value,
-      '12',
+      'rules 12',
     );
     handle.dispose();
   });

@@ -35,10 +35,11 @@ variant; the screen does not get a `Border.all`.
 | A record's fields | `AppKvList` / `AppKvRow`, `AppCopyButton` |
 | A score | `AppScoreRing` (the art's baked blues mapped onto the band tone from `AppColors.scoreColor`, its white and near-black kept as drawn) |
 | A hero with a glow that breathes and sparks off it | `AppHeroAura` (loop + embers by `AppAura`, halo from `AppColors.scoreColor`) |
-| The hero's five layer plates on a ring in depth | `AppLayerOrbit` (one lap per `AppOrbit.revolution`, held by every gate) + `AppLayerDepthScope` (the depth comes down as the plate's ground and edge — never an `Opacity` over its ink, so the name, the reading and the bar stay at full strength) and `AppLayerSatellite` (two solar wings, a mast, a dish and a beacon) for the L1 plate, which rides the rig |
-| The five layers drawn around the score | `AppLayerOrbit` (one content-sized plate per layer on an ellipse, each wired to the shield's rim; it stands down rather than cross the crest) |
-| One reading per layer, each a way in | `AppPostureBlock` (the orbit where there is room, cards where there is not) + `AppLayerCard` + `AppStratum` (a plate is inert until its layer has somewhere to go) |
-| One layer as a card (id, name, state, figure, plate) | `AppLayerCard` (it is the card; the plate inside is the control) |
+| The hero's five layer cards on a ring in depth | `AppLayerOrbit` (one lap per `AppOrbit.revolution`, held by every gate) + `AppLayerDepthScope` (the depth comes down as the card's ground and edge — never an `Opacity` over its ink, so the name, the readings and the chip stay at full strength) |
+| The five layers drawn around the score | `AppLayerOrbit` (one content-sized card per layer on an ellipse, each wired to the shield's rim; it stands down rather than cross the crest) |
+| One reading per layer, each a way in | `AppPostureBlock` (the orbit where there is room, cards where there is not) + `AppLayerCard` + `AppStratum` (a card is inert until its layer has somewhere to go) |
+| A layer card's drawn identity | `AppLayerIconTile` + `appLayerIconOf` (five still line-art icons in `app_layer_icons.dart`: gate, radar, sentry, lens, beacon — one stroke weight, one corner language, tone from the state) |
+| One layer as a card (header line, state chip, readings) | `AppLayerCard` (it is the card; the plate inside is the control) |
 
 ### `AppCard` vs `AppTable`
 

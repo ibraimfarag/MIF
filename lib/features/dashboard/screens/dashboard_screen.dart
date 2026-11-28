@@ -417,7 +417,7 @@ class _Posture extends ConsumerWidget {
     final LayerPostureState posture = ref.watch(layerPostureProvider);
     final NetworkInterfacesState link = ref.watch(networkInterfacesProvider);
     // The primary link: the first real adapter the table reports, in the table's
-    // own order. Its reading drives the L1 rig's beacon and the rate figure.
+    // own order. Its throughput is what the L1 card prints, both directions.
     NetworkInterfaceCounters? primary;
     for (final row in link.interfaces) {
       if (row.operational && !row.loopback) {
@@ -430,7 +430,6 @@ class _Posture extends ConsumerWidget {
     return AppPostureBlock(
       score: report.score,
       captionKey: 'score.title',
-      l1Pace: primary?.utilization(rate) ?? 0,
       strata: <AppStratum>[
         for (final LayerPosture layer in posture.layers)
           AppStratum(
@@ -438,9 +437,32 @@ class _Posture extends ConsumerWidget {
             labelKey: 'layer.${layer.id.toLowerCase()}',
             statusKey: layer.state.statusKey,
             health: layer.health,
-            figure: layer.id == 'L1' && rate != null
-                ? _rateFigure(rate)
-                : layer.figure,
+            metrics: <AppStratumMetric>[
+              // The live link's two measured rates, both printed even at zero —
+              // a measured zero is a reading. With no primary adapter up there
+              // is no link to read, so the rates are omitted, not zeroed.
+              if (layer.id == 'L1' && rate != null) ...<AppStratumMetric>[
+                AppStratumMetric(
+                  labelKey: 'layer.download',
+                  value: formatBytesPerSecond(rate.receivedBytesPerSecond),
+                  arrow: '↓',
+                ),
+                AppStratumMetric(
+                  labelKey: 'layer.upload',
+                  value: formatBytesPerSecond(rate.sentBytesPerSecond),
+                  arrow: '↑',
+                ),
+              ],
+              // The readings the layer's own status call published, word values
+              // resolved here where the pack lives.
+              for (final LayerMetric metric in layer.metrics)
+                AppStratumMetric(
+                  labelKey: metric.labelKey,
+                  value: metric.valueKey != null
+                      ? context.tr(metric.valueKey!)
+                      : metric.value!,
+                ),
+            ],
             onTap: () => context.go(_layerRoute(layer.id)),
           ),
       ],
@@ -454,15 +476,6 @@ class _Posture extends ConsumerWidget {
               : null,
     );
   }
-}
-
-/// The L1 plate's live figure: the dominant direction's rate, with the arrow
-/// naming it. A measured zero is still shown - it is a reading, not an absence.
-String _rateFigure(InterfaceThroughput rate) {
-  if (rate.receivedBytesPerSecond >= rate.sentBytesPerSecond) {
-    return '↓ ${formatBytesPerSecond(rate.receivedBytesPerSecond)}';
-  }
-  return '↑ ${formatBytesPerSecond(rate.sentBytesPerSecond)}';
 }
 
 /// Where a layer's state comes from, and so where a tap on its plate lands: L1

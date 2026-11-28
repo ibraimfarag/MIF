@@ -5,11 +5,12 @@ import 'app_layer_strata.dart';
 
 /// One layer as a card: a row of the table the hero's five layers are.
 ///
-/// The plate is already the whole reading — id, name, status word, figure over a
-/// bar — so this widget does not draw one: it puts the plate on a real [AppCard]
+/// The plate is already the whole reading — the header line (icon, id, name,
+/// state chip) over the readings the engine published — so this widget does not
+/// draw one: it puts the plate on a real [AppCard]
 /// and hands it the same [AppStratum] it was given, in `framed: false` because on
-/// a card the card is the frame. Nothing here re-reads `health`, `figure` or the
-/// words; a card and a bare plate can not disagree about a layer.
+/// a card the card is the frame. Nothing here re-reads `health`, `metrics` or
+/// the words; a card and a bare plate can not disagree about a layer.
 ///
 /// **The card is not the control.** Where the layer has somewhere to go the
 /// *plate* is the way in — focusable, answering Enter and Space, lighting on hover

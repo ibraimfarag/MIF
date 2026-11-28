@@ -11,6 +11,16 @@ import '../qa/ui/fake_engine.dart';
 /// incidents. This checks what it does with the answers — including the case
 /// that matters most, one call failing while the rest answer.
 void main() {
+  /// The reading a layer published under [key], figure or word — the one
+  /// helper every expectation below reads through, so a payload change shows
+  /// up as the metric that moved and not as a miscounted index.
+  String? metric(LayerPosture layer, String key) {
+    for (final LayerMetric m in layer.metrics) {
+      if (m.labelKey == key) return m.value ?? m.valueKey;
+    }
+    return null;
+  }
+
   ProviderContainer containerWith(FakeEngine engine) {
     final ProviderContainer container = ProviderContainer(
       overrides: [engineIpcProvider.overrideWithValue(engine)],
@@ -39,13 +49,17 @@ void main() {
     expect(posture.layers.map((LayerPosture l) => l.id),
         <String>['L1', 'L2', 'L3', 'L4', 'L5']);
 
-    // Fixtures: default deny on with two rules, two blocked domains, guard
-    // running with kernel events and three rules, a schedule that has run every
-    // 24h, two open incidents.
-    expect(
-      posture.layers.map((LayerPosture l) => l.figure),
-      <String?>['2', '2', '3', '24h', '2'],
-    );
+    // Fixtures: default deny on with two rules and a managed hosts file, two
+    // blocked domains, guard running with kernel events and three rules, a
+    // schedule that has run every 24h, two open incidents.
+    expect(metric(posture.layers[0], 'layer.rules'), '2');
+    expect(metric(posture.layers[0], 'layer.hosts'), 'layer.hostsManaged');
+    expect(metric(posture.layers[1], 'layer.blocked'), '2');
+    expect(metric(posture.layers[2], 'layer.rules'), '3');
+    expect(metric(posture.layers[2], 'layer.etw'), 'layer.etwOn');
+    expect(metric(posture.layers[3], 'layer.interval'), '24h');
+    expect(metric(posture.layers[3], 'layer.lastRun'), 'layer.ran');
+    expect(metric(posture.layers[4], 'layer.incidents'), '2');
     expect(
       posture.layers.map((LayerPosture l) => l.state),
       everyElement(LayerState.active),
@@ -82,12 +96,13 @@ void main() {
     expect(posture.layers[2].state, LayerState.unknown);
     expect(posture.layers[4].state, LayerState.unknown);
     // A layer whose own call failed is unknown, not idle — the other four are
-    // unaffected.
+    // unaffected, and the unknown two publish no reading at all.
     expect(posture.anyUnknown, isTrue);
-    expect(
-      posture.layers.map((LayerPosture l) => l.figure),
-      <String?>['2', '2', null, '24h', null],
-    );
+    expect(posture.layers[2].metrics, isEmpty);
+    expect(posture.layers[4].metrics, isEmpty);
+    expect(metric(posture.layers[0], 'layer.rules'), '2');
+    expect(metric(posture.layers[1], 'layer.blocked'), '2');
+    expect(metric(posture.layers[3], 'layer.interval'), '24h');
   });
 
   test('an engine that answers nothing gives five unknowns, not five idles',

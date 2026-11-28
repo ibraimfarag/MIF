@@ -6,8 +6,6 @@ import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
 import 'app_layer_depth.dart';
-import 'app_layer_marks.dart';
-import 'app_layer_satellite.dart';
 import 'app_layer_strata.dart';
 
 /// 260 px — how wide one node's plate is at the reader's own text size.
@@ -45,12 +43,14 @@ const List<double> _angles = <double>[234, 162, 90, 18, -54];
 /// own line rather than in a row with the two beside it.
 const double _orbitFlatten = 0.42;
 
-/// 47 — the height of one line of a plate: its row, the gap under it, and the
-/// thickness of the health bar. Measured at the default text scale, not assumed,
-/// and the floor below is derived from it. The plate's line grows with the reader's
-/// scale, so this is scaled with theirs before it is used; a plate that grows for
-/// any other reason — a state word that wraps — is the thing to re-measure here.
-const double _nodeLineHeight = 47;
+/// 72 — the height of the tallest card the orbit mounts: the two-line mini-panel
+/// (icon tile, header line, one readings line) with the readings wrapped once,
+/// which is what L1's four readings do in the narrower of the two packs. Measured
+/// at the default text scale, not assumed, and the floors below are derived from
+/// it. The card grows with the reader's scale, so this is scaled with theirs
+/// before it is used; a card that grows for any other reason — a state word that
+/// wraps, a new reading — is the thing to re-measure here.
+const double _nodeLineHeight = 72;
 
 /// How far the ellipse's semi-axes may reach, as a multiple of the shield's
 /// radius. Past this the nodes drift out into the card's margins and the shield
@@ -141,7 +141,6 @@ class AppLayerOrbit extends StatefulWidget {
     required this.ring,
     required this.strata,
     this.ringSize = AppSpace.giant * 5,
-    this.l1Pace = 0,
   }) : assert(
          strata.length == _angles.length,
          'the orbit is the five layers, L1–L5',
@@ -156,10 +155,6 @@ class AppLayerOrbit extends StatefulWidget {
   /// The shield's side, in pixels. The ellipse is built out from it, so the block
   /// and the orbit agree about how much room the centre takes.
   final double ringSize;
-
-  /// The L1 link's measured utilization (0..1), painted into the L1 rig's
-  /// beacon. Zero is a resting or unmeasured link.
-  final double l1Pace;
 
   /// How much of its run wire [i] has drawn out at [phase]: 1 out at its plate,
   /// down to `1 - [AppOrbit.wireRetract]` at the far end of the swing.
@@ -296,8 +291,25 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
           before.status != after.status ||
           before.statusKey != after.statusKey ||
           before.health != after.health ||
-          before.figure != after.figure ||
+          !_sameMetrics(before.metrics, after.metrics) ||
           before.onTap != after.onTap) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Whether two handed-over metric lists carry the same readings — the
+  /// plate-side twin of the layer comparison above: a live caller rebuilds its
+  /// list every refresh, and a changed rate has to reach the plate even when
+  /// the layer it belongs to did not.
+  static bool _sameMetrics(List<AppStratumMetric> a, List<AppStratumMetric> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i].labelKey != b[i].labelKey ||
+          a[i].label != b[i].label ||
+          a[i].value != b[i].value ||
+          a[i].arrow != b[i].arrow) {
         return false;
       }
     }
@@ -361,8 +373,9 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
             ringSize / 2 + nodeLine / 2 + AppSpace.md,
           );
           // Tall enough for a node above and a node below, each centred on the
-          // ellipse, plus the block's own margin.
-          final double height = 2 * ry + AppSpace.giant * 2;
+          // ellipse — a node's box is as tall as its card, and half of that
+          // reaches past the ellipse on each side — plus the block's own margin.
+          final double height = 2 * ry + nodeLine + AppSpace.giant * 2;
           final Offset centre = Offset(widest / 2, height / 2);
           final List<Offset> points = <Offset>[
             for (final double degrees in _angles)
@@ -411,31 +424,12 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
             for (int i = 0; i < ordered.length; i++)
               SizedBox(
                 width: nodeWidth,
-                // The layer the reading starts at is the satellite: the same plate,
-                // with the mast that ties it to the track and the beacon at its foot.
-                child: switch (ordered[i].id) {
-                  'L2' => _markNode(
-                      emblem: AppLayerRadar(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
-                      stratum: ordered[i],
-                    ),
-                  'L3' => _markNode(
-                      emblem: AppLayerSentry(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
-                      stratum: ordered[i],
-                    ),
-                  'L4' => _markNode(
-                      emblem: AppLayerLens(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
-                      stratum: ordered[i],
-                    ),
-                  'L5' => _markNode(
-                      emblem: AppLayerBeacon(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
-                      stratum: ordered[i],
-                    ),
-                  _ => AppLayerSatellite(
-                      stratum: ordered[i],
-                      tone: _toneOf(ordered[i]),
-                      pace: widget.l1Pace,
-                    ),
-                },              ),
+                // The card is the node's whole content: the same two-line
+                // mini-panel the stacked block mounts, and nothing mounted above
+                // it — the identity a layer carries is drawn *in* its card now,
+                // by the icon tile in its own header.
+                child: AppStratumPlate(stratum: ordered[i]),
+              ),
           ];
           final List<Color> tones = <Color>[
             for (final AppStratum stratum in ordered) _toneOf(stratum),
@@ -480,7 +474,6 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                 ];
                 Widget node(int i) => _OrbitNode(
                       depth: depths[i],
-                      phase: phase,
                       child: plates[i],
                     );
                 return Stack(
@@ -563,15 +556,11 @@ Color _toneOf(AppStratum stratum) {
 class _OrbitNode extends StatelessWidget {
   const _OrbitNode({
     required this.depth,
-    required this.phase,
     required this.child,
   });
 
   /// -1 at the bottom of the ring, 1 at the top, 0 beside the shield.
   final double depth;
-
-  /// Where the ring's own lap stands, handed to the emblems that move with it.
-  final double phase;
 
   final Widget child;
 
@@ -587,7 +576,6 @@ class _OrbitNode extends StatelessWidget {
     return RepaintBoundary(
       child: AppLayerDepthScope(
         groundLoss: (1 - _behindInk) * cue,
-        phase: phase,
         child: Transform.scale(
           scale: 1 + (_behindScale - 1) * cue,
           child: child,
@@ -597,25 +585,6 @@ class _OrbitNode extends StatelessWidget {
   }
 }
 
-
-/// One emblem band above its plate, with the emblem's own height of air under
-/// it - the same balance the L1 satellite mounts, so all five plates sit alike
-/// on their points.
-Widget _markNode({required Widget emblem, required AppStratum stratum}) =>
-    Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        emblem,
-        const SizedBox(height: appLayerMarkHeight),
-        AppStratumPlate(stratum: stratum),
-        const SizedBox(height: appLayerMarkHeight),
-      ],
-    );
-
-
-/// Whether a layer is actually on: its own health is what its plate and its
-/// emblem go by. `null` (nothing has reported) and 0 (off) both stand still.
-bool _layerRunning(AppStratum stratum) => (stratum.health ?? 0) > 0;
 
 /// Centres the ring on the box and each node on its point on the ellipse.
 ///

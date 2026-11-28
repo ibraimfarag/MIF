@@ -216,31 +216,34 @@ still frame instead of a slow loop, and `TickerMode` stops the ticker whenever t
 hero is not on screen. Every other thing that moves still settles once, through
 `AppMotion.of`.
 
-`AppPostureBlock` reads the same surface one card per layer (`AppLayerCard`): the
-layer's id, its name, its verdict word and its figure, over a plate that fills by
-the reading. The score leads — the shield at the head of the leading ~40 %
+`AppPostureBlock` reads the same surface one card per layer (`AppLayerCard`): a
+compact two-line mini-panel — a header line (the layer's drawn icon in its tile,
+its id, its name, its state as a chip) over one line of the readings the engine
+published (D-069). The score leads — the shield at the head of the leading ~40 %
 column (`flex: 2` against the cards' `flex: 3`), the five cards stacked in the other
 ~60 % — and the shield is a fixed size at the head of that column, not 40 % of the
 row — because five readings are a list, and the number
 they add up to is read before the list it is a verdict on. The ring is **not** the
 centre of the block: nothing orbits it, and on a narrow card the shield simply
-comes first and the cards queue under it. The fill is clipped and rounded, never an
-alpha, because a colour diluted over another colour is a colour nobody measured.
+comes first and the cards queue under it.
 
-* A plate **with** a destination is a control: focusable, answers Enter and Space
+* A card **with** a destination is a control: focusable, answers Enter and Space
   (an `ActivateIntent` action, not a click handler that happens to be reachable),
   lights on hover or on focus, and presses on a click.
-* A plate with **nowhere to go** is inert *on purpose*, and not a dead button: no
+* A card with **nowhere to go** is inert *on purpose*, and not a dead button: no
   hover light, no cursor change, no press, and a reader is told it is disabled
-  rather than sold a control that does nothing. Its status word is where the
+  rather than sold a control that does nothing. Its status chip is where the
   reason lives.
-* **Nothing is not 0 %.** Both fill nothing, and the difference lives in the
-  words: an unreported layer states the silence word and prints no figure, where a
-  stopped layer prints `0 %`. Colouring them the same is deliberate — the tone
-  cannot carry a distinction the figure already carries.
+* **Nothing is not 0 — and a measured 0 prints.** An unreported layer states the
+  silence word and prints no figure at all; an empty list the engine actually
+  returned is a measurement (the call succeeded and counted none), so it prints
+  `0`. What never prints is a number read off a state word: a share built from
+  `watching` is a figure nobody measured (D-069).
 * The tone is the **health** ladder — `green` at ≥ 0.9, `orange` above 0, `muted`
   at nothing — which is deliberately *not* the score ladder (`scoreColor`,
-  80 / 50). A score is a report card; health is a state.
+  80 / 50). A score is a report card; health is a state. The tone colours the
+  state chip, the icon's strokes and the card's edge; it never manufactures a
+  fill, because there is no share to fill.
 
 The halo has the shape of what it surrounds: the shield's glow is drawn from the
 shield's own path and started outside it, so the light never washes over the one
@@ -254,20 +257,21 @@ lights the run along the rim and fills the centre plate — and never as a wash
 over it.
 
 Around that reading the dashboard puts the **strata themselves** — the five layers
-as plates on an ellipse, each a line of its own, wired back to the shield's rim
-over a track faint enough to read as infrastructure and not as a drawn object. Two
+as cards on an ellipse, each the two-line mini-panel the block stacks, wired back
+to the shield's rim over a track faint enough to read as infrastructure and not as
+a drawn object. Two
 things keep it a composition rather than a diagram:
 
-* **The crest is a place, not a gap.** The two upper plates are placed to either
+* **The crest is a place, not a gap.** The two upper cards are placed to either
   side of the shield's head rather than reaching over it, and the orbit measures
-  every plate against the crest before it draws a track: if one would touch the
-  band, the ring stands down and the five lay out as cards. The reading in the
+  every card against the crest before it draws a track: if one would touch the
+  band, the ring stands down and the five lay out as a list. The reading in the
   middle is never the thing that gets covered.
 * **It is measured in the reader's text, so it gives way rather than overreach.** A
-  plate is one line — id, name, state word, figure — and a line grows with the
-  reader's text scale. The slot each plate is laid out to scales with it, and the
+  card is its two lines — header, readings — and a line grows with the reader's
+  text scale. The slot each card is laid out to scales with it, and the
   track is fitted into the width that is left, which is why a large-text reader is
-  given cards instead of a ring drawn across the crest.
+  given the list instead of a ring drawn across the crest.
 
 ## Motion
 
@@ -313,48 +317,52 @@ leaving the ring hands the track back from there.
 (`_behindScale` 0.72 at the crest) *and* paler (`_behindInk` 0.16), both driven by
 `depth^2.2`, so the pair cannot drift apart and a plate can never be small but bright.
 
-**The wires reach; they are not spokes.** Each wire runs from its port to its plate and is
+**The wires reach; they are not spokes.** Each wire runs from its port to its card and is
 pulled back to 72% of that run at the far end of its reach (`AppOrbit.wireRetract` 0.28).
 Five reaches make a lap (`AppOrbit.wire`, 24 s) and `AppOrbit.wireLag` (0.06 of a cycle)
 staggers them, so the reach travels round the ring as a wave rather than blinking as one.
-The head dot (`AppOrbit.wireHead`, 1.8 px) hides under the plate at full reach and appears
+The head dot (`AppOrbit.wireHead`, 1.8 px) hides under the card at full reach and appears
 as the wire pulls back.
 
-**The plates are built once per arrangement.** A plate is a line or two of text with a
-health bar, and rebuilding five of them every frame to move them is work for nothing: the
-lap rebuilds the wrappers that *place* the plates and hands the same plate widgets back.
-The memo compares the layers field by field — a caller reading live health hands over a
-fresh list of the same layers on every rebuild, and `AppStratum` carries no `==`, so an
-identity check would rebuild all five plates sixty times a second.
+**The cards are built once per arrangement.** A card is two lines of text and a drawn
+icon, and rebuilding five of them every frame to move them is work for nothing: the
+lap rebuilds the wrappers that *place* the cards and hands the same card widgets back.
+The memo compares the layers field by field, the readings included — a caller reading
+live rates hands over a fresh list of the same layers on every rebuild, and `AppStratum`
+carries no `==`, so an identity check would rebuild all five cards sixty times a second.
 
 ## The five layer cards
 
-Approved by the owner on 2026-11-27. Five identical plates read as one plate repeated;
-each layer card now carries a drawn identity of its own and motion that means what the
-layer does. Every figure a card shows is one the engine published (`net.interfaces`,
-`ids.status`, `guard.status`, `scan.schedule`, `incident.list` — D-066); nothing is drawn
-that was not measured.
+Rewritten to the shape the owner approved on 2026-11-28 (D-069): a compact **two-line
+mini-panel per layer** — a header line and one line of readings. The first spec (D-068)
+drew each layer an emblem floating above its plate and gave the plates per-layer motion;
+the owner rejected that shape outright — some cards carried no real data, the emblem
+drawings read as floats, and the one-rate line hid half of L1's measurement. The emblems
+and the satellite rig are retired; the identity lives *in* the card now, as a redrawn
+line-art icon set (`app_layer_icons.dart`: gate, radar, sentry, lens, beacon — one
+stroke weight, one corner language, still, tone from the state) inside the header's
+rounded tile. Every figure a card shows is one the engine published (`net.interfaces`,
+`ids.status`, `guard.status`, `scan.schedule`, `incident.list` — D-066); nothing is
+drawn or printed that was not measured, and a plate with no reading prints no number.
 
-* **L1 Network gate — the satellite.** The rig is already drawn (`AppLayerSatellite`:
-  two solar wings, a mast, a dish, a beacon). Beside it: the connection state and the
-  link's rate. The signal rings out from the dish, and their pace follows the measured
-  throughput — a busy link reads busy, an idle one rests.
-* **L2 Attack radar — the sweep.** A radar face whose beam turns. The honest limit is
-  drawn in: there is no live attack feed to plot, so the beam is the layer's clock and
-  the figure beside it is the blocked-domain count — the radar never draws an "attack".
-* **L3 Guard — the sentry.** A tower whose eye pulses on real kernel events: instant
-  when ETW is active, on the 2 s poll cadence when it is not.
-* **L4 File engines — the lens.** A scanning line crossing a surface; the schedule and
-  the last run are the figures, and the line's pace follows whether a scan is running.
-* **L5 Mind — the beacon.** A command-post light that marks the incident count and
-  marks a new incident when one arrives.
+* **L1 Network gate.** Both measured rates — `↓` download and `↑` upload, each from
+  `InterfaceThroughput`, a measured zero printed, both omitted together when no primary
+  adapter is up — plus the firewall's rule count and the hosts-file word from the
+  layer's own posture.
+* **L2 Attack radar.** The blocked-domain count; an empty list the engine returned
+  prints `0`, because that call succeeded and counted none.
+* **L3 Guard.** The guard's rule count and the kernel-events word (`etw_active`); zero
+  rules stays unprinted, because a failed rules read can wear an empty list.
+* **L4 File engines.** The interval the engine publishes and the last-run word — ran,
+  or never ran, from the schedule's own field's presence; no wall-clock age, which the
+  card cannot format honestly in both languages.
+* **L5 Mind.** The incident count — `0` when the correlator answered empty, `20+` at a
+  full page, because twenty is all the engine was asked for.
 
-**Motion budget.** One loop stays the whole budget (D-062/D-065): every card's motion is
-a phase of `AppAura.looping` or of the ring's own lap, holds under the same gates
-(reduced motion, `TickerMode`, backgrounded, pointer), and no card owns a ticker.
-
-**Not decided yet:** whether the cards replace the plates on the ring or sit beside the
-ring as the protection block's own row; that is the next slice's first decision.
+**Motion budget.** One loop stays the whole budget (D-062/D-065): the only motion in
+these cards is the hover/focus/press treatment through `AppMotion.of`. The icons are
+still — the aura already carries the hero's life, and a per-card ticker was the part of
+the old spec the owner's new shape retired with the emblems.
 
 ## Focus and keyboard
 

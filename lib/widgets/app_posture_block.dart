@@ -13,13 +13,13 @@ import 'app_score.dart';
 /// The ring is a fixed [_heroRingSize] sitting on [_ringFlex] of the row, so the
 /// row can be no narrower than `200 / 0.4` = 500 px before the ring is squeezed
 /// rather than centred. The cards take the other 60 %, and each of the five has to
-/// show a whole line — id, name, state word, figure — so the bound that decides is
-/// the longest name: measured on the five real names of both packs, in the
-/// widget-test font (wider than `Cairo`, so the number errs on the safe side), the
-/// card column clips `محركات الملفات` at 580 px and holds it at 600, where a card
-/// is 350 px wide and its name has 334 of them. Narrower than that the row would
-/// clip the reading rather than the layout, so the ring goes on top and the five
-/// cards queue under it, full width.
+/// show its header line whole — icon tile, id, name, state chip — so the bound
+/// that decides is the longest name: measured on the five real names of both
+/// packs, in the widget-test font (wider than `Cairo`, so the number errs on the
+/// safe side). Narrower than that the row would clip the name rather than the
+/// layout, so the ring goes on top and the five cards queue under it, full width;
+/// the readings line under a header wraps rather than clips, so it does not move
+/// the bound.
 ///
 /// This is the lower of the block's two bounds. The upper one is [AppBreak.compact],
 /// and above it the row becomes [AppLayerOrbit]: there the five plates are no longer
@@ -73,7 +73,6 @@ class AppPostureBlock extends StatelessWidget {
     this.ringSize = _heroRingSize,
     this.strokeWidth = AppSpace.lg,
     this.spacing = AppSpace.md,
-    this.l1Pace = 0,
   }) : assert(strata.length == 5, 'the posture block is the five layers, L1–L5');
 
   /// 0..100. The ring clamps what it is given, so a bad number can not blank the
@@ -107,10 +106,6 @@ class AppPostureBlock extends StatelessWidget {
   /// The gap between a card and its neighbour, and between the cards' column and
   /// the ring.
   final double spacing;
-
-  /// The L1 link's measured utilization (0..1), painted into the rig's beacon
-  /// when the layers ride the ring. Zero is a resting or unmeasured link.
-  final double l1Pace;
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +144,6 @@ class AppPostureBlock extends StatelessWidget {
             ring: ring,
             strata: strata,
             ringSize: ringSize,
-            l1Pace: l1Pace,
           );
         } else {
           final Widget cards = _cards(context, strata);

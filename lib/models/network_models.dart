@@ -177,21 +177,6 @@ class NetworkInterfaceCounters {
         operational: j['operational'] as bool? ?? false,
         loopback: j['loopback'] as bool? ?? false,
       );
-
-  /// The share of this link's own nominal capacity the last measured rate
-  /// used, or `null` when there is no rate to divide - a level, not an
-  /// animation, and never invented: no rate, no level.
-  ///
-  /// The divisor is the link's nominal speed halved into bytes (bits -> bytes
-  /// is /8); the ratio is clamped, so a burst above the nominal ceiling reads
-  /// as full, not as an overflow.
-  double? utilization(InterfaceThroughput? rate) {
-    if (rate == null || linkSpeedBps <= 0) return null;
-    final double capacityBytesPerSecond = linkSpeedBps / 8;
-    final double used =
-        (rate.receivedBytesPerSecond + rate.sentBytesPerSecond).toDouble();
-    return (used / capacityBytesPerSecond).clamp(0.0, 1.0).toDouble();
-  }
 }
 
 /// What two reads of one interface, and the real time between them, say.

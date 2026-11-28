@@ -11,7 +11,7 @@ const List<String> layerIds = <String>['L1', 'L2', 'L3', 'L4', 'L5'];
 /// is a number it never measured — the old hero read `1.0` for L4 because the
 /// scanner is "built-in", `0.35` for an empty incident list, and `-1` for L1
 /// until the caller patched it from the report. A layer therefore carries a
-/// word, plus a figure only where the engine really published a count.
+/// word, plus real readings only where the engine really published them.
 enum LayerState {
   /// Doing its job, as far as the engine can see.
   active('layer.active'),
@@ -38,9 +38,38 @@ enum LayerState {
   final String statusKey;
 }
 
+/// One measured reading a layer publishes beside its state word.
+///
+/// [value] is a figure already formatted for a plate (`2`, `24h`, `20+`);
+/// [valueKey] is the pack key for a word value (`managed`, `ran`) — a fact the
+/// engine publishes as a boolean, which a count cannot carry. The two never
+/// travel together: a count is a count and a word is a word.
+class LayerMetric {
+  const LayerMetric(this.labelKey, {this.value, this.valueKey})
+      : assert(
+          value != null || valueKey != null,
+          'a metric needs the figure it measured or the word for its state',
+        ),
+        assert(
+          value == null || valueKey == null,
+          'a metric is either a figure or a word, not both',
+        );
+
+  /// The pack key that names what the metric reads (`layer.rules`).
+  final String labelKey;
+
+  /// The measured figure, already formatted. A `0` here is real: the call
+  /// succeeded and counted none, and printing it claims a measurement that
+  /// actually happened.
+  final String? value;
+
+  /// The pack key for the word value, resolved by the widget that draws it.
+  final String? valueKey;
+}
+
 /// One layer's state, read from the one status call that layer is named for.
 class LayerPosture {
-  const LayerPosture(this.id, this.state, {this.figure});
+  const LayerPosture(this.id, this.state, {this.metrics = const <LayerMetric>[]});
 
   /// `L1` … `L5`.
   final String id;
@@ -48,19 +77,21 @@ class LayerPosture {
   /// Which of the five words this layer earns.
   final LayerState state;
 
-  /// The engine's own count or mode for this layer (`12`, `5`, `24h`, `20+`),
-  /// already formatted for a plate. `null` when it published no figure —
-  /// including a count of zero, which the engine reports the way it reports a
-  /// failed read (`load_rules().unwrap_or_default()` and friends), so printing
-  /// `0` would claim a measurement nobody made. The word covers that case.
-  final String? figure;
+  /// The readings this layer published, in the order the card prints them.
+  ///
+  /// Every entry is a fact the engine returned — a count, an interval, a
+  /// boolean's word. `metrics` is empty for a layer the engine did not answer
+  /// for and for one that published nothing to read, and the state word covers
+  /// both; a card with no figures shows no number rather than one nobody
+  /// measured.
+  final List<LayerMetric> metrics;
 
-  /// Where the plate's bar fills to, and so which colour it takes. Derived from
-  /// [state] alone, and read as a band rather than a measurement: the engine
-  /// never published a percentage, so this is the word's own height — full for
-  /// active, three quarters for watching, half for partial, a sliver for idle,
-  /// and `null` for unknown, which is drawn as no bar at all rather than an
-  /// empty one.
+  /// The word's own tone, as the plate draws it: full for active, a step under
+  /// for watching, half for partial, a sliver for idle, and `null` for unknown.
+  ///
+  /// It is a band, not a measurement — the engine never published a percentage,
+  /// and nothing prints one off it any more. It decides the *colour* a layer's
+  /// state is drawn in and nothing else.
   double? get health => switch (state) {
         LayerState.active => 1,
         LayerState.watching => 0.75,
@@ -90,27 +121,47 @@ class LayerPosture {
         : hostsManaged == true || (ruleCount ?? 0) > 0
         ? LayerState.partial
         : LayerState.idle;
-    return LayerPosture('L1', state, figure: _count(ruleCount));
+    return LayerPosture(
+      'L1',
+      state,
+      metrics: <LayerMetric>[
+        // Zero stays unprinted here: `fw.rules.list` is read the way the guard's
+        // rules are, and an empty answer could be a failed read wearing a list.
+        // The gate's state word carries the "none" case (see L3).
+        if (ruleCount != null && ruleCount > 0)
+          LayerMetric('layer.rules', value: '$ruleCount'),
+        if (hostsManaged != null)
+          LayerMetric(
+            'layer.hosts',
+            valueKey:
+                hostsManaged ? 'layer.hostsManaged' : 'layer.hostsUnmanaged',
+          ),
+      ],
+    );
   }
 
   /// L2 Attack Radar — `ids.status`.
   ///
-  /// The radar's figure is what it has blocked. With an empty list it is
-  /// watching: there is no count to print, and nothing is wrong.
+  /// The radar's reading is what it has blocked. With an empty list it is
+  /// watching — and `0` is printed, because the call succeeded and counted
+  /// none: a measured zero is a reading, not a hole. Only a payload without the
+  /// list (a failed read, a build that predates the call) is unknown.
   factory LayerPosture.attackRadar(Object? ids) {
     final int? blocked = _length(_field(ids, 'blocked_domains'));
     if (blocked == null) return const LayerPosture('L2', LayerState.unknown);
     return LayerPosture(
       'L2',
       blocked > 0 ? LayerState.active : LayerState.watching,
-      figure: _count(blocked),
+      metrics: <LayerMetric>[LayerMetric('layer.blocked', value: '$blocked')],
     );
   }
 
   /// L3 Response — `guard.status`.
   ///
   /// Running with kernel events (ETW) is the shape the response loop is meant
-  /// to hold; running without them is the slower path, still a live layer.
+  /// to hold; running without them is the slower path, still a live layer. A
+  /// stopped guard publishes no readings — its word says idle and there is
+  /// nothing on the card to number.
   factory LayerPosture.response(Object? guard) {
     final bool? running = _flag(guard, 'running');
     if (running == null) return const LayerPosture('L3', LayerState.unknown);
@@ -118,10 +169,20 @@ class LayerPosture {
     final LayerState state = _flag(guard, 'etw_active') == true
         ? LayerState.active
         : LayerState.partial;
+    final int? ruleCount = _length(_field(guard, 'rules'));
+    final bool? etw = _flag(guard, 'etw_active');
     return LayerPosture(
       'L3',
       state,
-      figure: _count(_length(_field(guard, 'rules'))),
+      metrics: <LayerMetric>[
+        // Zero stays unprinted: `load_rules().unwrap_or_default()` turns a
+        // failed read into an empty list, and a `0` here could be that failure
+        // wearing a count. The state word carries the none case.
+        if (ruleCount != null && ruleCount > 0)
+          LayerMetric('layer.rules', value: '$ruleCount'),
+        if (etw != null)
+          LayerMetric('layer.etw', valueKey: etw ? 'layer.etwOn' : 'layer.etwOff'),
+      ],
     );
   }
 
@@ -129,7 +190,9 @@ class LayerPosture {
   ///
   /// A build that predates the call answers `-32601`, which arrives here as a
   /// failed read and reads unknown rather than "off" — not knowing is not the
-  /// same as knowing it is stopped.
+  /// same as knowing it is stopped. The last-run reading is the engine's own
+  /// field's presence — ran, or never ran — and no wall-clock age, which the
+  /// card cannot format honestly in both languages.
   factory LayerPosture.fileEngines(Object? schedule) {
     final bool? enabled = _flag(schedule, 'enabled');
     if (enabled == null) return const LayerPosture('L4', LayerState.unknown);
@@ -139,23 +202,42 @@ class LayerPosture {
     return LayerPosture(
       'L4',
       ran ? LayerState.active : LayerState.partial,
-      figure: hours is int && hours > 0 ? '${hours}h' : null,
+      metrics: <LayerMetric>[
+        if (hours is int && hours > 0)
+          LayerMetric('layer.interval', value: '${hours}h'),
+        LayerMetric(
+          'layer.lastRun',
+          valueKey: ran ? 'layer.ran' : 'layer.neverRan',
+        ),
+      ],
     );
   }
 
   /// L5 Mind — `incident.list`.
   ///
-  /// The correlator answering at all is the layer working; the figure is how
-  /// many incidents it is holding. A full page reads `20+` because twenty is
+  /// The correlator answering at all is the layer working; the reading is how
+  /// many incidents it is holding. An empty list the engine returned is a
+  /// measured zero and prints `0`; a full page reads `20+` because twenty is
   /// all the engine was asked for, and `20` would claim the list ends there.
   factory LayerPosture.mind(Object? incidents, {required int limit}) {
     if (incidents is! List) return const LayerPosture('L5', LayerState.unknown);
     final int count = incidents.length;
-    if (count == 0) return const LayerPosture('L5', LayerState.watching);
+    if (count == 0) {
+      return const LayerPosture(
+        'L5',
+        LayerState.watching,
+        metrics: <LayerMetric>[LayerMetric('layer.incidents', value: '0')],
+      );
+    }
     return LayerPosture(
       'L5',
       LayerState.active,
-      figure: count >= limit ? '$count+' : '$count',
+      metrics: <LayerMetric>[
+        LayerMetric(
+          'layer.incidents',
+          value: count >= limit ? '$count+' : '$count',
+        ),
+      ],
     );
   }
 }
@@ -180,6 +262,3 @@ bool? _flag(Object? payload, String key) {
 }
 
 int? _length(Object? value) => value is List ? value.length : null;
-
-String? _count(int? value) =>
-    value == null || value == 0 ? null : value.toString();
