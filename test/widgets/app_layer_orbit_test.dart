@@ -533,5 +533,20 @@ void main() {
     expect(_places(tester), isNot(equals(running)),
         reason: 'the lap did not come back when the pointer left');
   });
-}
 
+
+  group('the four emblems the five-card spec drew (D-068)', () {
+    testWidgets('every layer wears the emblem its spec named', (tester) async {
+      await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
+      await tester.pumpAndSettle();
+
+      // L1 keeps its rig; the other four wear the emblems the spec drew for
+      // them - one emblem per plate, five plates, five identities.
+      expect(find.byType(AppLayerSatellite), findsOneWidget);
+      expect(find.byType(AppLayerRadar), findsOneWidget);
+      expect(find.byType(AppLayerSentry), findsOneWidget);
+      expect(find.byType(AppLayerLens), findsOneWidget);
+      expect(find.byType(AppLayerBeacon), findsOneWidget);
+    });
+  });
+}

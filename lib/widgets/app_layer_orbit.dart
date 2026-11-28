@@ -6,6 +6,7 @@ import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
 import 'app_layer_depth.dart';
+import 'app_layer_marks.dart';
 import 'app_layer_satellite.dart';
 import 'app_layer_strata.dart';
 
@@ -412,14 +413,29 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                 width: nodeWidth,
                 // The layer the reading starts at is the satellite: the same plate,
                 // with the mast that ties it to the track and the beacon at its foot.
-                child: i == 0
-                    ? AppLayerSatellite(
-                        stratum: ordered[i],
-                        tone: _toneOf(ordered[i]),
-                        pace: widget.l1Pace,
-                      )
-                    : AppStratumPlate(stratum: ordered[i]),
-              ),
+                child: switch (ordered[i].id) {
+                  'L2' => _markNode(
+                      emblem: AppLayerRadar(tone: _toneOf(ordered[i])),
+                      stratum: ordered[i],
+                    ),
+                  'L3' => _markNode(
+                      emblem: AppLayerSentry(tone: _toneOf(ordered[i])),
+                      stratum: ordered[i],
+                    ),
+                  'L4' => _markNode(
+                      emblem: AppLayerLens(tone: _toneOf(ordered[i])),
+                      stratum: ordered[i],
+                    ),
+                  'L5' => _markNode(
+                      emblem: AppLayerBeacon(tone: _toneOf(ordered[i])),
+                      stratum: ordered[i],
+                    ),
+                  _ => AppLayerSatellite(
+                      stratum: ordered[i],
+                      tone: _toneOf(ordered[i]),
+                      pace: widget.l1Pace,
+                    ),
+                },              ),
           ];
           final List<Color> tones = <Color>[
             for (final AppStratum stratum in ordered) _toneOf(stratum),
@@ -580,6 +596,21 @@ class _OrbitNode extends StatelessWidget {
     );
   }
 }
+
+
+/// One emblem band above its plate, with the emblem's own height of air under
+/// it - the same balance the L1 satellite mounts, so all five plates sit alike
+/// on their points.
+Widget _markNode({required Widget emblem, required AppStratum stratum}) =>
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        emblem,
+        const SizedBox(height: appLayerMarkHeight),
+        AppStratumPlate(stratum: stratum),
+        const SizedBox(height: appLayerMarkHeight),
+      ],
+    );
 
 /// Centres the ring on the box and each node on its point on the ellipse.
 ///

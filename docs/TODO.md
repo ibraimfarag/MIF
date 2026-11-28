@@ -6525,6 +6525,10 @@ signing certificate respectively), so this is the work that is always available.
       last run are the figures), and the beacon (L5: the incident count). Motion is a
       phase of the aura's one loop or the ring's lap (D-062/D-065/D-068), and the
       painter reads the phase through the depth-scope pattern rather than a rebuild.
+      **First design decision outstanding:** emblems drawn above every plate grow all
+      five nodes past the crest band the layout gate protects — whether they shrink,
+      move beside their plates, or the ring is redrawn around them is the owner's eye,
+      not code.
 
 ---
 

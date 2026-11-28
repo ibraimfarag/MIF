@@ -564,7 +564,7 @@ One entry point runs everything, in three tiers, and writes
 `build\pipeline-<tier>.json` with per-step seconds and exit codes:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\pipeline.ps1 -Tier fast       # 4 steps, ~3 min
+powershell -ExecutionPolicy Bypass -File scripts\pipeline.ps1 -Tier fast       # 5 steps, ~2 min
 powershell -ExecutionPolicy Bypass -File scripts\pipeline.ps1 -Tier full       # + both release builds, the contract harness
 powershell -ExecutionPolicy Bypass -File scripts\pipeline.ps1 -Tier release    # + the package gates (13 steps in all)
 powershell -ExecutionPolicy Bypass -File scripts\pipeline.ps1 -Tier fast -Only flutter.test
