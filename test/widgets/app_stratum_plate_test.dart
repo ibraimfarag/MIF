@@ -355,4 +355,37 @@ void main() {
     expect(AppColors.healthColor(0.4), AppColors.orange);
     expect(AppColors.healthColor(0.0), AppColors.muted);
   });
+
+  testWidgets('the icon moves only while the layer\'s own word says it works', (
+    WidgetTester tester,
+  ) async {
+    // The five states, exactly as the model's ladder maps them: active,
+    // watching and partial are the layer working; idle and unknown are not.
+    // The plate decides, and the tile carries the decision — an icon that
+    // sweeps while the chip beside it says idle would claim work nobody did.
+    await pumpHarness(
+      tester,
+      _column(<AppStratum>[
+        const AppStratum(id: 'L1', label: 'Gate', status: 'active', health: 1),
+        const AppStratum(
+            id: 'L2', label: 'Radar', status: 'watching', health: 0.75),
+        const AppStratum(
+            id: 'L3', label: 'Sentry', status: 'partial', health: 0.5),
+        const AppStratum(id: 'L4', label: 'Lens', status: 'idle', health: 0.1),
+        const AppStratum(
+            id: 'L5', label: 'Beacon', status: 'unknown', health: null),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    final List<AppLayerIconTile> tiles = tester
+        .widgetList<AppLayerIconTile>(find.byType(AppLayerIconTile))
+        .toList();
+    expect(tiles, hasLength(5));
+    expect(tiles[0].running, isTrue, reason: 'active');
+    expect(tiles[1].running, isTrue, reason: 'watching');
+    expect(tiles[2].running, isTrue, reason: 'partial');
+    expect(tiles[3].running, isFalse, reason: 'idle holds the rest pose');
+    expect(tiles[4].running, isFalse, reason: 'unknown holds the rest pose');
+  });
 }

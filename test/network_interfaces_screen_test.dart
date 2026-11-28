@@ -172,9 +172,10 @@ void main() {
     final ipc = _FakeIpc();
     await _openInterfaces(tester, ipc);
 
-    // One read: no rate can exist, so the cell carries the dash. "0 B/s" would
-    // assert a measurement nobody took (D-066).
-    expect(find.textContaining('/s'), findsNothing);
+    // One read: no rate can exist, so the cell carries the dash. "0 bps" would
+    // assert a measurement nobody took (D-066). The link-speed column spells
+    // its bps too, so the rate cell is told apart by its arrow, not by "bps".
+    expect(find.textContaining('↓'), findsNothing);
     expect(find.text('—'), findsWidgets);
 
     // The ticker is what turns one read into two, and two reads with the clock
@@ -185,7 +186,8 @@ void main() {
     // how far apart the two reads ended up is the runner's own wall time. What
     // is asserted is the shape the surface promises: the adapter whose counter
     // moved shows a rate, the three that did not show a zero, and that zero is
-    // not the dash, because it was measured.
+    // not the dash, because it was measured. Live rates print in bits — the
+    // task manager's unit — while the received/sent columns stay in bytes.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(ipc.reads, greaterThanOrEqualTo(2));
@@ -194,11 +196,11 @@ void main() {
         .widgetList<Text>(find.byType(Text))
         .map((t) => t.data)
         .whereType<String>()
-        .where((d) => d.contains('/s'))
+        .where((d) => d.startsWith('↓'))
         .toList();
-    expect(cells.where((c) => c.startsWith('↓ 0 B/s')), hasLength(3));
+    expect(cells.where((c) => c.startsWith('↓ 0 bps')), hasLength(3));
     expect(
-      cells.where((c) => !c.startsWith('↓ 0 B/s')),
+      cells.where((c) => !c.startsWith('↓ 0 bps')),
       hasLength(1),
       reason: 'only the adapter whose counter moved was read twice with more '
           'bytes on it',

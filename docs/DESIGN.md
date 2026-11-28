@@ -340,15 +340,17 @@ the owner rejected that shape outright — some cards carried no real data, the 
 drawings read as floats, and the one-rate line hid half of L1's measurement. The emblems
 and the satellite rig are retired; the identity lives *in* the card now, as a redrawn
 line-art icon set (`app_layer_icons.dart`: gate, radar, sentry, lens, beacon — one
-stroke weight, one corner language, still, tone from the state) inside the header's
+stroke weight, one corner language, tone from the state) inside the header's
 rounded tile. Every figure a card shows is one the engine published (`net.interfaces`,
 `ids.status`, `guard.status`, `scan.schedule`, `incident.list` — D-066); nothing is
 drawn or printed that was not measured, and a plate with no reading prints no number.
 
 * **L1 Network gate.** Both measured rates — `↓` download and `↑` upload, each from
-  `InterfaceThroughput`, a measured zero printed, both omitted together when no primary
-  adapter is up — plus the firewall's rule count and the hosts-file word from the
-  layer's own posture.
+  `InterfaceThroughput`, printed in **bits** the way the task manager's graph counts
+  (D-070: a byte rate and the graph of the same link can never agree, so the card
+  speaks the graph's unit; the cumulative counters below the rates stay bytes), a
+  measured zero printed, both omitted together when no primary adapter is up — plus
+  the firewall's rule count and the hosts-file word from the layer's own posture.
 * **L2 Attack radar.** The blocked-domain count; an empty list the engine returned
   prints `0`, because that call succeeded and counted none.
 * **L3 Guard.** The guard's rule count and the kernel-events word (`etw_active`); zero
@@ -359,10 +361,18 @@ drawn or printed that was not measured, and a plate with no reading prints no nu
 * **L5 Mind.** The incident count — `0` when the correlator answered empty, `20+` at a
   full page, because twenty is all the engine was asked for.
 
-**Motion budget.** One loop stays the whole budget (D-062/D-065): the only motion in
-these cards is the hover/focus/press treatment through `AppMotion.of`. The icons are
-still — the aura already carries the hero's life, and a per-card ticker was the part of
-the old spec the owner's new shape retired with the emblems.
+**Motion budget.** One loop stays the whole budget (D-062/D-065): beyond the
+hover/focus/press treatment through `AppMotion.of`, each icon carries exactly **one**
+moving element, and it is a phase of the ring's shared lap, never a ticker of its own
+(D-070). The radar's beam sweeps the face once an aura cycle (thirty to a lap) and the
+gate's leaf slides a few pixels out and back inside one; the sentry's pupil, the lens's
+scan chord and the beacon's rings breathe once per lap. The orbit publishes its phase
+through `AppLayerDepthScope`, the tile reads it at paint time, and phase 0 is exactly
+the pose the icons were drawn in — so a still frame (the suites, the captures, reduced
+motion) is the approved drawing. The motion is gated on the layer's own state word
+(`appLayerMoving`: `active`/`partial`/`watching` move; `idle` and `unknown` hold), and
+a card in the stacked list — no ring, no lap — holds the rest pose: an icon that moves
+over a stopped layer claims work nobody did.
 
 ## Focus and keyboard
 

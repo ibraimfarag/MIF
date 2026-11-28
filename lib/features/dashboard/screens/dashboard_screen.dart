@@ -61,8 +61,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     });
     // The adapter table refreshes on its own cadence, and it has to: the L1
     // plate's rate is the difference between two reads, so the ticker is what
-    // makes a rate exist at all.
-    _linkTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    // makes a rate exist at all. Two seconds, not five: a burst then shows up
+    // within a couple of beats the way the task manager's 1 s graph shows it,
+    // instead of averaging five seconds of traffic into one flat figure.
+    _linkTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       ref.read(networkInterfacesProvider.notifier).refresh();
     });
   }
@@ -440,16 +442,20 @@ class _Posture extends ConsumerWidget {
             metrics: <AppStratumMetric>[
               // The live link's two measured rates, both printed even at zero —
               // a measured zero is a reading. With no primary adapter up there
-              // is no link to read, so the rates are omitted, not zeroed.
+              // is no link to read, so the rates are omitted, not zeroed. The
+              // engine counts bytes; the reading is printed in bits (× 8),
+              // because the reference the owner compares a live rate against is
+              // the task manager's graph, which counts bits — a byte rate and
+              // the graph of the same link can never agree.
               if (layer.id == 'L1' && rate != null) ...<AppStratumMetric>[
                 AppStratumMetric(
                   labelKey: 'layer.download',
-                  value: formatBytesPerSecond(rate.receivedBytesPerSecond),
+                  value: formatBitsPerSecond(rate.receivedBytesPerSecond * 8),
                   arrow: '↓',
                 ),
                 AppStratumMetric(
                   labelKey: 'layer.upload',
-                  value: formatBytesPerSecond(rate.sentBytesPerSecond),
+                  value: formatBitsPerSecond(rate.sentBytesPerSecond * 8),
                   arrow: '↑',
                 ),
               ],

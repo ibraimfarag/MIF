@@ -4080,3 +4080,69 @@ re-measure.
 
 **Does not commit us to:** a second perpetual ticker (D-062 stands), animated icons, or
 a wider card than the first screenful can hold.
+
+## D-070 — The card icons move as phases of the shared lap, and live rates print in bits
+
+**Status:** accepted (2026-11-28 — the owner accepted the card design but rejected two
+things: the internet speeds the L1 card prints are "completely wrong", and the icons
+should move. Measured side-by-side, the app's rates do track the OS — 187.4 KB/s on the
+card against Get-NetAdapterStatistics' 172.6 KB/s on the same adapter, burst variance
+explaining the difference. What was wrong was the *unit*: the reference the owner reads
+is Windows' task manager, which counts bits, so a byte rate can never match what he
+sees. And the still icons read as frozen against the same task manager's moving graphs.)
+
+**Decision — live rates in bits.** Live throughput prints in bits
+(`formatBitsPerSecond`, adaptive bps/Kbps/Mbps/Gbps, decimal 1000, the same arithmetic
+and unit ladder as `formatLinkSpeed`): the engine's byte rate × 8 at the call site, so
+the card and the task manager's graph of the same link say the same thing — 172.6 KB/s
+and 1.4 Mbps are one reading in two units, and the graph's unit is the one the owner is
+looking at. The split the format library owns: **rates in bits, volumes in bytes** —
+the received/sent cumulative counters and the link's nominal speed keep their existing
+spellings. The measurement itself is untouched (D-066's honest-zero and measured-only
+rules stand; a measured zero prints `0 bps`). The dashboard's adapter refresh tightens
+from 5 s to 2 s so a burst shows within a beat or two the way the task manager's 1 s
+graph shows it, instead of averaging five seconds into one flat figure.
+
+**Decision — the icons move.** Each of the five card icons carries exactly one moving
+element, and the motion is a *phase of the shared lap*, never a ticker of its own
+(D-062/D-065 stand): the orbit publishes its lap phase through
+`AppLayerDepthScope.phase` (the plumbing the emblem deletion removed, restored), the
+tile reads it at paint time, and the painter places the moving element as a pure
+function of that phase — phase 0 is exactly the pose the icons were drawn and approved
+in, and phase 1 is phase 0. The cadences: the radar's beam sweeps the face once an
+aura cycle (`auraCyclesPerLap` = 30 — the lap is thirty `AppAura.period`s exactly, the
+same fold `radarBeamTurns` used), and the gate's leaf slides a few pixels out and back
+inside one aura cycle — the two layers whose work is traffic check in the loop's own
+rhythm; the sentry's pupil, the lens's scan chord (out-and-back across the glass,
+reaching the far rim) and the beacon's rings breathe once per lap, the slower life of
+the layers that watch.
+
+**The motion is gated on the layer.** The plate derives whether the layer is working
+from its own state word (`appLayerMoving`: `active`/`partial`/`watching` move, read
+through the health ladder's 0.5 boundary; `idle` and `unknown` hold the rest pose) and
+hands it to the tile. A stopped layer's icon does not sweep — an animated radar over a
+layer that is off claims work nobody did, and the safe default for a caller who forgot
+the flag is the still one. Outside a ring (the stacked list under a narrow window)
+there is no lap and no clock, so those cards hold the rest pose too.
+
+**Supersedes.** D-069's "the icons do not move" clause (and D-068's motion budget as it
+read the icons). D-069's card shape, data commitment and the deletion of the emblem
+band and the satellite rig stand untouched. D-062 stands: the aura's loop is still the
+only clock, no card owns a ticker, no light follows a pointer.
+
+**Evidence so far.** Analyzer clean at `--fatal-infos`; formatter boundaries pinned
+(0, 999, 1000, 1e6, 1e9, and the round-past-the-unit guard the byte side already
+carried); phase helpers pinned at 0, half and 1 with the held pose asserted for a
+stopped layer; the orbit test holds the phase publication (one lap returns the phase,
+all five cards read the same one) and the tokens to the 30-cycle fold; the visual gate
+re-renders the dashboard in both modes — at rest (looping off, phase 0) the icons
+draw exactly the pose D-069 approved.
+
+**Honest limits.** The radar and the gate are the only fast-moving elements (one aura
+cycle, ~4 s); the other three breathe over a 120 s lap, so their motion is a slow life
+a reader notices across minutes, not at a glance. A card in the stacked list never
+moves — no lap, no clock — and that is the honest reading, not a defect.
+
+**Does not commit us to:** a second perpetual ticker (D-062 stands), a second moving
+element per icon, or rates printed in bytes anywhere a live reading is compared
+against the task manager.

@@ -100,6 +100,15 @@ class AppStratum {
   final VoidCallback? onTap;
 }
 
+/// Whether a layer's own state word says it is working: `active`, `partial`
+/// and `watching` move; `idle` and `unknown` hold the rest pose (D-070). The
+/// words map onto the health ladder the tone is drawn from (`active` 1,
+/// `watching` 0.75, `partial` 0.5, `idle` 0.1, `unknown` null), and the
+/// boundary between `partial` and `idle` is 0.5 — read here so a card's icon
+/// and its chip can never disagree about the layer: an icon that sweeps while
+/// the chip says idle is claiming work nobody did.
+bool appLayerMoving(AppStratum stratum) => (stratum.health ?? 0) >= 0.5;
+
 /// One stratum drawn on its own: the id, the name, the state and the readings.
 ///
 /// The dashboard's hero ([AppPostureBlock]) lays these out — one reading per
@@ -256,6 +265,7 @@ class AppStratumPlateState extends State<AppStratumPlate> {
                         AppLayerIconTile(
                           layer: appLayerIconOf(id),
                           tone: tone,
+                          running: appLayerMoving(stratum),
                         ),
                         const SizedBox(width: AppSpace.sm),
                         // The id is data, not a state: a quiet label ahead of the

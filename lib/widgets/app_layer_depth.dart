@@ -14,6 +14,7 @@ class AppLayerDepthScope extends InheritedWidget {
   const AppLayerDepthScope({
     super.key,
     required this.groundLoss,
+    required this.phase,
     required super.child,
   });
 
@@ -25,13 +26,27 @@ class AppLayerDepthScope extends InheritedWidget {
   /// at the crest, and reads as it does there.
   final double groundLoss;
 
+  /// Where the ring's own lap stands (0..1), for the card icons that move with
+  /// the lap (D-070) — read at paint time through [phaseOf], the way the ground
+  /// loss is, so the lap rebuilds their tile and never the plate under it.
+  final double phase;
+
   static double of(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<AppLayerDepthScope>()
           ?.groundLoss ??
       0;
 
+  /// The lap phase the mounted scope carries, or 0 outside a ring — the rest
+  /// pose every icon's motion starts from, and the only pose a card outside a
+  /// ring (the stacked list under a narrow window) ever draws.
+  static double phaseOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AppLayerDepthScope>()
+          ?.phase ??
+      0;
+
   @override
   bool updateShouldNotify(AppLayerDepthScope oldWidget) =>
-      oldWidget.groundLoss != groundLoss;
+      oldWidget.groundLoss != groundLoss || oldWidget.phase != phase;
 }

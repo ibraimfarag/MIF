@@ -6530,6 +6530,26 @@ signing certificate respectively), so this is the work that is always available.
       inside the cards, the orbit mounts the card alone, and the crest gate still
       protects the band. Motions in the cards are only hover/focus/press through
       `AppMotion.of` (D-062/D-065 stand).
+- [x] Card follow-ups the owner rejected in review (D-070, done 2026-11-28): **live
+      rates print in bits** — `formatBitsPerSecond` (decimal, the `formatLinkSpeed`
+      ladder, plus the round-past-the-unit guard), fed `bytes × 8` on the L1 card and
+      the Network screen's rate cell, because the owner's reference is the task
+      manager's graph and a byte rate can never match it; volumes stay bytes and the
+      measurement is untouched (D-066 stands, a measured `0` prints as `0 bps`). The
+      dashboard's adapter refresh tightens 5 s → 2 s so a burst shows the way the 1 s
+      graph does. **The five card icons move** — one moving element each, as phases of
+      the shared lap restored through `AppLayerDepthScope.phase`/`phaseOf` (the emblem
+      deletion's plumbing, back): the radar's beam sweeps once an aura cycle (30 to a
+      lap) and the gate's leaf slides out and back inside one; the sentry's pupil, the
+      lens's scan chord (clipped to the glass, reaching the far rim) and the beacon's
+      rings breathe once a lap. Motion is gated on the layer's own state
+      (`appLayerMoving`: active/partial/watching move, idle/unknown hold the rest
+      pose), and a card in the stacked list — no ring, no clock — holds the pose.
+      Measured: flutter tests 451 all green (438 → 451), analyzer clean at
+      `--fatal-infos`, engine 223 tests + clippy release clean (engine untouched), the
+      visual gate's 32 plates byte-identical (phase 0 is the approved drawing), the
+      ledger unchanged, qa report regenerated (241 declared cases, byte_format
+      10 → 14).
 
 ---
 

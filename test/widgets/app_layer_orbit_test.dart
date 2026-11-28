@@ -33,7 +33,10 @@ List<AppStratum> _strata() => <AppStratum>[
           AppStratumMetric(label: 'domains blocked', value: '2'),
         ],
       ),
-      AppStratum(id: 'L3', label: 'Response', status: 'idle', health: 0.7),
+      // The ladder layer_models maps the words onto: `idle` is 0.1 — a health
+      // of 0.7 would make this fixture's own card icon move while its chip
+      // says idle (the thing appLayerMoving exists to prevent).
+      AppStratum(id: 'L3', label: 'Response', status: 'idle', health: 0.1),
       AppStratum(
         id: 'L4',
         label: 'File Engines',
@@ -556,5 +559,43 @@ void main() {
       // heights test above already pins the card as the only thing it holds.
       expect(find.byType(AppLayerIconTile), findsNWidgets(5));
     });
+  });
+
+  testWidgets('the lap publishes its phase to every card, and a lap returns it',
+      (WidgetTester tester) async {
+    // The card icons move as phases of the lap (D-070), so the scope each
+    // plate stands under has to carry the lap's own phase — one clock, all
+    // five cards, never drifting among themselves.
+    double phaseAt(int i) => tester
+        .widget<AppLayerDepthScope>(
+          find
+              .descendant(
+                of: _slot(i),
+                matching: find.byType(AppLayerDepthScope),
+              )
+              .first,
+        )
+        .phase;
+
+    await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
+    await _lapRunning(tester);
+    await tester.pump(AppOrbit.revolution * (1 / 30));
+
+    // One aura cycle in: every card sees the same lap standing in the same
+    // place. At rest the phase is 0 — the pose the icons were drawn in — so a
+    // published phase is what makes any of them move at all.
+    for (int i = 0; i < 5; i++) {
+      expect(phaseAt(i), closeTo(1 / 30, 1e-6),
+          reason: 'place $i does not ride the lap the other cards ride');
+    }
+
+    await tester.pump(AppOrbit.revolution);
+
+    // A whole lap later the phase is where it was: the icons' cycle has no
+    // seam, exactly like the lap it rides.
+    for (int i = 0; i < 5; i++) {
+      expect(phaseAt(i), closeTo(1 / 30, 1e-6),
+          reason: 'a lap did not bring place $i back to its own phase');
+    }
   });
 }

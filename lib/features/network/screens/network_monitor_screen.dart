@@ -659,13 +659,15 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
 
   /// The rate cell: both directions, or the dash that says "no second read yet".
   /// The arrows are glyphs, so they need no translation and read the same way
-  /// round either.
+  /// round either. Live rates print in bits (× 8 — the task manager's unit, the
+  /// reference a live rate is compared against); the received/sent columns keep
+  /// their byte counters.
   Widget _rateCell(InterfaceThroughput? rate) {
     if (rate == null) {
       return _mono(context.tr('network.interfaceUnknown'), AppColors.muted);
     }
-    final down = formatBytesPerSecond(rate.receivedBytesPerSecond);
-    final up = formatBytesPerSecond(rate.sentBytesPerSecond);
+    final down = formatBitsPerSecond(rate.receivedBytesPerSecond * 8);
+    final up = formatBitsPerSecond(rate.sentBytesPerSecond * 8);
     return _mono('↓ $down  ↑ $up', AppColors.text);
   }
 

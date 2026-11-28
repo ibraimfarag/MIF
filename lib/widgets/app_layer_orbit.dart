@@ -474,6 +474,7 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                 ];
                 Widget node(int i) => _OrbitNode(
                       depth: depths[i],
+                      phase: phase,
                       child: plates[i],
                     );
                 return Stack(
@@ -556,11 +557,17 @@ Color _toneOf(AppStratum stratum) {
 class _OrbitNode extends StatelessWidget {
   const _OrbitNode({
     required this.depth,
+    required this.phase,
     required this.child,
   });
 
   /// -1 at the bottom of the ring, 1 at the top, 0 beside the shield.
   final double depth;
+
+  /// Where the ring's own lap stands, handed to the card icons that move with
+  /// it (D-070). The lap's raw phase, not the RTL-negated one: the phase is a
+  /// clock, not a direction, and a sweep reads the same either way round.
+  final double phase;
 
   final Widget child;
 
@@ -576,6 +583,7 @@ class _OrbitNode extends StatelessWidget {
     return RepaintBoundary(
       child: AppLayerDepthScope(
         groundLoss: (1 - _behindInk) * cue,
+        phase: phase,
         child: Transform.scale(
           scale: 1 + (_behindScale - 1) * cue,
           child: child,

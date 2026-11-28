@@ -55,6 +55,37 @@ void main() {
     });
   });
 
+  group('formatBitsPerSecond', () {
+    test('spells the unit ladder in decimal, the way the task manager does', () {
+      expect(formatBitsPerSecond(0), '0 bps');
+      expect(formatBitsPerSecond(999), '999 bps');
+      expect(formatBitsPerSecond(1000), '1.0 Kbps');
+      expect(formatBitsPerSecond(1500), '1.5 Kbps');
+      expect(formatBitsPerSecond(1000000), '1.0 Mbps');
+      expect(formatBitsPerSecond(1000000000), '1.0 Gbps');
+      expect(formatBitsPerSecond(1000000000000), '1.0 Tbps');
+    });
+
+    test('a byte rate times eight prints the figure the task manager shows', () {
+      // The side-by-side that decided the unit: Get-NetAdapterStatistics
+      // reported 172.6 KB/s down on the same link the card printed for. Times
+      // eight and spelled in decimal, both say the same thing.
+      expect(formatBitsPerSecond(172600 * 8), '1.4 Mbps');
+    });
+
+    test('never prints 1000.0 of a unit it should have left', () {
+      // One bit under a megabit: the naive divide-and-round says "1000.0 Kbps",
+      // which reads as a bug. The unit steps up instead, the same guard the
+      // byte counters carry one power of ten lower.
+      expect(formatBitsPerSecond(999999), '1.0 Mbps');
+      expect(formatBitsPerSecond(999999999), '1.0 Gbps');
+    });
+
+    test('a negative rate is a bug, not a measurement', () {
+      expect(() => formatBitsPerSecond(-1), throwsAssertionError);
+    });
+  });
+
   group('formatLinkSpeed', () {
     test('absent is null, never zero', () {
       // The engine sends 0 for "the stack did not report one". A card that
