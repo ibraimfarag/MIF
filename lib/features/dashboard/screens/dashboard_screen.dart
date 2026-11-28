@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mics_app/core/format/bytes.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/audit_models.dart';
 import 'package:mics_app/models/layer_models.dart';
+import 'package:mics_app/models/network_models.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/widgets/widgets.dart';
 
@@ -57,17 +59,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ref.read(layerPostureProvider.notifier).refresh();
       }
     });
+    // The adapter table refreshes on its own cadence, and it has to: the L1
+    // plate's rate is the difference between two reads, so the ticker is what
+    // makes a rate exist at all.
+    _linkTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      ref.read(networkInterfacesProvider.notifier).refresh();
+    });
   }
 
   ProviderSubscription? _engineSub;
   ProviderSubscription? _auditSub;
   Timer? _retryTimer;
+  Timer? _linkTimer;
 
   @override
   void dispose() {
     _retryTimer?.cancel();
     _engineSub?.close();
     _auditSub?.close();
+    _linkTimer?.cancel();
     super.dispose();
   }
 
@@ -405,9 +415,22 @@ class _Posture extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final LayerPostureState posture = ref.watch(layerPostureProvider);
+    final NetworkInterfacesState link = ref.watch(networkInterfacesProvider);
+    // The primary link: the first real adapter the table reports, in the table's
+    // own order. Its reading drives the L1 rig's beacon and the rate figure.
+    NetworkInterfaceCounters? primary;
+    for (final row in link.interfaces) {
+      if (row.operational && !row.loopback) {
+        primary = row;
+        break;
+      }
+    }
+    final InterfaceThroughput? rate =
+        primary == null ? null : link.throughput[primary.name];
     return AppPostureBlock(
       score: report.score,
       captionKey: 'score.title',
+      l1Pace: primary?.utilization(rate) ?? 0,
       strata: <AppStratum>[
         for (final LayerPosture layer in posture.layers)
           AppStratum(
@@ -415,7 +438,9 @@ class _Posture extends ConsumerWidget {
             labelKey: 'layer.${layer.id.toLowerCase()}',
             statusKey: layer.state.statusKey,
             health: layer.health,
-            figure: layer.figure,
+            figure: layer.id == 'L1' && rate != null
+                ? _rateFigure(rate)
+                : layer.figure,
             onTap: () => context.go(_layerRoute(layer.id)),
           ),
       ],
@@ -429,6 +454,15 @@ class _Posture extends ConsumerWidget {
               : null,
     );
   }
+}
+
+/// The L1 plate's live figure: the dominant direction's rate, with the arrow
+/// naming it. A measured zero is still shown - it is a reading, not an absence.
+String _rateFigure(InterfaceThroughput rate) {
+  if (rate.receivedBytesPerSecond >= rate.sentBytesPerSecond) {
+    return '↓ ${formatBytesPerSecond(rate.receivedBytesPerSecond)}';
+  }
+  return '↑ ${formatBytesPerSecond(rate.sentBytesPerSecond)}';
 }
 
 /// Where a layer's state comes from, and so where a tap on its plate lands: L1

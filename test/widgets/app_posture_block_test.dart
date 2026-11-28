@@ -235,4 +235,42 @@ void main() {
     expect(dial.center.dy, closeTo(column.center.dy, 1));
     expect(dial.center.dx, lessThan(block.center.dx));
   });
+
+  group('the L1 link reading (D-068)', () {
+    testWidgets('the L1 plate carries the measured rate as its figure', (
+      WidgetTester tester,
+    ) async {
+      final List<AppStratum> strata = _strata();
+      strata[0] = AppStratum(
+        id: 'L1',
+        label: 'Network Gate',
+        status: 'active',
+        health: 0.9,
+        figure: '↓ 9.0 MB/s',
+      );
+      await pumpHarness(
+        tester,
+        AppPostureBlock(
+          score: 74,
+          caption: 'score',
+          verdict: 'protected',
+          strata: strata,
+          l1Pace: 0.5,
+        ),
+        surface: const Size(1000, 520),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('↓ 9.0 MB/s'), findsOneWidget);
+    });
+
+    testWidgets('no reading yet leaves the posture figure alone', (
+      WidgetTester tester,
+    ) async {
+      await pumpHarness(tester, _block(), surface: const Size(1000, 520));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('MB/s'), findsNothing);
+    });
+  });
 }

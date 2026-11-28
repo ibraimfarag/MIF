@@ -73,6 +73,7 @@ class AppPostureBlock extends StatelessWidget {
     this.ringSize = _heroRingSize,
     this.strokeWidth = AppSpace.lg,
     this.spacing = AppSpace.md,
+    this.l1Pace = 0,
   }) : assert(strata.length == 5, 'the posture block is the five layers, L1–L5');
 
   /// 0..100. The ring clamps what it is given, so a bad number can not blank the
@@ -107,6 +108,10 @@ class AppPostureBlock extends StatelessWidget {
   /// the ring.
   final double spacing;
 
+  /// The L1 link's measured utilization (0..1), painted into the rig's beacon
+  /// when the layers ride the ring. Zero is a resting or unmeasured link.
+  final double l1Pace;
+
   @override
   Widget build(BuildContext context) {
     final Widget ring = AppScoreRing(
@@ -140,7 +145,12 @@ class AppPostureBlock extends StatelessWidget {
         final double room = constraints.maxWidth / reader;
         final Widget layers;
         if (room >= AppBreak.compact) {
-          layers = AppLayerOrbit(ring: ring, strata: strata, ringSize: ringSize);
+          layers = AppLayerOrbit(
+            ring: ring,
+            strata: strata,
+            ringSize: ringSize,
+            l1Pace: l1Pace,
+          );
         } else {
           final Widget cards = _cards(context, strata);
           layers = room >= _sideBySideWidth

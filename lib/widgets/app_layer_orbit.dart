@@ -140,6 +140,7 @@ class AppLayerOrbit extends StatefulWidget {
     required this.ring,
     required this.strata,
     this.ringSize = AppSpace.giant * 5,
+    this.l1Pace = 0,
   }) : assert(
          strata.length == _angles.length,
          'the orbit is the five layers, L1–L5',
@@ -154,6 +155,10 @@ class AppLayerOrbit extends StatefulWidget {
   /// The shield's side, in pixels. The ellipse is built out from it, so the block
   /// and the orbit agree about how much room the centre takes.
   final double ringSize;
+
+  /// The L1 link's measured utilization (0..1), painted into the L1 rig's
+  /// beacon. Zero is a resting or unmeasured link.
+  final double l1Pace;
 
   /// How much of its run wire [i] has drawn out at [phase]: 1 out at its plate,
   /// down to `1 - [AppOrbit.wireRetract]` at the far end of the swing.
@@ -411,6 +416,7 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                     ? AppLayerSatellite(
                         stratum: ordered[i],
                         tone: _toneOf(ordered[i]),
+                        pace: widget.l1Pace,
                       )
                     : AppStratumPlate(stratum: ordered[i]),
               ),

@@ -50,6 +50,7 @@ class AppLayerSatellite extends StatelessWidget {
     super.key,
     required this.stratum,
     required this.tone,
+    this.pace = 0,
   });
 
   /// The layer to draw — handed straight to [AppStratumPlate], since this widget
@@ -60,12 +61,18 @@ class AppLayerSatellite extends StatelessWidget {
   /// in it too, at the inks above.
   final Color tone;
 
+  /// The share of this link's own nominal capacity the last measured rate used
+  /// (0..1) - the beacon's halo is the one thing it moves, and it moves no
+  /// geometry. Zero is a resting link, and the default, because a rate exists
+  /// only from a second read on.
+  final double pace;
+
   @override
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        _Rig(tone: tone),
+        _Rig(tone: tone, pace: pace),
         AppStratumPlate(stratum: stratum),
         // Nothing, at the rig's height: the plate — not the rig — is what is centred
         // on its point on the track.
@@ -85,16 +92,20 @@ class AppLayerSatellite extends StatelessWidget {
 /// its tone moves toward the page, so a rig on the far side recedes with the plate it
 /// stands on while the words on that plate stay at full ink.
 class _Rig extends StatelessWidget {
-  const _Rig({required this.tone});
+  const _Rig({required this.tone, required this.pace});
 
   final Color tone;
+
+  /// The measured utilization, painted into the beacon's halo - see
+  /// [_RigPainter.pace].
+  final double pace;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: _rigWidth,
     height: _rigHeight,
     child: CustomPaint(
-      painter: _RigPainter(tone: tone, loss: AppLayerDepthScope.of(context)),
+      painter: _RigPainter(tone: tone, loss: AppLayerDepthScope.of(context), pace: pace),
     ),
   );
 }
@@ -107,12 +118,17 @@ class _Rig extends StatelessWidget {
 /// is what lets four hairlines and two washes be read as a satellite rather than as
 /// a diagram.
 class _RigPainter extends CustomPainter {
-  const _RigPainter({required this.tone, required this.loss});
+  const _RigPainter({required this.tone, required this.loss, required this.pace});
 
   final Color tone;
 
   /// How far the node has been set back on the ring — see [AppLayerDepthScope].
   final double loss;
+
+  /// The measured utilization (0..1), from the same reading the rate text came
+  /// from. It moves the beacon's halo, and nothing's geometry: a busier link is
+  /// a brighter beacon, not a bigger satellite.
+  final double pace;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -138,10 +154,12 @@ class _RigPainter extends CustomPainter {
     const double beacon = 4;
 
     // The beacon's halo, under everything: the rig's light lands on the dish.
+    // Its brightness is the one thing the measured utilization moves - the link
+    // working is the beacon working, and no part of the drawing grows for it.
     canvas.drawCircle(
       Offset(cx, beacon),
       3.4,
-      Paint()..color = cued.withValues(alpha: _haloInk),
+      Paint()..color = cued.withValues(alpha: _haloInk + pace * 0.36),
     );
 
     // The mast, from the dish's seat down to the plate, through the strut.
