@@ -53,9 +53,14 @@ double scanReachAt(double lapPhase) {
 /// plate announces is the blocked-domain count, and nothing is plotted as an
 /// "attack" - no such feed exists.
 class AppLayerRadar extends StatelessWidget {
-  const AppLayerRadar({super.key, required this.tone});
+  const AppLayerRadar({super.key, required this.tone, required this.running});
 
   final Color tone;
+
+  /// Whether this layer is actually on. The emblem draws the same shape either
+  /// way - what changes is the motion - because a moving radar over a stopped
+  /// layer would be claiming work nobody did.
+  final bool running;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -66,6 +71,7 @@ class AppLayerRadar extends StatelessWidget {
             tone: tone,
             loss: AppLayerDepthScope.of(context),
             phase: AppLayerDepthScope.phaseOf(context),
+            running: running,
           ),
         ),
       );
@@ -74,9 +80,12 @@ class AppLayerRadar extends StatelessWidget {
 /// L3's sentry: a tower whose eye breathes once per lap. The eye's ink is the
 /// pulse; nothing about the tower moves.
 class AppLayerSentry extends StatelessWidget {
-  const AppLayerSentry({super.key, required this.tone});
+  const AppLayerSentry({super.key, required this.tone, required this.running});
 
   final Color tone;
+
+  /// Whether this layer is actually on - see [AppLayerRadar.running].
+  final bool running;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -87,6 +96,7 @@ class AppLayerSentry extends StatelessWidget {
             tone: tone,
             loss: AppLayerDepthScope.of(context),
             phase: AppLayerDepthScope.phaseOf(context),
+            running: running,
           ),
         ),
       );
@@ -95,9 +105,12 @@ class AppLayerSentry extends StatelessWidget {
 /// L4's lens: a surface the scan runs along, with the beam crossing it and a
 /// faint band travelling with the beam, out and back over the lap.
 class AppLayerLens extends StatelessWidget {
-  const AppLayerLens({super.key, required this.tone});
+  const AppLayerLens({super.key, required this.tone, required this.running});
 
   final Color tone;
+
+  /// Whether this layer is actually on - see [AppLayerRadar.running].
+  final bool running;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -108,6 +121,7 @@ class AppLayerLens extends StatelessWidget {
             tone: tone,
             loss: AppLayerDepthScope.of(context),
             phase: AppLayerDepthScope.phaseOf(context),
+            running: running,
           ),
         ),
       );
@@ -115,9 +129,12 @@ class AppLayerLens extends StatelessWidget {
 
 /// L5's beacon: a mast whose lamp and glow breathe once per lap.
 class AppLayerBeacon extends StatelessWidget {
-  const AppLayerBeacon({super.key, required this.tone});
+  const AppLayerBeacon({super.key, required this.tone, required this.running});
 
   final Color tone;
+
+  /// Whether this layer is actually on - see [AppLayerRadar.running].
+  final bool running;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -128,6 +145,7 @@ class AppLayerBeacon extends StatelessWidget {
             tone: tone,
             loss: AppLayerDepthScope.of(context),
             phase: AppLayerDepthScope.phaseOf(context),
+            running: running,
           ),
         ),
       );
@@ -140,11 +158,16 @@ class _RadarPainter extends CustomPainter {
     required this.tone,
     required this.loss,
     required this.phase,
+    required this.running,
   });
 
   final Color tone;
   final double loss;
   final double phase;
+
+  /// The motion terms below are multiplied by this, so a stopped layer's emblem
+  /// holds its beam instead of sweeping.
+  final bool running;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -177,7 +200,7 @@ class _RadarPainter extends CustomPainter {
     // The beam: one radius, at the angle the lap phase gives it. A line rather
     // than a fan, because a fan that wide would read as a wedge of light rather
     // than as a direction being swept.
-    final double angle = math.pi + radarBeamTurns(phase) * math.pi;
+    final double angle = math.pi + radarBeamTurns(running ? phase : 0) * math.pi;
     canvas.drawLine(
       centre,
       centre + Offset(math.cos(angle) * radius, math.sin(angle) * radius),
@@ -200,11 +223,15 @@ class _SentryPainter extends CustomPainter {
     required this.tone,
     required this.loss,
     required this.phase,
+    required this.running,
   });
 
   final Color tone;
   final double loss;
   final double phase;
+
+  /// The motion terms below are multiplied by this - see [_RadarPainter.running].
+  final bool running;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -243,7 +270,7 @@ class _SentryPainter extends CustomPainter {
     // The eye, at the head: its ink breathes with the lap. A guard that is
     // watching is the eye being lit; a layer that is off stays dark (the plate's
     // own word says which is which).
-    final double breath = breathAt(phase);
+    final double breath = running ? breathAt(phase) : 0;
     canvas.drawCircle(
       Offset(cx, head - 2),
       2.6,
@@ -268,11 +295,15 @@ class _LensPainter extends CustomPainter {
     required this.tone,
     required this.loss,
     required this.phase,
+    required this.running,
   });
 
   final Color tone;
   final double loss;
   final double phase;
+
+  /// The motion terms below are multiplied by this - see [_RadarPainter.running].
+  final bool running;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -291,19 +322,16 @@ class _LensPainter extends CustomPainter {
     canvas.drawLine(Offset(left, midY), Offset(right, midY), ink(0.30));
     canvas.drawLine(Offset(left, midY - 3), Offset(left, midY + 3), ink(0.35));
 
-    // The beam: where the scan has reached, out and back over the lap.
-    final double x = left + (right - left) * scanReachAt(phase);
+    // The beam: where the scan has reached, out and back over the lap - and the
+    // beam moves only while the layer is actually on. A stopped scanner's beam
+    // rests at the start; it does not sweep a scan nobody ran.
+    final double x = running
+        ? left + (right - left) * scanReachAt(phase)
+        : left;
     canvas.drawLine(
       Offset(x, midY - 5),
       Offset(x, midY + 5),
       ink(0.55, 1.4),
-    );
-    // The band the beam has covered, fading toward where it started: what the
-    // scan covered, not a decoration.
-    canvas.drawLine(
-      Offset(left, midY - 8),
-      Offset(x, midY - 8),
-      ink(0.14),
     );
   }
 
@@ -319,11 +347,15 @@ class _BeaconPainter extends CustomPainter {
     required this.tone,
     required this.loss,
     required this.phase,
+    required this.running,
   });
 
   final Color tone;
   final double loss;
   final double phase;
+
+  /// The motion terms below are multiplied by this - see [_RadarPainter.running].
+  final bool running;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -337,7 +369,7 @@ class _BeaconPainter extends CustomPainter {
     final double cx = size.width / 2;
     final double base = size.height;
     final double lampY = 8;
-    final double breath = breathAt(phase);
+    final double breath = running ? breathAt(phase) : 0;
 
     // The mast, leaning the way a command-post mast leans, and its foot.
     canvas.drawLine(

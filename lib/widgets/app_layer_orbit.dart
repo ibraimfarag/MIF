@@ -415,19 +415,19 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                 // with the mast that ties it to the track and the beacon at its foot.
                 child: switch (ordered[i].id) {
                   'L2' => _markNode(
-                      emblem: AppLayerRadar(tone: _toneOf(ordered[i])),
+                      emblem: AppLayerRadar(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
                       stratum: ordered[i],
                     ),
                   'L3' => _markNode(
-                      emblem: AppLayerSentry(tone: _toneOf(ordered[i])),
+                      emblem: AppLayerSentry(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
                       stratum: ordered[i],
                     ),
                   'L4' => _markNode(
-                      emblem: AppLayerLens(tone: _toneOf(ordered[i])),
+                      emblem: AppLayerLens(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
                       stratum: ordered[i],
                     ),
                   'L5' => _markNode(
-                      emblem: AppLayerBeacon(tone: _toneOf(ordered[i])),
+                      emblem: AppLayerBeacon(tone: _toneOf(ordered[i]), running: _layerRunning(ordered[i])),
                       stratum: ordered[i],
                     ),
                   _ => AppLayerSatellite(
@@ -611,6 +611,11 @@ Widget _markNode({required Widget emblem, required AppStratum stratum}) =>
         const SizedBox(height: appLayerMarkHeight),
       ],
     );
+
+
+/// Whether a layer is actually on: its own health is what its plate and its
+/// emblem go by. `null` (nothing has reported) and 0 (off) both stand still.
+bool _layerRunning(AppStratum stratum) => (stratum.health ?? 0) > 0;
 
 /// Centres the ring on the box and each node on its point on the ellipse.
 ///
