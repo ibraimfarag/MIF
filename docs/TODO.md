@@ -6515,11 +6515,16 @@ signing certificate respectively), so this is the work that is always available.
 - [x] `net.interfaces` data layer: model + provider + the rate derived from the delta
       between two reads and the real elapsed time (D-066) — landed 2026-11-27 with the
       engine's counters, the bytes/rate formatter and the adapter table on the Network
-      screen's third segment (see the Done log).
-- [ ] Network-speed layer cards: five per-layer cards in `lib/widgets/app_layer_*.dart`,
-      each with its own drawn identity, over that data layer. The ring/orbit layer cards
-      already in the tree are uncommitted work. Waiting on the owner's reading of the
-      five-card visual spec.
+      screen's third segment (see the Done log). L1's card followed the same day: the
+      rig's beacon burns with the measured utilization and the plate's figure carries
+      the dominant direction's rate (commit after `bef8732`).
+- [ ] Network-speed layer cards, L2 → L5: one bespoke card per commit over that data
+      layer — the radar sweep (L2: the beam is the layer's clock, the figure is the
+      blocked-domain count, no invented attack feed), the sentry's eye (L3: a pulse on
+      real kernel events, instant on ETW), the scanning lens (L4: the schedule and the
+      last run are the figures), and the beacon (L5: the incident count). Motion is a
+      phase of the aura's one loop or the ring's lap (D-062/D-065/D-068), and the
+      painter reads the phase through the depth-scope pattern rather than a rebuild.
 
 ---
 

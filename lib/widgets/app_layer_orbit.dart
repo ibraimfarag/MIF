@@ -462,8 +462,11 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                   for (final int i in byDepth)
                     if (depths[i] <= 0) i,
                 ];
-                Widget node(int i) =>
-                    _OrbitNode(depth: depths[i], child: plates[i]);
+                Widget node(int i) => _OrbitNode(
+                      depth: depths[i],
+                      phase: phase,
+                      child: plates[i],
+                    );
                 return Stack(
                   clipBehavior: Clip.none,
                   children: <Widget>[
@@ -542,10 +545,18 @@ Color _toneOf(AppStratum stratum) {
 /// every word at full ink. And a [RepaintBoundary], so a plate's row of text is not
 /// re-recorded sixty times a second to be redrawn at a value it already had.
 class _OrbitNode extends StatelessWidget {
-  const _OrbitNode({required this.depth, required this.child});
+  const _OrbitNode({
+    required this.depth,
+    required this.phase,
+    required this.child,
+  });
 
   /// -1 at the bottom of the ring, 1 at the top, 0 beside the shield.
   final double depth;
+
+  /// Where the ring's own lap stands, handed to the emblems that move with it.
+  final double phase;
+
   final Widget child;
 
   @override
@@ -560,6 +571,7 @@ class _OrbitNode extends StatelessWidget {
     return RepaintBoundary(
       child: AppLayerDepthScope(
         groundLoss: (1 - _behindInk) * cue,
+        phase: phase,
         child: Transform.scale(
           scale: 1 + (_behindScale - 1) * cue,
           child: child,
