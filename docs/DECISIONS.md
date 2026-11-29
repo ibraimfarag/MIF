@@ -4146,3 +4146,91 @@ moves — no lap, no clock — and that is the honest reading, not a defect.
 **Does not commit us to:** a second perpetual ticker (D-062 stands), a second moving
 element per icon, or rates printed in bytes anywhere a live reading is compared
 against the task manager.
+
+## D-072 — The tray menu is drawn by the app, and neither click leaves Dart
+
+**Status:** accepted (2026-11-28 — the owner asked that a right click and a left
+click both open a *customized* menu rather than Windows' own).
+
+**Context.** D-064 settled what the tray menu *says* and could not settle what it
+*looks like*, because the app does not draw it: `tray_manager` builds it with
+`AppendMenuW`, which renders labels, separators and check marks and nothing else
+(measured 2026-11-08 in the plugin's `windows\tray_manager_plugin.cpp`). That made
+the menu the one tray surface the design system could not reach — no token, no
+type scale, no icon, and Windows' own colours standing next to an app that has a
+dark and a light theme of its own.
+
+Two things in the same pinned plugin (`tray_manager 0.5.2`) say a styled menu is
+reachable without a new dependency. `getBounds()` returns the icon's real
+rectangle through `Shell_NotifyIconGetRect` (`tray_manager_plugin.cpp:367-397`);
+and `onTrayIconMouseDown` (WM_LBUTTONUP) and `onTrayIconRightMouseDown`
+(WM_RBUTTONUP) are delivered to Dart whether or not a context menu happens to be
+registered. `_anchor()` in `tray_panel.dart` already reads `getBounds()` and
+already falls back to the work area's bottom-right corner, so the placement this
+needs exists.
+
+**Decision.** The menu becomes a Flutter surface in the app's own window, the
+panel's sibling, and `setContextMenu`/`popUpContextMenu` stop being called. Both
+clicks open it; nothing about the icon's left button goes back to being "no menu".
+
+*It is the same menu, restyled rather than reinvented.* The six keys D-064 fixed
+are still the six keys — `guard`, `dnd`, `background`, `show`, `panel`, `quit` —
+and it is still built on every open, because a menu built at boot says what was
+true at boot. What changes is the drawing: two state lines, a separator, the three
+switches, a separator, then `Open MI CS`, `Open tray panel`, `Quit`.
+
+*The data and the actions keep their file; only the rendering moves.*
+`TrayMenuState`, `readTrayMenuState()`, the six key constants and
+`TrayMenuActions.run()` are untouched in `tray_menu.dart`; `buildTrayMenu()`, the
+one function that returned `Menu`/`MenuItem`, is deleted. Every item still lands on
+the `TrayPanelController` method the panel's own control calls, so a switch here
+and a switch there cannot drift apart (D-064's reason, still the reason).
+
+*One window, three states.* `TrayPanelState` gains a surface — closed, menu, panel
+— with `open` kept as a derived getter so every existing reader of it keeps
+working. The two surfaces cannot be on screen together because there is one
+window; `Open tray panel` inside the menu swaps it in place, which is the same
+thing `shell.tray.panel` did from the native menu.
+
+*The menu is sized with slack and scrolls if it is short.* The panel's 392×486 was
+measured against a built screen; the menu's 340×430 is derived from six rows and
+has not been read off a screen yet, so its column is scrollable rather than
+clipped — an estimate that is 20 px short should look plain, not broken.
+
+**Supersedes.** D-040's "the native menu stays on the right click as the fallback"
+and D-064's reading of the menu as an `AppendMenuW` surface — both were decided
+because the app could not draw there, and it can. D-064's *substance* survives
+whole: built when it opens, state read from the engine rather than at boot, the
+six keys, one behaviour behind two surfaces, and the panel reached as an item
+rather than from a stray click. D-053's copy rule stands too: every label comes
+from the `shell.tray.*` pack (`shell.tray.close` is reused for the menu's ✕,
+because the affordance is the same one in both surfaces).
+
+**Evidence so far.** Analyzer clean at `--fatal-infos`; `tray_menu.dart` no longer
+references `tray_manager`'s menu API at all; the menu tests watch the
+`tray_manager` channel and hold that `setContextMenu`/`popUpContextMenu` are never
+sent; the four claims D-064's tests made are re-made against the widget tree
+(state lines from the engine, the switches mirror them, the menu follows Settings'
+language, every key lands on its controller method); `TrayPanelState`'s surface is
+pinned to closed/menu/panel and `open` to its derivation.
+
+**Honest limits.** A Flutter window is not an OS menu and does not inherit what
+one gets for free: dismissal is the app's own `onWindowBlur` and `Escape` (both
+already wired for the panel), keyboard navigation between items is *not*
+implemented, and screen readers see a window, not a `MENU` role. The placement
+still rests on `getBounds()`, which divides physical pixels by
+`devicePixelRatio` and ignores negative coordinates — right on the single
+monitor and the single DPI this app has been measured on, and the work-area
+fallback (the corner Windows' own flyouts use) is the answer everywhere else, as
+it already was for the panel. Both lookups behind that placement — the display
+and the icon — are given 150 ms: a plugin channel that never answers parks its
+caller for good, and a click on the tray icon has to end with a surface on screen
+either way (measured 2026-11-29, when a test that awaited the opening never
+finished because `screen_retriever` was answering nothing). The native menu
+appeared at the pointer; this one
+appears against the icon, so a user who relied on the pointer position will notice
+the move.
+
+**Does not commit us to:** keyboard navigation (a real gap, not a promise), a
+custom-drawn menu anywhere else, deleting the panel or folding it into the menu,
+or any new string — the twenty-one `shell.tray.*` keys cover every label.

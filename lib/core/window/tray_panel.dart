@@ -1,22 +1,27 @@
-// The tray's styled surface (row 15, D-040, D-064).
+// The tray's styled surfaces (row 15, D-040, D-064, D-072).
 //
-// Windows draws the native tray menu with `AppendMenuW`: labels, separators and
+// Windows draws its own tray menu with `AppendMenuW`: labels, separators and
 // check marks, and nothing else — no icons, no colours, no typography (measured
 // 2026-11-08 in `tray_manager`'s own C++). So "styled" and "native menu" cannot
-// both be true, and the styled surface has to be Flutter's.
+// both be true, and a styled menu has to be Flutter's. There are two things a
+// click on the icon can ask for, and both are drawn here: the menu, which is
+// six rows and answers "what is happening"; and the panel, which is the rest of
+// the block — firewall posture, and the guard's rules and last events.
 //
-// It is the *same window*, resized and moved above the notification area,
+// They are the *same window*, resized and moved above the notification area,
 // rather than a second one: one process, one Flutter engine, one Riverpod
-// container, so the panel reads the very providers the screens do (guard,
-// firewall, connections, settings) and is live without any syncing. A second
-// window would need another engine and another container to say the same thing.
+// container, so both read the very providers the screens do (guard, firewall,
+// connections, settings) and are live without any syncing. A second window
+// would need another engine and another container to say the same thing — and
+// because there is one window, only one of the two can be on screen, which is
+// why the menu's own "Open tray panel" swaps the surface rather than stacking.
 //
-// The native menu (`tray_menu.dart`) is where a click on the icon goes, and it
-// says the two numbers this panel's first row says — guard state, connection
-// count — so a click that wanted one of those gets it without a window opening
-// over the screen. What is left to the panel is the rest of the block: firewall
-// posture, and the guard's rules and last events.
+// The menu's *content* is not here: its data, its keys and what each item does
+// live in `tray_menu.dart`, and the widget that draws it does too, so that the
+// two files do not import each other (D-072). What this file owns is the window
+// the content appears in.
 import 'dart:io' show exit;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,11 +39,34 @@ import 'package:screen_retriever/screen_retriever.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
-/// Whether the window is showing the tray panel instead of the app.
-class TrayPanelState {
-  const TrayPanelState({this.open = false});
+/// Which tray surface the window is showing instead of the app.
+///
+/// Three states rather than a flag, because the window is borrowed by two
+/// different surfaces and "open" (D-040) stopped being able to say which one
+/// the moment a click could ask for the menu instead of the panel (D-072).
+enum TraySurface {
+  /// The app itself, in its own size and place.
+  closed,
 
-  final bool open;
+  /// The icon's menu: two state lines, three switches, three actions.
+  menu,
+
+  /// The panel: the same state, plus firewall posture and the guard's rules.
+  panel,
+}
+
+/// Which tray surface the window is showing instead of the app.
+class TrayPanelState {
+  const TrayPanelState({this.surface = TraySurface.closed});
+
+  final TraySurface surface;
+
+  /// Whether *a* tray surface is up. Kept as a getter rather than a field
+  /// because the blur handler and the window wiring ask that question — "is the
+  /// app showing something of the tray's" — and not "which one".
+  bool get open => surface != TraySurface.closed;
+
+  bool get menu => surface == TraySurface.menu;
 }
 
 /// Opens, closes and anchors the panel, and owns what "quit" means.
@@ -52,35 +80,83 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   static const Size panelSize = Size(392, 486);
   static const Size panelMinimumSize = Size(360, 420);
 
+  /// The menu's shape, in logical pixels: two state lines, three switches and
+  /// three actions, which is one narrow column rather than the panel's block.
+  ///
+  /// Unlike [panelSize], this number has not been read off a built screen yet —
+  /// it is derived from six rows and their gaps. It therefore carries slack, and
+  /// `TrayMenu` scrolls if it is short, so a wrong estimate looks plain rather
+  /// than clipped (D-072).
+  static const Size menuSize = Size(340, 430);
+  static const Size menuMinimumSize = Size(300, 360);
+
   /// What the app window was before the panel borrowed it (D-040): the panel is
   /// the same window, so the app's size and place have to come back untouched.
   static const Size appMinimumSize = Size(1100, 700);
   Size? _appSize;
   Offset? _appPosition;
 
+  /// How long a platform lookup may take before a surface is placed without it.
+  ///
+  /// Both lookups behind [_anchor] go over a plugin channel, and a channel that
+  /// never answers parks its caller for good — which in a click on the tray icon
+  /// means a menu that never opens. Answering calls take microseconds, so this
+  /// budget is only ever reached when there is no answer coming, and then the
+  /// documented fallback is the right result (D-072).
+  static const Duration _lookupBudget = Duration(milliseconds: 150);
+
   @override
   TrayPanelState build() => const TrayPanelState();
 
   /// Shows the panel above the notification area.
+  ///
+  /// A no-op only while the panel is *already* the surface: called with the menu
+  /// up — which is what the menu's "Open tray panel" row does — it replaces the
+  /// menu rather than returning, because there is one window and the panel is a
+  /// bigger answer to the same click (D-072).
   Future<void> open() async {
-    if (state.open) return;
+    if (state.surface == TraySurface.panel) return;
+    if (!state.open) await _rememberAppWindow();
+    state = const TrayPanelState(surface: TraySurface.panel);
+    await _applySurface(panelSize, panelMinimumSize);
+  }
+
+  /// Shows the icon's menu above the notification area.
+  ///
+  /// Same window, same order as [open]: the surface is named first, so the
+  /// resize is never what makes the app's own UI appear at menu size.
+  Future<void> openMenu() async {
+    if (state.surface == TraySurface.menu) return;
+    if (!state.open) await _rememberAppWindow();
+    state = const TrayPanelState(surface: TraySurface.menu);
+    await _applySurface(menuSize, menuMinimumSize);
+  }
+
+  /// What the app window was before a tray surface borrowed it, so it can be put
+  /// back exactly: the surfaces are the same window, not a second one.
+  Future<void> _rememberAppWindow() async {
     _appSize = await _safe(() => windowManager.getSize());
     _appPosition = await _safe(() => windowManager.getPosition());
-    // Content first: the panel is painted before the window is resized, so the
-    // resize is never what makes the app's own UI appear at panel size.
-    state = const TrayPanelState(open: true);
-    await _safe(() => windowManager.setMinimumSize(panelMinimumSize));
+  }
+
+  /// Shapes the borrowed window into [size] and puts it over the tray icon.
+  ///
+  /// The surface's content is already in the tree when this runs, which is the
+  /// order that matters: the resize must never be what makes the app's own UI
+  /// appear at the surface's size.
+  Future<void> _applySurface(Size size, Size minimum) async {
+    await _safe(() => windowManager.setMinimumSize(minimum));
     await _safe(() => windowManager.setResizable(false));
     await _safe(() => windowManager.setAlwaysOnTop(true));
     await _safe(() => windowManager.setSkipTaskbar(true));
-    await _safe(() => windowManager.setSize(panelSize));
-    final anchor = await _anchor();
+    await _safe(() => windowManager.setSize(size));
+    final anchor = await _anchor(size);
     await _safe(() => windowManager.setPosition(anchor));
     await _safe(() => windowManager.show());
     await _safe(() => windowManager.focus());
   }
 
-  /// Puts the panel away, and the window back to the app's shape and place.
+  /// Puts a tray surface away, and the window back to the app's shape and place.
   Future<void> close() async {
     if (!state.open) return;
     state = const TrayPanelState();
@@ -88,7 +164,8 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     await _safe(() => windowManager.hide());
   }
 
-  /// The panel's "Open MI CS": the same window, back in the app's shape.
+  /// The tray's "Open MI CS" — the menu's row and the panel's button — which is
+  /// the same window, back in the app's shape.
   Future<void> showApp() async {
     state = const TrayPanelState();
     await _restoreAppWindow();
@@ -99,9 +176,9 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// Starts or stops the process guard, then re-reads the engine so whatever
   /// asked shows what actually happened rather than what was asked for.
   ///
-  /// The panel's switch and the native menu's checkbox both come here (D-064):
-  /// the engine call, the refresh and the swallowed failure are one behaviour
-  /// in one place, and neither surface can disagree with the other.
+  /// The panel's switch and the menu's row both come here (D-064): the engine
+  /// call, the refresh and the swallowed failure are one behaviour in one place,
+  /// and neither surface can disagree with the other.
   Future<void> setGuardRunning(bool running) async {
     try {
       await ref
@@ -113,9 +190,10 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     await ref.read(guardProvider.notifier).refresh();
   }
 
-  /// Flips the guard, which is what the menu's checkbox means: a native check
-  /// mark gives a click, not a value, so the state to write is the one the user
-  /// saw with the opposite sign.
+  /// Flips the guard, which is what the menu's first row means: the row carries
+  /// a key and not a value (`TrayMenuActions.run`), so the state to write is the
+  /// one the user saw with the opposite sign — read from the same provider the
+  /// row drew, so what is flipped is what was on screen.
   Future<void> toggleGuard() =>
       setGuardRunning(!ref.read(guardProvider).running);
 
@@ -138,8 +216,8 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   }
 
   /// Ends this app on purpose — the engine it started included (D-039). Both
-  /// the panel and the native menu's `Quit` come here, so "quit" means one
-  /// thing wherever it is clicked.
+  /// the panel and the menu's `Quit` come here, so "quit" means one thing
+  /// wherever it is clicked.
   ///
   /// One exit, in one order, and nothing can short-circuit it (D-053): the
   /// engine this app started is asked to stop, and the window is destroyed even
@@ -189,48 +267,72 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     }
   }
 
-  /// Where the panel sits: above the tray icon itself when the platform can say
-  /// where that icon is, and above the work area's bottom-right corner when it
-  /// cannot — which is where Windows puts its own tray flyouts, so the fallback
-  /// is the place a user already looks. Clamped to the work area either way, so
-  /// a taskbar on the left or the top cannot push the panel off the screen.
-  Future<Offset> _anchor() async {
-    double workLeft = 0;
-    double workTop = 0;
-    double workWidth = 0;
-    double workHeight = 0;
+  /// Where a surface of [size] sits: above the tray icon itself when the
+  /// platform can say where that icon is, and above the work area's bottom-right
+  /// corner when it cannot — which is where Windows puts its own tray flyouts, so
+  /// the fallback is the place a user already looks. Clamped to the work area
+  /// either way, so a taskbar on the left or the top cannot push it off the
+  /// screen.
+  Future<Offset> _anchor(Size size) async {
+    Rect? workArea;
     try {
       // `screen_retriever` reports logical pixels, the same units
       // `window_manager` positions in — and the same ones `tray_manager`'s
-      // `getBounds` divides its device pixels down to, so the two agree.
-      final display = await screenRetriever.getPrimaryDisplay();
+      // `getBounds` divides its device pixels down to. That division uses the
+      // *window's* device pixel ratio, so the two agree only while the window
+      // sits on the primary display: on a mixed-DPI layout, or with the
+      // notification area on a second taskbar, the icon's rect is off by the
+      // ratio and what keeps the surface on screen is the clamp below.
+      final display = await screenRetriever.getPrimaryDisplay().timeout(
+        _lookupBudget,
+      );
       final origin = display.visiblePosition ?? Offset.zero;
       final area = display.visibleSize ?? display.size;
-      workLeft = origin.dx;
-      workTop = origin.dy;
-      workWidth = area.width;
-      workHeight = area.height;
+      workArea = Rect.fromLTWH(origin.dx, origin.dy, area.width, area.height);
     } catch (_) {
       // No display metrics: the tray icon's own rect is still enough to be
       // right on the common single-monitor layout.
     }
     Rect? icon;
     try {
-      icon = await trayManager.getBounds();
+      icon = await trayManager.getBounds().timeout(_lookupBudget);
     } catch (_) {
       icon = null;
     }
+    return anchorWithin(size, icon: icon, workArea: workArea);
+  }
 
-    final anchorRight = icon != null
-        ? icon.center.dx + panelSize.width / 2
-        : workLeft + workWidth;
-    final anchorBottom = icon != null ? icon.top : workTop + workHeight;
-    var x = anchorRight - panelSize.width;
-    var y = anchorBottom - panelSize.height - 8;
-    if (workWidth > 0 && workHeight > 0) {
-      x = x.clamp(workLeft, workLeft + workWidth - panelSize.width);
-      y = y.clamp(workTop, workTop + workHeight - panelSize.height);
-    }
+  /// The placement itself, with whatever the platform answered already in hand:
+  /// [icon] is the tray icon's rect and [workArea] the display's visible area,
+  /// either one null when the platform could not say.
+  ///
+  /// Kept out of [_anchor] because it is the part that has to hold up without a
+  /// platform behind it. A work area smaller than the surface has no room to be
+  /// clamped into, and `clamp` *throws* when its ceiling is below its floor —
+  /// which would turn a click on the tray icon into no surface at all, the one
+  /// outcome D-072 is written to avoid. That case has no window to measure, so
+  /// it is a plain function with the numbers as arguments, and a test can hand
+  /// it a screen too small to hold a menu.
+  static Offset anchorWithin(Size size, {Rect? icon, Rect? workArea}) {
+    final left = workArea?.left ?? 0;
+    final top = workArea?.top ?? 0;
+    final right = left + (workArea?.width ?? 0);
+    final bottom = top + (workArea?.height ?? 0);
+
+    // Above the icon with 8 px of air, or off the work area's bottom-right
+    // corner when the icon's own rect is unknown.
+    final anchorRight = icon != null ? icon.center.dx + size.width / 2 : right;
+    final anchorBottom = icon != null ? icon.top : bottom;
+    var x = anchorRight - size.width;
+    var y = anchorBottom - size.height - 8;
+
+    // Pulled back inside the work area — and only while the work area can hold
+    // the surface at all: where it cannot, its own corner is as visible as that
+    // screen allows, and no arithmetic here can throw.
+    x = math.max(x, left);
+    y = math.max(y, top);
+    if (right - size.width > left) x = math.min(x, right - size.width);
+    if (bottom - size.height > top) y = math.min(y, bottom - size.height);
     return Offset(x, y);
   }
 
@@ -249,20 +351,30 @@ final trayPanelProvider = NotifierProvider<TrayPanelController, TrayPanelState>(
   TrayPanelController.new,
 );
 
-/// Paints the panel over the routed app while it is open.
+/// Paints a tray surface over the routed app while one is up.
 ///
-/// An overlay rather than a replacement: the panel is the same window as the
-/// app, so keeping the router mounted underneath means the page the user was on
-/// is still there when the panel closes.
+/// A swap rather than a second window: the surface is the same window as the
+/// app, and the router's own state outlives the swap, so the page the user was
+/// on is still there when the surface closes.
+///
+/// [menu] is handed in rather than built here (D-072). Building it here would
+/// make this file import `tray_menu.dart`, which already imports this one for
+/// the controller — a cycle between the surface and its content.
 class TrayPanelHost extends ConsumerWidget {
-  const TrayPanelHost({super.key, required this.child});
+  const TrayPanelHost({super.key, required this.child, required this.menu});
 
   final Widget child;
 
+  /// The icon's menu: what a click on the tray icon opens.
+  final Widget menu;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final open = ref.watch(trayPanelProvider).open;
-    return open ? const TrayPanel() : child;
+    return switch (ref.watch(trayPanelProvider).surface) {
+      TraySurface.closed => child,
+      TraySurface.menu => menu,
+      TraySurface.panel => const TrayPanel(),
+    };
   }
 }
 

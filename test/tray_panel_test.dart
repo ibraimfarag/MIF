@@ -152,4 +152,45 @@ void main() {
     expect(windowCalls, contains('destroy'),
         reason: 'Quit must end the window process');
   });
+
+  // Where a surface lands, with the platform's answers handed over directly.
+  // A widget test cannot get them: `screen_retriever` parks on
+  // `getPrimaryDisplay` under the fake channel rather than answering, which is
+  // how the placement's worst case — a screen with no room for the surface —
+  // came to be reachable at all (D-072).
+  group('a surface is placed', () {
+    test('above the icon, pulled back inside the work area', () {
+      final offset = TrayPanelController.anchorWithin(
+        TrayPanelController.menuSize,
+        icon: const Rect.fromLTWH(1880, 1040, 24, 24),
+        workArea: const Rect.fromLTWH(0, 0, 1920, 1080),
+      );
+
+      // Against the icon's centre, and short of the screen edge it would
+      // otherwise hang over.
+      expect(offset, const Offset(1920 - 340, 1040 - 430 - 8));
+    });
+
+    test('on screen even when the work area is smaller than it is', () {
+      // A 300×200 work area cannot hold a 340×430 menu: this is the case that
+      // used to throw out of `clamp` and leave the click with nothing.
+      final offset = TrayPanelController.anchorWithin(
+        TrayPanelController.menuSize,
+        icon: const Rect.fromLTWH(120, 150, 20, 20),
+        workArea: const Rect.fromLTWH(0, 0, 300, 200),
+      );
+
+      expect(offset, Offset.zero);
+    });
+
+    test('where the screen starts when the platform says nothing', () {
+      // Neither lookup answered: no metrics to clamp against and no icon to
+      // point at, so the top-left of the screen beats an offset off it.
+      final offset = TrayPanelController.anchorWithin(
+        TrayPanelController.menuSize,
+      );
+
+      expect(offset, Offset.zero);
+    });
+  });
 }

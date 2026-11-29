@@ -91,8 +91,8 @@ class _BootstrapState extends ConsumerState<Bootstrap>
   /// Ends this app on purpose: ask the engine it started to stop, then close
   /// the window. The engine also holds a handle to this process, so an answer
   /// that never arrives still takes it with us. The panel's `Quit` and the
-  /// native menu's are this same method (D-040), and it is a *full* exit: it
-  /// stops the engine rather than parking the app in the tray (D-053).
+  /// menu's are this same method (D-040), and it is a *full* exit: it stops the
+  /// engine rather than parking the app in the tray (D-053).
   Future<void> _quit() => ref.read(trayPanelProvider.notifier).quit();
 
   @override
@@ -100,29 +100,24 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     // A left click opens the menu, as a right click does: Windows users expect
     // a menu from a tray icon, and the menu is the one surface that can state
     // the guard and the connection count before anything is opened (D-064).
-    showTrayMenu(ref);
+    // Since D-072 that menu is one of the app's own surfaces, so the click
+    // borrows this window instead of asking the platform to draw one.
+    openTrayMenu(ref);
   }
 
   @override
   void onTrayIconRightMouseDown() {
-    showTrayMenu(ref);
+    openTrayMenu(ref);
   }
 
   @override
   void onWindowBlur() {
-    // The panel behaves like a flyout: clicking anywhere else puts it away
+    // A surface behaves like a flyout: clicking anywhere else puts it away
     // (without quitting — the engine keeps running, which is the whole point of
     // reaching the tray instead of Task Manager).
     if (ref.read(trayPanelProvider).open) {
       ref.read(trayPanelProvider.notifier).close();
     }
-  }
-
-  @override
-  void onTrayMenuItemClick(MenuItem item) {
-    // Every item lands where the panel's own control lands: one behaviour, two
-    // ways in (D-064).
-    TrayMenuActions(ref.read(trayPanelProvider.notifier)).run(item.key);
   }
 
   @override
@@ -340,7 +335,10 @@ class _MicsAppState extends ConsumerState<MicsApp>
       // it: same window, same router, so closing the panel returns to the page
       // the user was reading (D-040).
       builder: (context, child) =>
-          TrayPanelHost(child: child ?? const SizedBox.shrink()),
+          TrayPanelHost(
+            menu: const TrayMenu(),
+            child: child ?? const SizedBox.shrink(),
+          ),
       locale: lang.locale,
       supportedLocales: [for (final l in AppLang.all) l.locale],
       localizationsDelegates: const [
