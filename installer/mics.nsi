@@ -94,7 +94,8 @@ ShowUninstDetails show
 !endif
 
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchAppUnelevated
 !define MUI_FINISHPAGE_RUN_TEXT "Open ${APP_NAME}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -113,6 +114,32 @@ VIAddVersionKey "LegalCopyright" "MI CS"
 
 ; Remember where it went, so an upgrade installs over the same copy instead of
 ; asking again and leaving a second one behind.
+; The finish page must not launch the app with the installer's admin
+; token: explorer.exe hands the launch to the signed-in user's shell, so
+; the app starts unelevated like every later start.
+Function LaunchAppUnelevated
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APP_EXE}"'
+FunctionEnd
+
+!ifndef TESTUSER
+; The LocalSystem helper runs the engine from $INSTDIR, so the install
+; directory must not be user-writable: only Program Files locations are
+; accepted for the machine-wide install.
+Function .onVerifyInstDir
+  StrLen $0 "$PROGRAMFILES64"
+  StrCpy $1 $INSTDIR $0
+  ${If} $1 == "$PROGRAMFILES64"
+    Return
+  ${EndIf}
+  StrLen $0 "$PROGRAMFILES"
+  StrCpy $1 $INSTDIR $0
+  ${If} $1 == "$PROGRAMFILES"
+    Return
+  ${EndIf}
+  Abort
+FunctionEnd
+!endif
+
 Function .onInit
   SetShellVarContext ${SHELL_CONTEXT}
   ; Refuse the wrong machine before anything is written: an x64 package on Windows
@@ -160,6 +187,15 @@ Section "MI CS" SecMain
   Sleep 400
 
   File /r "${SRCDIR}\*.*"
+
+!ifndef TESTUSER
+  ; Create the machine data directory here, elevated, before any standard
+  ; user can squat the name with an ACL of their own, and lock it to
+  ; SYSTEM/Administrators plus the installing user.
+  CreateDirectory "$APPDATA\MICS"
+  nsExec::ExecToLog 'icacls "$APPDATA\MICS" /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "%USERNAME%:(OI)(CI)M"'
+  Pop $0
+!endif
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
 

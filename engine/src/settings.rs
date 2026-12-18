@@ -522,6 +522,23 @@ fn state_writable(dir: &std::path::Path) -> bool {
 
 static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
 
+/// The machine data directory is only trusted when SYSTEM, Administrators
+/// or this account owns it. An unreadable owner is not trusted either when
+/// the directory already exists - the installer creates it elevated, so a
+/// legitimate one is always readable.
+fn machine_dir_owner_trusted(dir: &std::path::Path) -> bool {
+    let Ok(owner) = crate::platform::windows::caller::owner_sid(dir) else {
+        return false;
+    };
+    if owner == "S-1-5-18" || owner == "S-1-5-32-544" {
+        return true;
+    }
+    crate::platform::windows::caller::describe(std::process::id())
+        .ok()
+        .and_then(|me| me.sid)
+        .is_some_and(|sid| sid == owner)
+}
+
 fn machine_dir() -> PathBuf {
     std::env::var("PROGRAMDATA")
         .map(|p| PathBuf::from(p).join("MICS"))
@@ -550,6 +567,19 @@ fn resolve_base_dir() -> PathBuf {
     }
 
     let machine = machine_dir();
+    // Squatting: another local user can pre-create %PROGRAMDATA%\MICS with
+    // an ACL of their choosing before the elevated installer does, and the
+    // engine would then keep state (and the helper would read the installer
+    // account) from a directory that user controls. A machine directory
+    // whose owner is not SYSTEM, Administrators or this account is not
+    // ours - fall back to the per-user directory instead of trusting it.
+    if machine.exists() && !machine_dir_owner_trusted(&machine) {
+        tracing::warn!(
+            "data dir {} is owned by another account - refusing it and using the per-user directory",
+            machine.display()
+        );
+        return per_user_dir().unwrap_or(machine);
+    }
     // The probe needs the directory to exist; creating it is itself part of the
     // writability test (a user without rights cannot create it).
     let _ = std::fs::create_dir_all(&machine);
