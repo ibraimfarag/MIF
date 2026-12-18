@@ -211,7 +211,7 @@ foreach ($file in $targets) {
     if (-not (Test-Path $file)) { continue }
     Write-Host "Signing $(Split-Path $file -Leaf) ..."
     & $signtool sign /fd SHA256 @timestampArg @certArg `
-        /d "MI Cyber Security" /du "https://github.com/ibraimfarag/MIF" `
+        /d "Machine Intel Cyber Security" /du "https://github.com/ibraimfarag/MIF" `
         $file | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "signing failed for $file" }
 }
