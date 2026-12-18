@@ -69,8 +69,8 @@
           "reason": "the package manifest names dartjni.dll among the files it lists, so the substring appears once: that is a shipped file name, not the Dart VM living in this binary."
         },
         "flutter": {
-          "count": 75,
-          "reason": "the manifest names every shipped file and 74 of them sit under data\\flutter_assets\\, with flutter_windows.dll making 75: these are the paths the start-up self-check hashes, not the toolchain that built the engine."
+          "count": 79,
+          "reason": "the manifest names every shipped file and 78 of them sit under data\\flutter_assets\\, with flutter_windows.dll making 79. Raised 75 -> 79 on 2026-12-18: the four realistic alert sounds added four shipped files under that directory: these are the paths the start-up self-check hashes, not the toolchain that built the engine."
         },
         "rustc": {
           "count": 97,
