@@ -12,8 +12,21 @@
 use windows::core::PCWSTR;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
-static CRITICAL: &[u8] = include_bytes!("../../../assets/sounds/critical.wav");
-static WARNING: &[u8] = include_bytes!("../../../assets/sounds/warning.wav");
+static BELL: &[u8] = include_bytes!("../../../assets/sounds/alert-bell.wav");
+static GLASS: &[u8] = include_bytes!("../../../assets/sounds/alert-glass.wav");
+static SOFT: &[u8] = include_bytes!("../../../assets/sounds/alert-soft.wav");
+static ALERT: &[u8] = include_bytes!("../../../assets/sounds/alert-alert.wav");
+
+/// The file for a stored choice. An unknown value (a hand-edited file the
+/// patch validator never saw) falls back to the bell, never to silence.
+fn chosen(choice: &str) -> &'static [u8] {
+    match choice {
+        "glass" => GLASS,
+        "soft" => SOFT,
+        "alert" => ALERT,
+        _ => BELL,
+    }
+}
 
 /// The cue for a severity, or `None` when the engine should stay silent
 /// (unknown severity, sounds off, or do-not-disturb).
@@ -23,8 +36,9 @@ pub fn cue(severity: &str) -> Option<&'static [u8]> {
         return None;
     }
     match severity {
-        "critical" => Some(CRITICAL),
-        "high" => Some(WARNING),
+        // One chosen sound for every alert worth hearing, so the user
+        // learns a single sound and knows what it means.
+        "critical" | "high" => Some(chosen(&settings.alert_sound)),
         _ => None,
     }
 }
@@ -57,8 +71,24 @@ mod tests {
     }
 
     #[test]
+    fn every_choice_resolves_to_its_own_file() {
+        assert_eq!(chosen("bell"), BELL);
+        assert_eq!(chosen("glass"), GLASS);
+        assert_eq!(chosen("soft"), SOFT);
+        assert_eq!(chosen("alert"), ALERT);
+        assert_eq!(chosen("nonsense"), BELL, "unknown falls back, never silent");
+        // The four files are four different sounds, not one file renamed.
+        let all = [BELL, GLASS, SOFT, ALERT];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
+
+    #[test]
     fn embedded_wavs_are_valid_riff() {
-        for wav in [CRITICAL, WARNING] {
+        for wav in [BELL, GLASS, SOFT, ALERT] {
             assert!(wav.len() > 44, "wav too small");
             assert_eq!(&wav[0..4], b"RIFF");
             assert_eq!(&wav[8..12], b"WAVE");

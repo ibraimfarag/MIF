@@ -85,17 +85,18 @@ fn show(
     severity: &str,
     title: &str,
     body: &str,
+    detail: Option<&str>,
     actions: &[&str],
     quarantine: Option<String>,
 ) -> bool {
     if decide_in_app(severity, settings::current().quiet()) {
-        push(card(kind, severity, title, body));
+        push(card(kind, severity, title, body, detail));
     }
     if !allowed(severity) {
         tracing::debug!("alert suppressed ({severity}): {title}");
         return false;
     }
-    match toast::show_toast_for_file(title, body, actions, quarantine) {
+    match toast::show_toast_for_file(title, body, detail, actions, quarantine) {
         Ok(()) => {
             tracing::info!("alert shown ({severity}): {title}");
             true
@@ -150,13 +151,21 @@ impl Waiting {
 ///
 /// `kind` is the producer class (`guard`, `canary`, `scan`, `quarantine`,
 /// `protection`, `crash`) and it is also how the UI knows where a tap goes.
-fn card(kind: &str, severity: &str, title: &str, body: &str) -> Value {
-    json!({
+fn card(kind: &str, severity: &str, title: &str, body: &str, detail: Option<&str>) -> Value {
+    // The title and body are plain words a person can act on; anything
+    // technical (a file name, a path, a rule name) travels as its own
+    // `detail` line, so it never scrambles the sentence around it and
+    // never has to be understood to understand the alert.
+    let mut card = json!({
         "kind": kind,
         "severity": severity,
         "title": title,
         "body": body,
-    })
+    });
+    if let Some(detail) = detail.map(str::trim).filter(|d| !d.is_empty()) {
+        card["detail"] = json!(detail);
+    }
+    card
 }
 
 /// Hands a card to the connected transports, or parks it for the first one.
@@ -188,7 +197,8 @@ pub fn threat(severity: &str, path: &str, reason: &str) -> bool {
         "scan",
         severity,
         text("scan.threat.title"),
-        &format!("{path} — {reason}"),
+        text("scan.threat.body"),
+        Some(&format!("{path}\n{reason}")),
         &[text("scan.threat.action"), text("guard.action.open")],
         Some(path.to_string()),
     )
@@ -201,6 +211,7 @@ pub fn threats_summary(count: usize) -> bool {
         "high",
         &fill(text("scan.summary.title"), "{n}", &count.to_string()),
         text("scan.summary.body"),
+        None,
         &[text("guard.action.open")],
         None,
     )
@@ -213,19 +224,28 @@ pub fn quarantined(count: usize) -> bool {
         "high",
         &fill(text("scan.quarantined.title"), "{n}", &count.to_string()),
         text("scan.quarantined.body"),
+        None,
         &[text("guard.action.open")],
         None,
     )
 }
 
 /// A protection action the product performed (firewall rule, default deny,
-/// hosts blocklist). `detail` is technical data, not copy.
-pub fn protection(action: &str, detail: &str) -> bool {
+/// hosts blocklist). `body_key` names the plain sentence for the action in
+/// [`COPY`], so the card follows the user's language; `count` fills its
+/// `{n}` when the sentence carries one, and `detail` is technical data (a
+/// rule name), shown on its own line and never inside the sentence.
+pub fn protection(body_key: &str, count: Option<usize>, detail: Option<&str>) -> bool {
+    let body = match count {
+        Some(n) => fill(text(body_key), "{n}", &n.to_string()),
+        None => text(body_key).to_string(),
+    };
     show(
         "protection",
         "medium",
         text("protect.blocked.title"),
-        &format!("{action} — {detail}"),
+        &body,
+        detail,
         &[text("guard.action.open")],
         None,
     )
@@ -242,48 +262,90 @@ pub fn package_changed(detail: &str) -> bool {
         "integrity",
         "high",
         text("integrity.title"),
-        &format!("{detail} — {}", text("integrity.body")),
+        text("integrity.body"),
+        Some(&integrity_detail(detail)),
         &[text("guard.action.open")],
         None,
     )
+}
+
+/// The technical line under the integrity card: the file names alone, one
+/// per line. The check's own words for *why* a file failed (`changed`,
+/// `missing`, a byte count) are log language, so they are stripped here —
+/// the card's sentence already says what happened and what to do, and the
+/// name is the only part a person can act on. A detail that is not a file
+/// list (the signer's name) is kept whole.
+fn integrity_detail(detail: &str) -> String {
+    detail
+        .split("; ")
+        .map(|part| {
+            let part = part.trim();
+            if let Some(more) = part
+                .strip_prefix("and ")
+                .and_then(|rest| rest.strip_suffix(" more"))
+                .filter(|n| n.bytes().all(|b| b.is_ascii_digit()))
+            {
+                return fill(text("integrity.moreFiles"), "{n}", more);
+            }
+            match part.split_once(": ") {
+                Some((path, _why)) if path.contains(['/', '\\', '.']) => path.to_string(),
+                _ => part.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Routes a guard event: CRITICAL/HIGH/MEDIUM become desktop cards, LOW does
 /// not — and every one of them becomes an in-app card unless DND is on.
 pub fn guard_event(ev: &crate::guard::GuardEvent) {
     // Both canary answers are the same producer: a decoy nobody should have
-    // opened. (`canary_read` = opened for reading, `canary_triggered` =
-    // written/renamed/deleted.)
-    let canary = ev.r#type == "canary_triggered" || ev.r#type == "canary_read";
+    // touched. (`canary_read` = opened for reading, `canary_triggered` =
+    // written/renamed/deleted.) They are different news, so each gets its
+    // own plain sentence instead of one title claiming a change either way.
+    let canary_read = ev.r#type == "canary_read";
+    let canary_changed = ev.r#type == "canary_triggered";
     // Our own filtering layer losing an object is not "suspicious activity" by
     // some process: it is MI CS' protection being dismantled (D-044), so it gets
     // its own card instead of the generic guard one.
     let tamper = ev.r#type == "wfp_tamper";
-    let title = if canary {
-        text("guard.canary.title")
+    let (kind, title_key, body_key) = if canary_read {
+        ("canary", "guard.canaryRead.title", "guard.canaryRead.body")
+    } else if canary_changed {
+        ("canary", "guard.canary.title", "guard.canary.body")
     } else if tamper {
-        text("guard.wfp.title")
+        ("firewall", "guard.wfp.title", "guard.wfp.body")
     } else {
-        text("guard.suspicious.title")
+        ("guard", "guard.suspicious.title", "guard.suspicious.body")
     };
-    let body = if canary {
+    // The technical line: what exactly was touched or matched. A canary
+    // event's detail is an English sentence built around the path
+    // (`guard/canary.rs`), so the path is lifted out of it; the rest of
+    // that sentence is what the plain body already says in the user's
+    // language.
+    let detail = if canary_read || canary_changed {
+        ev.detail
+            .split(" was modified")
+            .next()
+            .unwrap_or(&ev.detail)
+            .split(" was opened")
+            .next()
+            .unwrap_or(&ev.detail)
+            .to_string()
+    } else if tamper {
         ev.detail.clone()
+    } else if ev.process.trim().is_empty() {
+        ev.rule_name.clone()
     } else {
-        format!("{} — {}", ev.process, ev.rule_name)
+        format!("{} \u{2014} {}", ev.process, ev.rule_name)
     };
-    let body = if tamper { ev.detail.clone() } else { body };
     let actions = [text("guard.action.open")];
     show(
-        if canary {
-            "canary"
-        } else if tamper {
-            "firewall"
-        } else {
-            "guard"
-        },
+        kind,
         &ev.severity,
-        title,
-        &body,
+        text(title_key),
+        text(body_key),
+        Some(&detail),
         &actions,
         None,
     );
@@ -304,7 +366,13 @@ pub fn report_filed(bug_id: &str, report_kind: &str, message: &str) {
     if !decide_in_app("critical", settings::current().quiet()) {
         return;
     }
-    let mut card = card("crash", "critical", text("crash.card.title"), message);
+    let mut card = card(
+        "crash",
+        "critical",
+        text("crash.card.title"),
+        text("crash.card.body"),
+        Some(message),
+    );
     card["bug_id"] = json!(bug_id);
     card["report_kind"] = json!(report_kind);
     push(card);
@@ -315,65 +383,140 @@ pub fn report_filed(bug_id: &str, report_kind: &str, message: &str) {
 /// (Arabic, English) for every string the engine puts on a card, so the alert
 /// follows the language the user picked instead of always shouting in English.
 const COPY: &[(&str, &str, &str)] = &[
-    ("guard.suspicious.title", "🛡️ MI CS — نشاط مشبوه", "🛡️ MI CS — Suspicious activity"),
+    // Plain words only: a title or body never carries a file name, a path
+    // or a term from the engine's own vocabulary. That data rides the
+    // card's separate detail line (see `card`).
+    (
+        "guard.suspicious.title",
+        "تنبيه: نشاط مشبوه على جهازك",
+        "Alert: Suspicious activity on your computer",
+    ),
+    (
+        "guard.suspicious.body",
+        "رصد MI CS برنامجًا يتصرّف بطريقة مشبوهة. افتح MI CS لمراجعة ما حدث.",
+        "MI CS detected a program behaving suspiciously. Open MI CS to review what happened.",
+    ),
     (
         "guard.wfp.title",
-        "🧱 MI CS — طبقة الحجب اتشالت!",
-        "🧱 MI CS — the filtering layer was removed!",
+        "تنبيه: توقّفت حماية حجب الاتصالات",
+        "Alert: Connection-blocking protection has stopped",
     ),
-    ("guard.canary.title", "🥚 MI CS — ملف الطُعم اتغيّر!", "🥚 MI CS — Canary file modified!"),
+    (
+        "guard.wfp.body",
+        "أزال برنامجٌ ما جزءًا من حماية MI CS، وقد لا تُحجب الاتصالات الضارة الآن. افتح MI CS لمراجعة الحماية.",
+        "Something removed part of MI CS protection, so harmful connections may no longer be blocked. Open MI CS to review your protection.",
+    ),
+    (
+        "guard.canary.title",
+        "تنبيه: تغيّر ملف تجريبي للحماية",
+        "Alert: A protection decoy file was changed",
+    ),
+    (
+        "guard.canary.body",
+        "غيّر برنامجٌ ما ملفًا وضعه MI CS لاكتشاف البرامج الضارة، أو أعاد تسميته أو حذفه. قد يعني هذا أن برنامجًا ضارًا يعمل على جهازك.",
+        "A program changed, renamed, or deleted a decoy file MI CS placed to detect malware. This may mean harmful software is running on your computer.",
+    ),
+    (
+        "guard.canaryRead.title",
+        "تنبيه: فُتح ملف تجريبي للحماية",
+        "Alert: A protection decoy file was opened",
+    ),
+    (
+        "guard.canaryRead.body",
+        "فتح برنامجٌ ما ملفًا وضعه MI CS لاكتشاف البرامج الضارة وقرأه، دون أن يغيّره. افتح MI CS لمراجعة ما حدث.",
+        "A program opened and read a decoy file MI CS placed to detect malware, without changing it. Open MI CS to review what happened.",
+    ),
     ("guard.action.open", "افتح MI CS", "Open MI CS"),
-    ("scan.threat.title", "🛡️ MI CS — لقينا تهديد", "🛡️ MI CS — Threat found"),
-    ("scan.threat.action", "اعزل الملف", "Quarantine"),
+    (
+        "scan.threat.title",
+        "تنبيه: وجد MI CS ملفًا ضارًا",
+        "Alert: MI CS found a harmful file",
+    ),
+    (
+        "scan.threat.body",
+        "وجد MI CS ملفًا يطابق برامج ضارة معروفة. اعزله حتى لا يعمل على جهازك.",
+        "MI CS found a file that matches known malware. Quarantine it so it cannot run on your computer.",
+    ),
+    ("scan.threat.action", "اعزل الملف", "Quarantine the file"),
     (
         "scan.summary.title",
-        "🛡️ MI CS — {n} ملفات مشبوهة",
-        "🛡️ MI CS — {n} suspicious files",
+        "تنبيه: وجد MI CS ملفات ضارة ({n})",
+        "Alert: MI CS found {n} harmful files",
     ),
     (
         "scan.summary.body",
-        "افتح MI CS عشان تشوف التفاصيل وتتعامل معاها.",
-        "Open MI CS to review them and act.",
+        "افتح MI CS لمراجعة هذه الملفات وعزلها.",
+        "Open MI CS to review these files and quarantine them.",
     ),
     (
         "scan.quarantined.title",
-        "🔒 MI CS — اتعزل {n} ملف",
-        "🔒 MI CS — {n} files quarantined",
+        "تم عزل ملفات ضارة ({n})",
+        "Harmful files quarantined ({n})",
     ),
     (
         "scan.quarantined.body",
-        "الملفات محفوظة في الحجر وممكن ترجّعها في أي وقت.",
-        "The files are in quarantine and can be restored at any time.",
+        "نقل MI CS هذه الملفات إلى الحجر، فلا تستطيع العمل على جهازك. يمكنك استعادتها في أي وقت من MI CS.",
+        "MI CS moved these files to quarantine, so they cannot run on your computer. You can restore them at any time in MI CS.",
     ),
     (
         "protect.blocked.title",
-        "🚫 MI CS — الحماية اتحركت",
-        "🚫 MI CS — Protection applied",
+        "تم تفعيل الحماية",
+        "Protection turned on",
+    ),
+    (
+        "protect.defaultDeny.body",
+        "حجب MI CS الاتصالات الصادرة من جهازك، إلا الاتصالات التي تسمح بها قواعدك.",
+        "MI CS is now blocking outgoing connections from your computer, except those your rules allow.",
+    ),
+    (
+        "protect.country.body",
+        "حجب MI CS الاتصالات مع الدولة التي اخترتها.",
+        "MI CS is now blocking connections with the country you chose.",
+    ),
+    (
+        "protect.domainsAdded.body",
+        "أضاف MI CS {n} من أسماء المواقع إلى قائمة الحجب.",
+        "MI CS added {n} website names to the block list.",
+    ),
+    (
+        "protect.domainsImported.body",
+        "استورد MI CS {n} من أسماء المواقع إلى قائمة الحجب.",
+        "MI CS imported {n} website names into the block list.",
     ),
     (
         "crash.card.title",
-        "🧯 MI CS — المحرك سجّل تقرير انهيار",
-        "🧯 MI CS — the engine filed a crash report",
+        "تنبيه: توقّف MI CS عن العمل وسجّل تقريرًا",
+        "Alert: MI CS stopped working and saved a report",
+    ),
+    (
+        "crash.card.body",
+        "حدثت مشكلة في MI CS، فحفظ البرنامج تقريرًا عنها على جهازك. افتح MI CS لعرض التقرير.",
+        "MI CS ran into a problem and saved a report about it on your computer. Open MI CS to view the report.",
     ),
     (
         "integrity.title",
-        "🚨 MI CS — الملفات دي مش النسخة اللي اتنشرت",
-        "🚨 MI CS — these files are not the published build",
+        "تنبيه: ملفات البرنامج مختلفة عن النسخة الرسمية",
+        "Alert: The program files differ from the official version",
     ),
     (
         "integrity.body",
-        "المحرك قرا المانيفست الموقّع بتاعه ولقى فرق. نزّل النسخة من المصدر الرسمي تاني.",
-        "The engine read its own signed manifest and found a difference. Download the build again from the official source.",
+        "اكتشف MI CS أن ملفًا تغيّر عن النسخة المنشورة. أعد تنزيل البرنامج من المصدر الرسمي.",
+        "MI CS found that a file has changed from the published version. Download the program again from the official source.",
+    ),
+    (
+        "integrity.moreFiles",
+        "وملفات أخرى: {n}",
+        "and {n} more files",
     ),
     (
         "test.title",
-        "🛡️ MI CS — إشعار تجريبي",
-        "🛡️ MI CS — test notification",
+        "إشعار تجريبي من MI CS",
+        "MI CS test notification",
     ),
     (
         "test.body",
-        "الإشعارات شغالة. ده شكل كارت تنبيه HIGH.",
-        "Notifications are working. This is what a HIGH alert looks like.",
+        "الإشعارات تعمل. هكذا يظهر تنبيه مهم على جهازك.",
+        "Notifications are working. This is what an important alert looks like.",
     ),
 ];
 
@@ -464,19 +607,31 @@ mod tests {
         // raw key to the desktop.
         for key in [
             "guard.suspicious.title",
+            "guard.suspicious.body",
             "guard.canary.title",
+            "guard.canary.body",
+            "guard.canaryRead.title",
+            "guard.canaryRead.body",
             "guard.wfp.title",
+            "guard.wfp.body",
             "guard.action.open",
             "scan.threat.title",
+            "scan.threat.body",
             "scan.threat.action",
             "scan.summary.title",
             "scan.summary.body",
             "scan.quarantined.title",
             "scan.quarantined.body",
             "protect.blocked.title",
+            "protect.defaultDeny.body",
+            "protect.country.body",
+            "protect.domainsAdded.body",
+            "protect.domainsImported.body",
             "crash.card.title",
+            "crash.card.body",
             "integrity.title",
             "integrity.body",
+            "integrity.moreFiles",
             "test.title",
             "test.body",
         ] {
@@ -534,19 +689,83 @@ mod tests {
 
     #[test]
     fn a_crash_card_carries_the_bug_id_as_data() {
-        let card = card("crash", "critical", "title", "body");
+        let card = card("crash", "critical", "title", "body", Some("panic detail"));
         assert_eq!(card["kind"], json!("crash"));
         assert_eq!(card["severity"], json!("critical"));
         assert!(
             card.get("bug_id").is_none(),
             "only a filed report has a bug id"
         );
+        // Technical data is its own field, never glued into the sentence.
+        assert_eq!(card["detail"], json!("panic detail"));
+        assert_eq!(card["body"], json!("body"));
         // The id reaches the JSON as its own field, never inside a sentence.
         let mut filed = card;
         filed["bug_id"] = json!("MICS-20261102-0d9743");
         filed["report_kind"] = json!("hang");
         assert_eq!(filed["bug_id"], json!("MICS-20261102-0d9743"));
         assert_eq!(filed["report_kind"], json!("hang"));
+    }
+
+    #[test]
+    fn card_copy_is_plain_words_in_both_languages() {
+        // The sentence a person reads carries no term from the engine's own
+        // vocabulary; that data belongs on the detail line.
+        for (key, ar, en) in COPY {
+            for copy in [ar, en] {
+                let lower = copy.to_lowercase();
+                for jargon in [
+                    "manifest",
+                    "المانيفست",
+                    "unverified",
+                    "hash",
+                    "sha-256",
+                    "ioc",
+                    "yara",
+                    "HIGH",
+                    "canary",
+                ] {
+                    assert!(
+                        !lower.contains(&jargon.to_lowercase()),
+                        "{key} puts {jargon} in front of the user: {copy}"
+                    );
+                }
+            }
+        }
+        let integrity = COPY
+            .iter()
+            .find(|(k, ..)| *k == "integrity.title")
+            .expect("integrity title");
+        assert_eq!(
+            integrity.1,
+            "تنبيه: ملفات البرنامج مختلفة عن النسخة الرسمية"
+        );
+        let body = COPY
+            .iter()
+            .find(|(k, ..)| *k == "integrity.body")
+            .expect("integrity body");
+        assert_eq!(
+            body.1,
+            "اكتشف MI CS أن ملفًا تغيّر عن النسخة المنشورة. أعد تنزيل البرنامج من المصدر الرسمي."
+        );
+    }
+
+    #[test]
+    fn the_integrity_detail_names_files_without_the_log_words() {
+        assert_eq!(
+            integrity_detail("data/app.so: changed"),
+            "data/app.so",
+            "the file name stands alone; why it failed is log language"
+        );
+        assert_eq!(
+            integrity_detail("a.dll: missing; b.dll: 12 bytes, published 34"),
+            "a.dll\nb.dll"
+        );
+        // A signer detail is not a file list and is kept whole.
+        assert_eq!(
+            integrity_detail("the engine carries no valid signature of its own"),
+            "the engine carries no valid signature of its own"
+        );
     }
 
     #[test]

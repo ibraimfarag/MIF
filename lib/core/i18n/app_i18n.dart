@@ -250,6 +250,25 @@ enum HeroStyle {
       value == 'plain' ? HeroStyle.plain : HeroStyle.islands;
 }
 
+/// The alert sound, chosen in Settings → Notifications. One sound for
+/// every alert worth hearing, so the user learns what it means.
+enum AlertSound {
+  bell,
+  glass,
+  soft,
+  alert;
+
+  static AlertSound fromString(String value) => switch (value) {
+        'glass' => AlertSound.glass,
+        'soft' => AlertSound.soft,
+        'alert' => AlertSound.alert,
+        _ => AlertSound.bell,
+      };
+
+  /// The bundled file, under `assets/sounds/`.
+  String get asset => 'sounds/alert-$name.wav';
+}
+
 class AppSettings {
   final AppLang lang;
 
@@ -284,6 +303,7 @@ class AppSettings {
   final String updateChannel;
   final bool soundEnabled;
   final int soundVolume;
+  final AlertSound alertSound;
   /// Desktop notification cards (Windows toasts) for protection events.
   final bool toastEnabled;
   final bool scanQuarantineDefault;
@@ -318,6 +338,7 @@ class AppSettings {
     this.updateChannel = 'stable',
     this.soundEnabled = true,
     this.soundVolume = 70,
+    this.alertSound = AlertSound.bell,
     this.toastEnabled = true,
     this.scanQuarantineDefault = true,
     this.scanIntervalHours = 0,
@@ -357,6 +378,7 @@ class AppSettings {
         updateChannel: j['update_channel'] as String? ?? 'stable',
         soundEnabled: j['sound_enabled'] as bool? ?? true,
         soundVolume: (j['sound_volume'] as num?)?.toInt() ?? 70,
+        alertSound: AlertSound.fromString((j['alert_sound'] as String?) ?? ''),
         toastEnabled: j['toast_enabled'] as bool? ?? true,
         scanQuarantineDefault: j['scan_quarantine_default'] as bool? ?? true,
         scanIntervalHours: (j['scan_interval_hours'] as num?)?.toInt() ?? 0,
@@ -388,6 +410,7 @@ class AppSettings {
         'update_channel': updateChannel,
         'sound_enabled': soundEnabled,
         'sound_volume': soundVolume,
+        'alert_sound': alertSound.name,
         'toast_enabled': toastEnabled,
         'scan_quarantine_default': scanQuarantineDefault,
         'scan_interval_hours': scanIntervalHours,
@@ -514,6 +537,9 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
 
   Future<void> setSoundVolume(int volume) =>
       patch({'sound_volume': volume.clamp(0, 100)});
+
+  Future<void> setAlertSound(AlertSound sound) =>
+      patch({'alert_sound': sound.name});
 
   Future<void> setToastEnabled(bool enabled) =>
       patch({'toast_enabled': enabled});

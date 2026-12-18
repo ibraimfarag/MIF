@@ -228,8 +228,9 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
                       .recordNotice(NoticeEntry(
                         at: DateTime.now(),
                         icon: Icons.verified,
-                        title: appliedLabel.replaceAll('{name}', name),
+                        title: context.tr('hardening.appliedNotice'),
                         body: undoHint,
+                        detail: name,
                         undo: UndoAction(
                           run: () async {
                             final rollbackErr = await ref

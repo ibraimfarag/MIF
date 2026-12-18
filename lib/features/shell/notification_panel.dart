@@ -80,7 +80,7 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
     if (err != null) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(failed.replaceAll('{reason}', err)),
+          content: Text('$failed\n\u2066$err\u2069'),
         ),
       );
       return;
@@ -105,7 +105,7 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
     for (final entry in entries.whereType<CardEntry>()) {
       final c = entry.card;
       cardGroups
-          .putIfAbsent('${c.severity}|${c.title}|${c.body}', () => [])
+          .putIfAbsent('${c.severity}|${c.title}|${c.body}|${c.detail}', () => [])
           .add(entry);
     }
     final seenGroups = <String>{};
@@ -114,7 +114,7 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
         switch (entry) {
           CardEntry() => () {
               final c = entry.card;
-              final key = '${c.severity}|${c.title}|${c.body}';
+              final key = '${c.severity}|${c.title}|${c.body}|${c.detail}';
               if (!seenGroups.add(key)) return const SizedBox.shrink();
               final group = cardGroups[key]!;
               return _CardRow(
@@ -315,6 +315,25 @@ class _CardRow extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      if (card.detail != null &&
+                          card.detail!.trim().isNotEmpty) ...[
+                        AppSpace.gapXs,
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              card.detail!,
+                              style: AppTheme.mono(
+                                size: 11,
+                                color: AppColors.muted,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
                       AppSpace.gapXs,
                       Text(
                         '${_severityLabel(context, card)} · $time',
@@ -408,6 +427,25 @@ class _NoticeRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (entry.detail != null &&
+                    entry.detail!.trim().isNotEmpty) ...[
+                  AppSpace.gapXs,
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        entry.detail!,
+                        style: AppTheme.mono(
+                          size: 11,
+                          color: AppColors.muted,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

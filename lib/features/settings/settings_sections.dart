@@ -125,6 +125,10 @@ const List<SettingsFieldRef> settingsSearchIndex = <SettingsFieldRef>[
       hintKey: 'settings.toastsHint', words: <String>['toast', 'notification']),
   SettingsFieldRef('sounds', SettingsSection.notifications, 'settings.sounds',
       hintKey: 'settings.soundsHint', words: <String>['sound', 'audio']),
+  SettingsFieldRef(
+      'alertSound', SettingsSection.notifications, 'settings.alertSound',
+      hintKey: 'settings.alertSoundHint',
+      words: <String>['sound', 'bell', 'glass', 'alert', 'choose']),
   SettingsFieldRef('volume', SettingsSection.notifications, 'settings.volume',
       words: <String>['volume', 'loud']),
   SettingsFieldRef('testToast', SettingsSection.notifications,

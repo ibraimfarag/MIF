@@ -6,6 +6,7 @@
     "network.blockFailed":  "رُفض الحجب: {reason}",
     "network.blockTitle":  "أحجب هذا الاتصال؟",
     "network.blocked":  "حُجب {app} على المنفذ {port} — ويبقى محجوبًا بعد إغلاق MI CS.",
+    "network.blockedNotice":  "تم حجب اتصالات تطبيق",
     "network.connections":  "{count} اتصال",
     "network.countryHint":  "رمز الدولة من حرفين",
     "network.defaultDeny":  "منع الخروج افتراضيًا",

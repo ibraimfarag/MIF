@@ -4,6 +4,7 @@
   "hardening.applied": "✓ تم تطبيق {name}",
   "hardening.rolledBack": "↩ تم التراجع عن {name}",
   "hardening.scoreDelta": "  (الدرجة {delta})",
+  "hardening.appliedNotice": "تم تطبيق إعداد الحماية",
   "hardening.undoHint": "يمكن التراجع عن هذا التغيير من مركز الإشعارات.",
   "hardening.statApplied": "مُطبَّقة",
   "hardening.statToFix": "تحتاج إصلاحًا",

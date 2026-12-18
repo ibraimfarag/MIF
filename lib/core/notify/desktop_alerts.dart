@@ -72,6 +72,7 @@ Map<String, dynamic> encodeAlertState({
             'severity': card.severity,
             'title': card.title,
             'body': card.body,
+            if (card.detail != null) 'detail': card.detail,
             if (card.bugId != null) 'bug_id': card.bugId,
             if (card.reportKind != null) 'report_kind': card.reportKind,
           },

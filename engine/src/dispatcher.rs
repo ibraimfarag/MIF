@@ -309,8 +309,9 @@ impl Dispatcher {
                     None
                 } else {
                     crate::notify::alert::protection(
-                        "default outbound deny",
-                        "outbound traffic is blocked except allowed rules",
+                        "protect.defaultDeny.body",
+                        None,
+                        None,
                     );
                     Some(json!({"status": "success", "message": "Outbound traffic blocked"}))
                 }
@@ -426,8 +427,9 @@ impl Dispatcher {
                 match crate::firewall::FirewallManager::block_country(&cc).await {
                     Ok(name) => {
                         crate::notify::alert::protection(
-                            &format!("country {cc} blocked"),
-                            &name,
+                            "protect.country.body",
+                            None,
+                            Some(&name),
                         );
                         Some(json!({"status": "blocked", "rule": name}))
                     }
@@ -943,8 +945,9 @@ impl Dispatcher {
                 match crate::ids::add_domains(&domains) {
                     Ok(n) => {
                         crate::notify::alert::protection(
-                            &format!("{n} domain(s) added to the DNS blocklist"),
-                            "hosts file updated",
+                            "protect.domainsAdded.body",
+                            Some(n),
+                            None,
                         );
                         Some(json!({"added": n}))
                     }
@@ -979,8 +982,9 @@ impl Dispatcher {
                 match crate::ids::import_blocklist(&p) {
                     Ok(n) => {
                         crate::notify::alert::protection(
-                            &format!("{n} domain(s) imported into the DNS blocklist"),
-                            "hosts file updated",
+                            "protect.domainsImported.body",
+                            Some(n),
+                            None,
                         );
                         Some(json!({"imported": n}))
                     }

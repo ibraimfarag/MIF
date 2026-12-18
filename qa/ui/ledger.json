@@ -113,6 +113,7 @@
       "OutlinedButton(Remove)",
       "OutlinedButton(Send a test notification)",
       "OutlinedButton(Sync now)",
+      "SegmentedButton<AlertSound>(Bell)",
       "SegmentedButton<HeroStyle>(Floating islands)",
       "SegmentedButton<ThemeMode>(Dark)",
       "TextField(Auth-Key)",

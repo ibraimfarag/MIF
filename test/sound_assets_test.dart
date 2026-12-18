@@ -24,6 +24,12 @@ void main() {
         .map((f) => f.uri.pathSegments.last)
         .where((n) => n.endsWith('.wav'))
         .toSet();
-    expect(files, SoundCue.all.map((c) => '$c.wav').toSet());
+    expect(files, {
+      ...SoundCue.all.map((c) => '$c.wav'),
+      'alert-bell.wav',
+      'alert-glass.wav',
+      'alert-soft.wav',
+      'alert-alert.wav',
+    });
   });
 }

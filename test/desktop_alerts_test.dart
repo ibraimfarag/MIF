@@ -15,7 +15,7 @@ const _labels = AlertCardLabels(
   open: 'افتح التطبيق',
   dismiss: 'تجاهل',
   dismissTooltip: 'أغلق الإشعار',
-  crashNotSent: 'لم يُرسل في أي مكان',
+  crashNotSent: 'لم يُرسل التقرير إلى أي مكان',
 );
 
 void main() {
@@ -24,8 +24,10 @@ void main() {
       const card = AlertCard(
         kind: 'integrity',
         severity: 'high',
-        title: 'تنبيه حماية',
-        body: 'ملف اتغير عن النسخة المنشورة',
+        title: 'تنبيه: ملفات البرنامج مختلفة عن النسخة الرسمية',
+        body:
+            'اكتشف MI CS أن ملفًا تغيّر عن النسخة المنشورة. أعد تنزيل البرنامج من المصدر الرسمي.',
+        detail: 'data/app.so',
       );
       final line = jsonEncode(encodeAlertState(
         cards: const [card],
@@ -48,7 +50,10 @@ void main() {
       final rebuilt = AlertCard.fromJson(sent);
       expect(rebuilt.kind, 'integrity');
       expect(rebuilt.severity, 'high');
-      expect(rebuilt.title, 'تنبيه حماية');
+      expect(rebuilt.title, 'تنبيه: ملفات البرنامج مختلفة عن النسخة الرسمية');
+      // The file name crosses as its own line, never inside the sentence.
+      expect(rebuilt.detail, 'data/app.so');
+      expect(rebuilt.body, isNot(contains('data/app.so')));
       expect(rebuilt.route, '/settings');
     });
 

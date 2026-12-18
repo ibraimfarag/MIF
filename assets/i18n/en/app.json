@@ -6,12 +6,12 @@
   "shell.help.close": "Close",
   "shell.help.title": "Keyboard shortcuts",
   "shell.notifications": "Notifications",
-  "shell.notifications.clearAll": "Clear the log",
-  "shell.notifications.emptyBody": "Engine alerts and the actions taken in this session appear here.",
-  "shell.notifications.emptyTitle": "The log is empty",
+  "shell.notifications.clearAll": "Clear all notifications",
+  "shell.notifications.emptyBody": "MI CS alerts and the actions taken in this session will appear here.",
+  "shell.notifications.emptyTitle": "No notifications yet",
   "shell.notifications.title": "Notification centre",
   "shell.notifications.undo": "Undo",
-  "shell.notifications.undoFailed": "The undo did not complete: {reason}",
+  "shell.notifications.undoFailed": "This action could not be undone.",
   "shell.palette.empty": "Nothing matches",
   "shell.palette.group.actions": "Actions",
   "shell.palette.group.pages": "Pages",
@@ -79,5 +79,5 @@
   "card.dismiss": "Dismiss notification",
   "card.open": "Open app",
   "card.dismissAction": "Dismiss",
-  "card.crashNotSent": "Not sent anywhere — delivery is off"
+  "card.crashNotSent": "The report has not been sent anywhere."
 }

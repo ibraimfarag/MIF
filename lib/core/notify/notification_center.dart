@@ -59,12 +59,17 @@ class NoticeEntry extends CentreEntry {
     required this.title,
     required this.body,
     required super.at,
+    this.detail,
     this.icon = Icons.undo,
     this.undo,
   });
 
   final String title;
   final String body;
+
+  /// The technical line under the plain title (a setting or program
+  /// name), rendered left-to-right on its own.
+  final String? detail;
   final IconData icon;
   final UndoAction? undo;
 }

@@ -30,12 +30,20 @@ class SoundService {
   bool _disposed = false;
 
   Future<void> play(String cue, {int volume = 70}) async {
-    if (_disposed) return;
     if (!SoundCue.all.contains(cue)) return;
+    await _playAsset('sounds/$cue.wav', volume: volume);
+  }
+
+  /// The sound the user picked for alerts (Settings → Notifications).
+  Future<void> playAlertSound(AlertSound sound, {int volume = 70}) =>
+      _playAsset(sound.asset, volume: volume);
+
+  Future<void> _playAsset(String asset, {required int volume}) async {
+    if (_disposed) return;
     try {
       await _player.stop();
       await _player.setVolume((volume.clamp(0, 100)) / 100);
-      await _player.play(AssetSource('sounds/$cue.wav'));
+      await _player.play(AssetSource(asset));
     } catch (_) {
       // No audio device / decoder trouble must never break a screen.
     }
@@ -91,7 +99,15 @@ class SoundRouter {
         cue = SoundCue.critical;
     }
     if (cue != null) {
-      _play(cue, settings.soundVolume);
+      // Warning and critical are alerts, so they wear the sound the user
+      // picked; success and info keep their own quiet cues.
+      if (cue == SoundCue.warning || cue == SoundCue.critical) {
+        _ref
+            .read(soundServiceProvider)
+            .playAlertSound(settings.alertSound, volume: settings.soundVolume);
+      } else {
+        _play(cue, settings.soundVolume);
+      }
     }
   }
 

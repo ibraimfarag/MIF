@@ -272,6 +272,7 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
         .replaceAll('{app}', conn.processName)
         .replaceAll('{port}', '${block.port}');
     final undoHint = context.tr('network.undoHint');
+    final blockedNotice = context.tr('network.blockedNotice');
     final yes = await AppDialog.showConfirm(
       context,
       titleKey: 'network.blockTitle',
@@ -301,8 +302,9 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
       ref.read(notificationCentreProvider.notifier).recordNotice(NoticeEntry(
             at: DateTime.now(),
             icon: Icons.block,
-            title: blocked,
+            title: blockedNotice,
             body: undoHint,
+            detail: '${conn.processName} · ${block.port}',
             undo: UndoAction(
               run: () => ref.read(connectionsProvider.notifier).unblock(block),
             ),

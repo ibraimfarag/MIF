@@ -6,12 +6,12 @@
   "shell.help.close": "إغلاق",
   "shell.help.title": "اختصارات لوحة المفاتيح",
   "shell.notifications": "الإشعارات",
-  "shell.notifications.clearAll": "امسح السجل",
-  "shell.notifications.emptyBody": "تنبيهات المحرك والإجراءات التي تمت في هذه الجلسة تظهر هنا.",
-  "shell.notifications.emptyTitle": "السجل فارغ",
+  "shell.notifications.clearAll": "مسح كل الإشعارات",
+  "shell.notifications.emptyBody": "ستظهر هنا تنبيهات MI CS والإجراءات التي تمت في هذه الجلسة.",
+  "shell.notifications.emptyTitle": "لا توجد إشعارات بعد",
   "shell.notifications.title": "مركز الإشعارات",
   "shell.notifications.undo": "تراجع",
-  "shell.notifications.undoFailed": "لم يكتمل التراجع: {reason}",
+  "shell.notifications.undoFailed": "تعذّر التراجع عن هذا الإجراء.",
   "shell.palette.empty": "لا شيء يطابق البحث",
   "shell.palette.group.actions": "إجراءات",
   "shell.palette.group.pages": "الصفحات",
@@ -79,5 +79,5 @@
   "card.dismiss": "أغلق الإشعار",
   "card.open": "افتح التطبيق",
   "card.dismissAction": "تجاهل",
-  "card.crashNotSent": "لم يُرسل في أي مكان — التسليم مقفول"
+  "card.crashNotSent": "لم يُرسل التقرير إلى أي مكان."
 }

@@ -72,6 +72,8 @@ pub struct Settings {
     pub sound_enabled: bool,
     /// 0..100.
     pub sound_volume: u8,
+    /// The alert sound the user picked: `bell` | `glass` | `soft` | `alert`.
+    pub alert_sound: String,
     /// Desktop notification cards (Windows toasts) for protection events.
     pub toast_enabled: bool,
     /// Auto-quarantine detections by default on the scan screen.
@@ -121,6 +123,7 @@ impl Default for Settings {
             update_channel: "stable".into(),
             sound_enabled: true,
             sound_volume: 70,
+            alert_sound: "bell".into(),
             toast_enabled: true,
             scan_quarantine_default: true,
             scan_interval_hours: 0,
@@ -200,6 +203,15 @@ impl Settings {
                         bail!("sound_volume must be 0..100");
                     }
                     self.sound_volume = v as u8;
+                }
+                "alert_sound" => {
+                    let v = string(value, key)?;
+                    if !matches!(v.as_str(), "bell" | "glass" | "soft" | "alert") {
+                        bail!(
+                            "alert_sound must be \"bell\", \"glass\", \"soft\" or \"alert\""
+                        );
+                    }
+                    self.alert_sound = v;
                 }
                 "scan_quarantine_default" => {
                     self.scan_quarantine_default = boolean(value, key)?

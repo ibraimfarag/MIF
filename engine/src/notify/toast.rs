@@ -98,18 +98,19 @@ fn pending() -> &'static Mutex<HashMap<String, String>> {
 
 #[allow(dead_code)] // part of the notification API; kept small on purpose
 pub fn show_toast(title: &str, body: &str) -> Result<()> {
-    show_toast_for_file(title, body, &[], None)
+    show_toast_for_file(title, body, None, &[], None)
 }
 
 #[allow(dead_code)]
 pub fn show_toast_with_actions(title: &str, body: &str, actions: &[&str]) -> Result<()> {
-    show_toast_for_file(title, body, actions, None)
+    show_toast_for_file(title, body, None, actions, None)
 }
 
 /// Toast whose "Quarantine" action really quarantines `file`.
 pub fn show_toast_for_file(
     title: &str,
     body: &str,
+    detail: Option<&str>,
     actions: &[&str],
     quarantine_path: Option<String>,
 ) -> Result<()> {
@@ -125,7 +126,7 @@ pub fn show_toast_for_file(
         None => "open-ui".to_string(),
     };
 
-    let xml = build_toast_xml(title, body, actions, &launch, &text_lang());
+    let xml = build_toast_xml(title, body, detail, actions, &launch, &text_lang());
 
     let doc = XmlDocument::new()?;
     doc.LoadXml(&HSTRING::from(xml))?;
@@ -242,6 +243,7 @@ fn text_lang() -> String {
 pub fn build_toast_xml(
     title: &str,
     body: &str,
+    detail: Option<&str>,
     actions: &[&str],
     launch: &str,
     lang: &str,
@@ -251,12 +253,20 @@ pub fn build_toast_xml(
     } else {
         format!(r#" lang="{}""#, escape_xml(lang))
     };
+    // The technical line (a file name, a path) is its own text element,
+    // wrapped in a bidi isolate so a left-to-right path inside an Arabic
+    // card cannot scramble the words around it.
+    let detail = match detail.map(str::trim).filter(|d| !d.is_empty()) {
+        Some(detail) => format!("<text>\u{2066}{}\u{2069}</text>", escape_xml(detail)),
+        None => String::new(),
+    };
     let mut xml = format!(
-        r#"<toast activationType="foreground" launch="{}"><visual><binding template="ToastGeneric"{}><text>{}</text><text>{}</text></binding></visual>"#,
+        r#"<toast activationType="foreground" launch="{}"><visual><binding template="ToastGeneric"{}><text>{}</text><text>{}</text>{}</binding></visual>"#,
         escape_xml(launch),
         lang,
         escape_xml(title),
-        escape_xml(body)
+        escape_xml(body),
+        detail
     );
     if !actions.is_empty() {
         xml.push_str("<actions>");
@@ -291,7 +301,8 @@ mod tests {
     fn quoting_inside_the_launch_payload_is_escaped() {
         let xml = build_toast_xml(
             "🛡️ MI CS — Threat found",
-            r"C:\tmp\bad.exe — yara:EICAR",
+            "وجد MI CS ملفًا ضارًا.",
+            Some(r"C:\tmp\bad.exe"),
             &["Quarantine", "Open MI CS"],
             r#"{"mics-action":"a1729"}"#,
             "ar",
@@ -309,8 +320,29 @@ mod tests {
     }
 
     #[test]
+    fn the_detail_is_its_own_isolated_line() {
+        // A path inside an Arabic card must not scramble the sentence:
+        // it is a separate text element, wrapped in a bidi isolate.
+        let xml = build_toast_xml(
+            "تنبيه: ملفات البرنامج مختلفة عن النسخة الرسمية",
+            "اكتشف MI CS أن ملفًا تغيّر عن النسخة المنشورة.",
+            Some("data/app.so"),
+            &[],
+            "open-ui",
+            "ar",
+        );
+        assert!(
+            xml.contains("<text>\u{2066}data/app.so\u{2069}</text>"),
+            "{xml}"
+        );
+        assert_eq!(xml.matches("<text>").count(), 3);
+        let plain = build_toast_xml("t", "b", Some("  "), &[], "open-ui", "en");
+        assert_eq!(plain.matches("<text>").count(), 2, "an empty detail is no line");
+    }
+
+    #[test]
     fn text_and_action_copy_are_escaped() {
-        let xml = build_toast_xml("A & B <c>", "\"quoted\"", &["Say \"no\""], "open-ui", "ar");
+        let xml = build_toast_xml("A & B <c>", "\"quoted\"", None, &["Say \"no\""], "open-ui", "ar");
         assert!(xml.contains("A &amp; B &lt;c&gt;"));
         assert!(xml.contains("&quot;quoted&quot;"));
         assert!(xml.contains(r#"content="Say &quot;no&quot;""#));
@@ -318,7 +350,7 @@ mod tests {
 
     #[test]
     fn no_actions_means_no_actions_element() {
-        let xml = build_toast_xml("t", "b", &[], "open-ui", "en");
+        let xml = build_toast_xml("t", "b", None, &[], "open-ui", "en");
         assert!(!xml.contains("<actions>"));
         assert!(xml.contains(r#"launch="open-ui""#));
     }
@@ -332,6 +364,7 @@ mod tests {
         let arabic = build_toast_xml(
             "تم العثور على تهديد",
             "العنصر عُزل في الحجر.",
+            None,
             &[],
             "open-ui",
             "ar",
@@ -343,7 +376,7 @@ mod tests {
         assert_eq!(arabic.matches("lang=").count(), 1);
         // No usable tag means no attribute at all: `lang=""` is not a locale
         // Windows can read, and the old default beats a broken value.
-        let untagged = build_toast_xml("t", "b", &[], "open-ui", "");
+        let untagged = build_toast_xml("t", "b", None, &[], "open-ui", "");
         assert!(!untagged.contains("lang="), "{untagged}");
         assert!(
             untagged.contains(r#"<binding template="ToastGeneric">"#),

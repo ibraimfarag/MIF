@@ -16,6 +16,7 @@ class AlertCard {
     required this.severity,
     required this.title,
     required this.body,
+    this.detail,
     this.bugId,
     this.reportKind,
   });
@@ -29,6 +30,12 @@ class AlertCard {
   final String title;
   final String body;
 
+  /// The technical line under the plain sentence: a file name, a path, a
+  /// rule name. Rendered on its own, left-to-right, so it never scrambles
+  /// the Arabic around it and never has to be understood to understand
+  /// the alert.
+  final String? detail;
+
   /// Only a crash card has one: the report the engine filed (ز2-ج).
   final String? bugId;
 
@@ -41,6 +48,7 @@ class AlertCard {
         severity: json['severity'] as String? ?? '',
         title: json['title'] as String? ?? '',
         body: json['body'] as String? ?? '',
+        detail: json['detail'] as String?,
         bugId: json['bug_id'] as String?,
         reportKind: json['report_kind'] as String?,
       );

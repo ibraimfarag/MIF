@@ -60,6 +60,61 @@ class NotificationsSection extends ConsumerWidget {
           ),
         ),
         settingsField(
+          id: 'alertSound',
+          highlight: highlight,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              AppText.subtitle(context.tr('settings.alertSound')),
+              AppSpace.gapXs,
+              AppText.caption(context.tr('settings.alertSoundHint')),
+              AppSpace.gapSm,
+              SegmentedButton<AlertSound>(
+                segments: <ButtonSegment<AlertSound>>[
+                  ButtonSegment<AlertSound>(
+                    value: AlertSound.bell,
+                    icon: const Icon(Icons.notifications_outlined,
+                        size: AppIconSize.xs),
+                    label: Text(context.tr('settings.alertSound.bell')),
+                  ),
+                  ButtonSegment<AlertSound>(
+                    value: AlertSound.glass,
+                    icon: const Icon(Icons.wine_bar_outlined,
+                        size: AppIconSize.xs),
+                    label: Text(context.tr('settings.alertSound.glass')),
+                  ),
+                  ButtonSegment<AlertSound>(
+                    value: AlertSound.soft,
+                    icon: const Icon(Icons.volume_down_outlined,
+                        size: AppIconSize.xs),
+                    label: Text(context.tr('settings.alertSound.soft')),
+                  ),
+                  ButtonSegment<AlertSound>(
+                    value: AlertSound.alert,
+                    icon: const Icon(Icons.campaign_outlined,
+                        size: AppIconSize.xs),
+                    label: Text(context.tr('settings.alertSound.alert')),
+                  ),
+                ],
+                selected: <AlertSound>{s.alertSound},
+                onSelectionChanged: s.soundEnabled
+                    ? (value) {
+                        final sound = value.first;
+                        notifier.setAlertSound(sound);
+                        // Preview the choice at the chosen volume; a
+                        // do-not-disturb that is on stays respected.
+                        if (!s.dndMode) {
+                          ref
+                              .read(soundServiceProvider)
+                              .playAlertSound(sound, volume: s.soundVolume);
+                        }
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        settingsField(
           id: 'volume',
           highlight: highlight,
           child: AppSliderRow(
@@ -94,7 +149,7 @@ class NotificationsSection extends ConsumerWidget {
                 icon: Icons.music_note_outlined,
                 onPressed: () => ref
                     .read(soundServiceProvider)
-                    .play(SoundCue.critical, volume: s.soundVolume),
+                    .playAlertSound(s.alertSound, volume: s.soundVolume),
               ),
             ],
           ),

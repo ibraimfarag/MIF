@@ -4,6 +4,7 @@
   "hardening.applied": "✓ {name} — applied",
   "hardening.rolledBack": "↩ {name} — rolled back",
   "hardening.scoreDelta": "  (score {delta})",
+  "hardening.appliedNotice": "Protection setting applied",
   "hardening.undoHint": "You can roll this change back from the notification centre.",
   "hardening.statApplied": "Applied",
   "hardening.statToFix": "To fix",

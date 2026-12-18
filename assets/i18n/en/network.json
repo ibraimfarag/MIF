@@ -6,6 +6,7 @@
     "network.blockFailed":  "The block was refused: {reason}",
     "network.blockTitle":  "Block this connection?",
     "network.blocked":  "Blocked {app} on port {port} — it stays blocked after MI CS closes.",
+    "network.blockedNotice":  "App connections blocked",
     "network.connections":  "{count} connections",
     "network.countryHint":  "e.g. RU",
     "network.defaultDeny":  "Default-Deny Outbound",

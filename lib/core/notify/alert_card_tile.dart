@@ -147,11 +147,14 @@ class AlertCardTile extends StatelessWidget {
                               // The bug id is the one thing a user reads
                               // out to whoever supports the build, so it is
                               // monospaced and selectable.
-                              SelectableText(
-                                bugId,
-                                style: AppTheme.mono(
-                                  size: 11,
-                                  color: AppColors.text,
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: SelectableText(
+                                  bugId,
+                                  style: AppTheme.mono(
+                                    size: 11,
+                                    color: AppColors.text,
+                                  ),
                                 ),
                               ),
                             ],
@@ -162,6 +165,27 @@ class AlertCardTile extends StatelessWidget {
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            if (card.detail != null &&
+                                card.detail!.trim().isNotEmpty) ...[
+                              AppSpace.gapXs,
+                              // The technical line stands alone and reads
+                              // left-to-right, so a path cannot scramble
+                              // the Arabic sentence above it.
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: SelectableText(
+                                    card.detail!,
+                                    style: AppTheme.mono(
+                                      size: 11,
+                                      color: AppColors.muted,
+                                    ),
+                                    maxLines: 3,
+                                  ),
+                                ),
+                              ),
+                            ],
                             if (card.kind == 'crash') ...[
                               AppSpace.gapXs,
                               AppText.caption(labels.crashNotSent),

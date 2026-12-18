@@ -18,6 +18,7 @@ void main() {
     expect(s.updateChannel, 'stable');
     expect(s.soundEnabled, isTrue);
     expect(s.soundVolume, 70);
+    expect(s.alertSound, AlertSound.bell);
     expect(s.toastEnabled, isTrue, reason: 'desktop cards are on by default (D-013)');
     expect(s.scanQuarantineDefault, isTrue);
     expect(s.canaryPaths, isEmpty);
@@ -51,6 +52,7 @@ void main() {
       'update_channel',
       'sound_enabled',
       'sound_volume',
+      'alert_sound',
       'toast_enabled',
       'scan_quarantine_default',
       'scan_interval_hours',
@@ -77,6 +79,7 @@ void main() {
       updateChannel: 'beta',
       soundEnabled: false,
       soundVolume: 15,
+      alertSound: AlertSound.glass,
       toastEnabled: false,
       scanQuarantineDefault: false,
       canaryPaths: [r'C:\one', r'D:\two'],
@@ -96,6 +99,7 @@ void main() {
     expect(back.updateChannel, 'beta');
     expect(back.soundEnabled, isFalse);
     expect(back.soundVolume, 15);
+    expect(back.alertSound, AlertSound.glass);
     expect(back.toastEnabled, isFalse);
     expect(back.scanQuarantineDefault, isFalse);
     expect(back.canaryPaths, hasLength(2));
