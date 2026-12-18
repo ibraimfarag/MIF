@@ -63,6 +63,9 @@ pub struct Caller {
     /// True when the token carries an enabled BUILTIN\Administrators group. Needed
     /// only for the record that names that group instead of an account.
     pub is_administrator: bool,
+    /// Mandatory integrity RID of the caller's token (`0x1000` Low,
+    /// `0x2000` Medium). `None` when unreadable — never read as Medium.
+    pub integrity: Option<u32>,
 }
 
 /// Why a caller was refused, or that it was not.
@@ -205,9 +208,9 @@ pub fn describe(pid: u32) -> Result<Caller> {
     // The SID is best effort here: an unreadable SID is reported by `judge` as "no
     // SID", not as "a different user". The group membership is best effort too, and
     // its absence can only refuse a record that names a group.
-    let (sid, is_administrator) = match token_facts(process) {
-        Ok((sid, is_administrator)) => (Some(sid), is_administrator),
-        Err(_) => (None, false),
+    let (sid, is_administrator, integrity) = match token_facts(process) {
+        Ok((sid, is_administrator, integrity)) => (Some(sid), is_administrator, integrity),
+        Err(_) => (None, false, None),
     };
     // SAFETY: `process` came from `OpenProcess` above and is closed exactly once.
     let _ = unsafe { CloseHandle(process) };
@@ -217,6 +220,7 @@ pub fn describe(pid: u32) -> Result<Caller> {
         image: image.with_context(|| format!("caller pid {pid}"))?,
         sid,
         is_administrator,
+        integrity,
     })
 }
 
@@ -243,10 +247,14 @@ fn image_path(process: HANDLE) -> Result<PathBuf> {
 
 /// The token user SID of a process and whether its token carries
 /// BUILTIN\Administrators.
-fn token_facts(process: HANDLE) -> Result<(String, bool)> {
+fn token_facts(process: HANDLE) -> Result<(String, bool, Option<u32>)> {
     with_token(process, |token| {
         let sid = token_sid(token)?;
-        Ok((sid, token_is_administrator(token)))
+        Ok((
+            sid,
+            token_is_administrator(token),
+            super::integrity::read_level(token),
+        ))
     })
 }
 
@@ -409,6 +417,7 @@ mod tests {
             image: PathBuf::from(image),
             sid: sid.map(str::to_string),
             is_administrator: false,
+            integrity: Some(super::super::integrity::MEDIUM),
         }
     }
 
@@ -418,6 +427,7 @@ mod tests {
             image: PathBuf::from(image),
             sid: Some(sid.to_string()),
             is_administrator: true,
+            integrity: Some(super::super::integrity::MEDIUM),
         }
     }
 

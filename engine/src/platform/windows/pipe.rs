@@ -267,8 +267,15 @@ async fn handle_client(stream: NamedPipeServer) -> Result<()> {
     // is "a caller this process could not identify", which is what the gate
     // refuses, so a failed read cannot become an accident that passes.
     let peer = crate::platform::windows::caller::identify(HANDLE(stream.as_raw_handle()))
-        .map(|caller| caller.image)
-        .ok();
+        .unwrap_or_else(|_| crate::platform::windows::caller::Caller {
+            pid: 0,
+            image: std::path::PathBuf::new(),
+            sid: None,
+            is_administrator: false,
+            // Unidentified is below Medium for the dispatcher's gate: a
+            // failed read must not become a permission.
+            integrity: None,
+        });
     let (rd, wr) = tokio::io::split(stream);
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
 
@@ -341,7 +348,7 @@ async fn handle_client(stream: NamedPipeServer) -> Result<()> {
                 let peer = peer.clone();
                 tokio::spawn(async move {
                     let resp =
-                        crate::dispatcher::Dispatcher::handle_request(req, peer.as_deref()).await;
+                        crate::dispatcher::Dispatcher::handle_request(req, Some(&peer)).await;
                     if let Ok(text) = serde_json::to_string(&resp) {
                         let _ = tx.send(text);
                     }

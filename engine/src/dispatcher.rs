@@ -1,6 +1,6 @@
 use crate::rpc::{JsonRpcRequest, JsonRpcResponse, JsonRpcError};
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tracing::{info, warn, error};
 use crate::platform::traits::PlatformCollectors;
 use crate::platform::windows::process::ToolCall;
@@ -112,6 +112,45 @@ pub(crate) fn filter_spec(req: &JsonRpcRequest) -> Option<crate::firewall::wfp::
     Some(spec)
 }
 
+
+/// Methods a caller below Medium integrity may use without proving it is
+/// this product: reads and status only. Everything that changes the
+/// machine — guard, firewall, quarantine, settings, update, shutdown —
+/// needs Medium, or the app's own identity (name, or the certificate this
+/// engine is signed with) for the legitimate Low-folder app the Low pipe
+/// label exists to serve. `settings.get` is deliberately absent: it can
+/// carry feed/update configuration a sandbox has no business reading.
+fn low_caller_may(method: &str) -> bool {
+    matches!(
+        method,
+        "ping"
+            | "status"
+            | "audit.run"
+            | "net.connections"
+            | "net.interfaces"
+            | "fw.rules.list"
+            | "fw.default_deny.status"
+            | "fw.wfp.status"
+            | "canary.list"
+            | "canary.status"
+            | "crash.list"
+            | "guard.status"
+            | "guard.rules.list"
+            | "hardening.list"
+            | "helper.status"
+            | "ids.status"
+            | "incident.list"
+            | "job.list"
+            | "job.get"
+            | "noise.stats"
+            | "quarantine.list"
+            | "scan.schedule"
+            | "sync.status"
+            | "geoip.lookup"
+            | "app.activate"
+    )
+}
+
 impl Dispatcher {
     /// `caller` is the image of the process on the other end of the transport that
     /// carried `req`, when that transport can name it: the pipe asks the kernel for
@@ -119,12 +158,51 @@ impl Dispatcher {
     /// transport cannot name its peer (the stdio loop) or the read failed — and the
     /// methods that decide something on the user's behalf treat that as "not this
     /// product", so an unidentifiable caller cannot inherit a permission.
-    pub async fn handle_request(req: JsonRpcRequest, caller: Option<&Path>) -> JsonRpcResponse {
+    pub async fn handle_request(
+        req: JsonRpcRequest,
+        caller: Option<&crate::platform::windows::caller::Caller>,
+    ) -> JsonRpcResponse {
         info!("Processing request: {}", req.method);
         // Proof of life for the hang detector, plus the method its report names
         // if this runtime stops answering (ز2-ب). A no-op when no session
         // started a watchdog, as in a unit test.
         crate::watchdog::note_request(&req.method);
+
+        // The pipe is Low-labelled so the user's own Low-folder app can reach
+        // it, which also admits every sandbox on the machine. Below Medium,
+        // a caller that cannot prove it is this product gets reads only:
+        // guard.stop, quarantine.delete, settings.set, update.apply and
+        // shutdown are not a sandbox's to ask for. An unreadable integrity
+        // is treated as below Medium, never as Medium. `None` is the stdio
+        // loop, whose peer is the parent that started this engine.
+        if let Some(caller) = caller {
+            let below_medium = caller
+                .integrity
+                .is_none_or(|level| level < crate::platform::windows::integrity::MEDIUM);
+            if below_medium
+                && !low_caller_may(&req.method)
+                && !crate::platform::windows::caller::handover_allowed(&caller.image)
+            {
+                warn!(
+                    "refused {} from low-integrity caller {}",
+                    req.method,
+                    caller.image.display()
+                );
+                return JsonRpcResponse {
+                    jsonrpc: "2.0".to_string(),
+                    result: None,
+                    error: Some(json!(JsonRpcError {
+                        code: REFUSED_CALLER,
+                        message: format!(
+                            "{}: a low-integrity caller that is not this product may only read",
+                            req.method
+                        ),
+                        data: None,
+                    })),
+                    id: req.id,
+                };
+            }
+        }
 
         let mut unknown = false;
         let result = match req.method.as_str() {
@@ -436,10 +514,10 @@ impl Dispatcher {
             // (`caller::handover_allowed`), which is the only thing a Low process
             // of a foreign build cannot borrow.
             "app.activate" => {
-                let allowed = caller.is_some_and(crate::platform::windows::caller::handover_allowed);
+                let allowed = caller.is_some_and(|c| crate::platform::windows::caller::handover_allowed(&c.image));
                 if !allowed {
                     let image = caller
-                        .map(|path| path.to_string_lossy().into_owned())
+                        .map(|c| c.image.to_string_lossy().into_owned())
                         .unwrap_or_else(|| "an unidentified process".to_string());
                     warn!("app.activate refused: {image} is not this product");
                     return JsonRpcResponse {

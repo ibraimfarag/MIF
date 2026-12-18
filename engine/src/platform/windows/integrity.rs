@@ -71,7 +71,7 @@ pub fn name(level: u32) -> &'static str {
     }
 }
 
-fn read_level(token: HANDLE) -> Option<u32> {
+pub(crate) fn read_level(token: HANDLE) -> Option<u32> {
     let mut needed = 0u32;
     // SAFETY: a null buffer with length 0 asks only for the required size; the
     // error it returns is expected and only `needed` matters.
