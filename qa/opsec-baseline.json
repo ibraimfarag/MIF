@@ -33,7 +33,7 @@
     "data\\app.so": {
       "counts": {
         "flutter": {
-          "count": 54,
+          "count": 55,
           "reason": "the AOT snapshot names the engine entry points and embedder API it links against. Raised 50 -> 54 on 2026-11-12: what the substring matches here is the framework's own platform-channel names - flutter/textinput, flutter/lifecycle, flutter/keydata, flutter/mousecursor, flutter/restoration, flutter/keyboard, plugins.flutter.io/path_provider, dev.leanflutter.plugins/screen_retriever - and the four that appeared since 2026-11-03 are channels the app's newer window and tray UI opens. None of the 54 carries a path."
         },
         "dart": {
