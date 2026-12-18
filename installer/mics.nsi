@@ -310,8 +310,8 @@ Function .onInit
   StrCpy $DesktopShortcut 1
   StrCpy $StartWindows 0
   SetOutPath "$PLUGINSDIR"
-  File /oname=side-dark.bmp "assets\side-dark.bmp"
-  File /oname=side-light.bmp "assets\side-light.bmp"
+  File /oname=side-dark.bmp "${__FILEDIR__}\assets\side-dark.bmp"
+  File /oname=side-light.bmp "${__FILEDIR__}\assets\side-light.bmp"
 !ifndef TESTUSER
   ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
   ${If} $0 != ""
