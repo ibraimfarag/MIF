@@ -345,7 +345,22 @@ impl SyncManager {
     /// Some feeds (abuse.ch) authenticate with an `Auth-Key` header rather than
     /// a query parameter, so the key never lands in a URL that gets logged.
     async fn fetch_text_auth(&self, url: &str, auth_key: &str) -> Result<String> {
-        let mut req = self.client.get(url);
+        crate::settings::check_url("feed url", url)?;
+        // A request carrying the user's Auth-Key never follows a redirect:
+        // reqwest strips its own sensitive headers cross-host, but a custom
+        // header would ride along to wherever the feed points.
+        let client;
+        let base = if auth_key.trim().is_empty() {
+            &self.client
+        } else {
+            client = Client::builder()
+                .timeout(Duration::from_secs(30))
+                .user_agent("MI-CS-Engine/0.1")
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?;
+            &client
+        };
+        let mut req = base.get(url);
         if !auth_key.trim().is_empty() {
             req = req.header("Auth-Key", auth_key.trim());
         }
@@ -353,7 +368,8 @@ impl SyncManager {
         if !resp.status().is_success() {
             anyhow::bail!("HTTP {}", resp.status());
         }
-        resp.text().await.context("body")
+        let bytes = read_capped(resp, MAX_FEED_BYTES, "feed").await?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     async fn run_ioc_hashes(&self) -> Outcome {
@@ -427,7 +443,11 @@ impl SyncManager {
         if !resp.status().is_success() {
             return Outcome::failed(format!("HTTP {}", resp.status()));
         }
-        let body: serde_json::Value = match resp.json().await {
+        let raw = match read_capped(resp, MAX_FEED_BYTES, "KEV catalog").await {
+            Ok(b) => b,
+            Err(e) => return Outcome::failed(format!("{e:#}")),
+        };
+        let body: serde_json::Value = match serde_json::from_slice(&raw) {
             Ok(v) => v,
             Err(e) => return Outcome::failed(format!("json: {e:#}")),
         };
@@ -504,6 +524,7 @@ impl SyncManager {
     /// re-encoding the fields a parser produced would verify a document nobody
     /// published.
     pub async fn fetch_bytes(&self, url: &str, what: &str) -> Result<Vec<u8>> {
+        crate::settings::check_url(what, url)?;
         let resp = self
             .client
             .get(url)
@@ -513,7 +534,14 @@ impl SyncManager {
         if !resp.status().is_success() {
             bail!("{what} returned {}", resp.status());
         }
-        Ok(resp.bytes().await?.to_vec())
+        // A manifest is kilobytes and its signature smaller; the archive is
+        // the only large thing this path fetches, and even it is bounded.
+        let cap = if what == "download" {
+            MAX_DOWNLOAD_BYTES
+        } else {
+            MAX_MANIFEST_BYTES
+        };
+        read_capped(resp, cap, what).await
     }
 
     pub async fn download(&self, url: &str) -> Result<Vec<u8>> {
@@ -603,4 +631,28 @@ fn feed_host(url: &str) -> String {
         .and_then(|rest| rest.split('/').next())
         .unwrap_or("feed")
         .to_string()
+}
+
+/// Bounds on everything fetched: a hostile or broken feed must not be able
+/// to grow the engine's memory without limit.
+const MAX_FEED_BYTES: usize = 64 * 1024 * 1024;
+const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
+const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
+
+/// Reads a response body up to `cap` bytes, refusing anything larger
+/// instead of buffering it whole.
+async fn read_capped(mut resp: reqwest::Response, cap: usize, what: &str) -> Result<Vec<u8>> {
+    if let Some(len) = resp.content_length()
+        && len > cap as u64
+    {
+        bail!("{what} is {len} bytes, over the {cap}-byte limit - refusing it");
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await.context("body")? {
+        if buf.len() + chunk.len() > cap {
+            bail!("{what} grew past the {cap}-byte limit - refusing it");
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(buf)
 }

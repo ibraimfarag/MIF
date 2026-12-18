@@ -74,7 +74,7 @@ pub fn load_rules() -> Result<Vec<GuardRule>> {
                 && let Ok(text) = std::fs::read_to_string(&path)
                 && let Ok(parsed) = serde_json::from_str::<Vec<GuardRule>>(&text)
             {
-                rules.extend(parsed);
+                rules.extend(parsed.into_iter().filter_map(validate_rule));
             }
         }
     }
@@ -85,7 +85,7 @@ pub fn load_rules() -> Result<Vec<GuardRule>> {
                     &format!("the built-in starter pack ({} not found)", dir.display()),
                     embedded.len(),
                 );
-                rules = embedded;
+                rules = embedded.into_iter().filter_map(validate_rule).collect();
             }
             Err(e) => tracing::warn!("guard: starter rules unreadable: {e}"),
         }
@@ -112,6 +112,42 @@ pub(crate) fn note_rules_source(source: &str, count: usize) -> bool {
     tracing::info!("guard: {count} rule(s) from {source}");
     *last = Some((source.to_string(), count));
     true
+}
+
+/// A rule that can match everything is a kill switch, not a rule: a file
+/// dropped into the rules folder (or a typo in one) with no matcher fields
+/// matched every new process, and with action=kill killed them all. Rules
+/// are therefore validated on load: id/name present, action and severity
+/// known, at least one real matcher, every matcher specific, and a kill
+/// rule needs two independent matchers (the starter pack's shape).
+fn validate_rule(rule: GuardRule) -> Option<GuardRule> {
+    let matchers: Vec<&str> = [
+        rule.parent_image.as_deref(),
+        rule.child_image.as_deref(),
+        rule.child_cmd_contains.as_deref(),
+        rule.child_path_contains.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let specific = |m: &str| {
+        m.split('|').all(|alt| {
+            let alt = alt.trim();
+            alt.len() >= 2 && !alt.chars().all(|c| c == '*' || c == '?')
+        })
+    };
+    let ok = !rule.id.trim().is_empty()
+        && !rule.name.trim().is_empty()
+        && matches!(rule.severity.as_str(), "high" | "critical")
+        && matches!(rule.action.as_str(), "alert" | "kill")
+        && !matchers.is_empty()
+        && matchers.iter().all(|m| specific(m))
+        && (rule.action != "kill" || matchers.len() >= 2);
+    if !ok {
+        warn!("guard: refusing invalid rule {:?}", rule.id);
+        return None;
+    }
+    Some(rule)
 }
 
 pub fn starter_rules_source() -> &'static str {
@@ -427,4 +463,50 @@ pub fn status_json() -> serde_json::Value {
         // surface never implies hash coverage it does not have.
         "ioc": ioc_hash_coverage(),
     })
+}
+
+#[cfg(test)]
+mod rule_validation_tests {
+    use super::*;
+
+    fn rule(action: &str) -> GuardRule {
+        GuardRule {
+            id: "T-1".into(),
+            name: "test".into(),
+            severity: "high".into(),
+            parent_image: None,
+            child_image: None,
+            child_cmd_contains: None,
+            child_path_contains: None,
+            action: action.into(),
+        }
+    }
+
+    #[test]
+    fn a_match_everything_kill_rule_is_refused() {
+        assert!(validate_rule(rule("kill")).is_none());
+        assert!(validate_rule(rule("alert")).is_none());
+    }
+
+    #[test]
+    fn kill_needs_two_matchers_alert_needs_one() {
+        let mut one = rule("kill");
+        one.child_image = Some("cmd.exe".into());
+        assert!(validate_rule(one.clone()).is_none());
+        one.child_cmd_contains = Some("\\temp\\".into());
+        assert!(validate_rule(one).is_some());
+        let mut alert = rule("alert");
+        alert.child_path_contains = Some("\\temp\\".into());
+        assert!(validate_rule(alert).is_some());
+    }
+
+    #[test]
+    fn wildcard_and_unknown_values_are_refused() {
+        let mut r = rule("alert");
+        r.child_image = Some("*".into());
+        assert!(validate_rule(r.clone()).is_none());
+        r.child_image = Some("cmd.exe".into());
+        r.action = "destroy".into();
+        assert!(validate_rule(r).is_none());
+    }
 }

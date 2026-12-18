@@ -103,6 +103,7 @@ pub fn annotate_kev(
 impl VulnScanner {
     pub fn new() -> Result<Self> {
         let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(30))
             .user_agent("MI-CS-Engine/0.1")
             .build()
@@ -253,7 +254,18 @@ impl VulnScanner {
         if !resp.status().is_success() {
             anyhow::bail!("NVD returned {}", resp.status());
         }
-        let body: serde_json::Value = resp.json().await.context("NVD json")?;
+        // Bounded like every other fetch: the NVD answer is parsed, not
+        // trusted to be a sane size.
+        let mut resp = resp;
+        let mut raw = Vec::new();
+        while let Some(chunk) = resp.chunk().await.context("NVD body")? {
+            if raw.len() + chunk.len() > 32 * 1024 * 1024 {
+                anyhow::bail!("NVD answer grew past the 32 MB limit - refusing it");
+            }
+            raw.extend_from_slice(&chunk);
+        }
+        let body: serde_json::Value =
+            serde_json::from_slice(&raw).context("NVD json")?;
 
         let mut out = Vec::new();
         if let Some(items) = body["vulnerabilities"].as_array() {
