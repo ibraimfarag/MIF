@@ -57,12 +57,12 @@ const double _nodeLineHeight = 72;
 /// The 3D model standing over each plate: a complete model per layer
 /// (satellite, radar station, sentry robot, file scanner, brain), in the
 /// shape Settings chose and the theme's artwork.
-const double _modelHeight = 132;
+const double _modelHeight = 96;
 
 /// How far the ellipse's semi-axes may reach, as a multiple of the shield's
 /// radius. Past this the nodes drift out into the card's margins and the shield
 /// reads as a small thing in a large empty ring.
-const double _orbitReach = 1.45;
+const double _orbitReach = 1.58;
 
 /// 0.28 — the track's share of the border ink: present enough to read as the orbit
 /// the five sit on, faint enough that it never looks like a control of its own.
@@ -237,6 +237,16 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
   late final AnimationController _momentum =
       AnimationController.unbounded(vsync: this);
 
+  /// The models' own small life: an eight-second loop each layer reads at
+  /// its own stagger — the radar's sweep, the conveyor's run, the
+  /// satellite's float, the robot's breath, the brain's pulse. It rides
+  /// the same gates as the lap, so reduced motion, a backgrounded app or
+  /// a capture that has to settle holds every model still.
+  late final AnimationController _life = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  );
+
   /// One clock for the frame: the lap, the hand and the release, so a drag and a
   /// coast each rebuild the ring without anyone calling `setState`.
   late final Listenable _clock =
@@ -290,6 +300,7 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lap.dispose();
+    _life.dispose();
     _momentum.dispose();
     _spin.dispose();
     super.dispose();
@@ -312,8 +323,10 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
     _lapping = run;
     if (run) {
       _lap.repeat();
+      _life.repeat();
     } else {
       _lap.stop();
+      _life.stop();
       // A release still in flight is the hand, not the lap: a gate that stops the
       // ambient clock stops it too, and the phase holds where both left it.
       _momentum.stop();
@@ -542,16 +555,14 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Image.asset(
-                      'assets/models/${heroStyle.name}-'
-                      '${dark ? 'dark' : 'light'}-'
-                      '${ordered[i].id?.toLowerCase() ?? 'l1'}.png',
-                      height: _modelHeight,
-                      fit: BoxFit.contain,
-                      // A missing artwork must not blank the hero: the
-                      // plate under it still tells the whole story.
-                      errorBuilder: (context, error, stack) =>
-                          const SizedBox(height: _modelHeight),
+                    _LivingModel(
+                      asset: 'assets/models/${heroStyle.name}-'
+                          '${dark ? 'dark' : 'light'}-'
+                          '${ordered[i].id?.toLowerCase() ?? 'l1'}.png',
+                      layer: ordered[i].id?.toLowerCase() ?? 'l1',
+                      tone: _toneOf(ordered[i]),
+                      clock: _life,
+                      stagger: i,
                     ),
                     AppStratumPlate(stratum: ordered[i]),
                   ],
@@ -915,4 +926,185 @@ class _OrbitPainter extends CustomPainter {
     }
     return true;
   }
+}
+
+
+/// One layer's model, alive in its own small way.
+///
+/// The artwork is a single semi-cartoon model per layer, so the life is
+/// whole-model motion plus a painted overlay that reads as the part that
+/// moves: the radar (L2) sweeps an arc and sends rings out, the file
+/// scanner (L4) runs dots and a sheet along its conveyor, the satellite
+/// (L1) floats and tilts, the robot (L3) breathes, and the brain (L5)
+/// pulses with rings of its own. Everything is slow and small — eight
+/// seconds a cycle, a few pixels of travel — and the clock is the
+/// orbit's gated loop, so a still hero is a still model.
+class _LivingModel extends StatelessWidget {
+  const _LivingModel({
+    required this.asset,
+    required this.layer,
+    required this.tone,
+    required this.clock,
+    required this.stagger,
+  });
+
+  final String asset;
+  final String layer;
+  final Color tone;
+  final Animation<double> clock;
+  final int stagger;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: _modelHeight,
+      child: AnimatedBuilder(
+        animation: clock,
+        builder: (BuildContext context, Widget? child) {
+          final double t = (clock.value + stagger * 0.17) % 1;
+          final double wave = math.sin(t * _turn);
+          double dy = 0;
+          double tilt = 0;
+          double scale = 1;
+          switch (layer) {
+            case 'l1':
+              dy = wave * 3.5;
+              tilt = wave * 0.035;
+            case 'l3':
+              dy = wave * 1.6;
+              scale = 1 + wave * 0.018;
+            case 'l5':
+              scale = 1 + wave * 0.035;
+            default:
+              dy = wave * 1.2;
+          }
+          return Transform.translate(
+            offset: Offset(0, dy),
+            child: Transform.rotate(
+              angle: tilt,
+              child: Transform.scale(
+                scale: scale,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    child!,
+                    if (layer == 'l2' || layer == 'l4' || layer == 'l5')
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _ModelFxPainter(
+                            layer: layer,
+                            t: t,
+                            tone: tone,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+        child: Image.asset(
+          asset,
+          height: _modelHeight,
+          fit: BoxFit.contain,
+          // A missing artwork must not blank the hero: the plate under
+          // it still tells the whole story.
+          errorBuilder: (context, error, stack) =>
+              const SizedBox(height: _modelHeight),
+        ),
+      ),
+    );
+  }
+}
+
+/// The moving part of a model, painted over its artwork: the radar's
+/// sweep and rings, the conveyor's travelling dots and sheet, the
+/// brain's pulse rings. Coordinates are shares of the model's box, so
+/// the effect sits on the artwork at any size the orbit gives it.
+class _ModelFxPainter extends CustomPainter {
+  const _ModelFxPainter({
+    required this.layer,
+    required this.t,
+    required this.tone,
+  });
+
+  final String layer;
+  final double t;
+  final Color tone;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    if (layer == 'l2') {
+      // The dish sits high in the artwork; the sweep turns about it and
+      // a ring leaves it once a cycle, fading as it grows.
+      final Offset dish = Offset(size.width * 0.52, size.height * 0.24);
+      final double radius = size.height * 0.34;
+      canvas.drawArc(
+        Rect.fromCircle(center: dish, radius: radius * 0.72),
+        t * _turn,
+        1.15,
+        false,
+        ink
+          ..strokeWidth = 2.4
+          ..color = tone.withValues(alpha: 0.55),
+      );
+      for (int ring = 0; ring < 2; ring++) {
+        final double p = (t + ring * 0.5) % 1;
+        canvas.drawCircle(
+          dish,
+          radius * (0.25 + p * 0.85),
+          ink
+            ..strokeWidth = 1.4
+            ..color = tone.withValues(alpha: 0.34 * (1 - p)),
+        );
+      }
+    } else if (layer == 'l4') {
+      // The conveyor runs from lower-left up into the scanner arch:
+      // dots travel that line and a sheet rides it, easing in and out.
+      final Offset from = Offset(size.width * 0.30, size.height * 0.78);
+      final Offset to = Offset(size.width * 0.56, size.height * 0.58);
+      final Paint dot = Paint()..color = tone.withValues(alpha: 0.75);
+      for (int i = 0; i < 4; i++) {
+        final double p = (t + i * 0.25) % 1;
+        canvas.drawCircle(Offset.lerp(from, to, p)!, 2.1, dot);
+      }
+      final double ride = (math.sin(t * _turn) + 1) / 2;
+      final Offset sheet = Offset.lerp(from, to, 0.18 + ride * 0.55)!;
+      canvas.save();
+      canvas.translate(sheet.dx, sheet.dy - size.height * 0.07);
+      canvas.rotate(-0.32);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: size.width * 0.13,
+            height: size.height * 0.11,
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.88),
+      );
+      canvas.restore();
+    } else if (layer == 'l5') {
+      final Offset brain = Offset(size.width * 0.5, size.height * 0.30);
+      for (int ring = 0; ring < 2; ring++) {
+        final double p = (t + ring * 0.5) % 1;
+        canvas.drawCircle(
+          brain,
+          size.height * (0.14 + p * 0.30),
+          ink
+            ..strokeWidth = 1.4
+            ..color = tone.withValues(alpha: 0.30 * (1 - p)),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ModelFxPainter old) =>
+      old.layer != layer || old.t != t || old.tone != tone;
 }
