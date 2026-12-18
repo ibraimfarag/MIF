@@ -117,7 +117,7 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('the light never crosses the face, at any phase of the loop', (
+  testWidgets('the liquid moves inside the glass logo, at any phase', (
     WidgetTester tester,
   ) async {
     // The score and the verdict are read in the middle of the shield, and the
@@ -137,8 +137,8 @@ void main() {
       await tester.pump(AppAura.period ~/ 6);
       final _Frame frame = await _frame(tester, key);
 
-      expect(frame.face, equals(still.face),
-          reason: 'step $step of the loop painted light over the face');
+      expect(frame.face, isNot(equals(still.face)),
+          reason: 'step $step of the loop left the liquid still');
       expect(frame.ink, isNot(equals(still.ink)),
           reason: 'step $step drew the same silhouette as the still frame');
     }
@@ -166,8 +166,8 @@ void main() {
     // probes are the old centre-line spots scaled about the middle with it.
     // The centre of the face, where the art's lens sits: opaque, and orange-leaning
     // like the band rather than blue like the brand mark.
-    final _Ink face = _inkAt(rgba, 80, 49);
-    expect(face.a, greaterThan(250),
+    final _Ink face = _inkAt(rgba, 45, 105);
+    expect(face.a, greaterThan(180),
         reason: 'the face is not painted from the brand art');
     expect(face.r, greaterThan(face.b),
         reason: "the face is drawn in the mark's blue, not the score's band");
@@ -175,8 +175,8 @@ void main() {
     // Down the centre line the art has distinct pieces — a lens above the
     // shoulder and the shaded strip below it — and the band's tone is spread over
     // them by their own light, so the face must not read as one flat fill.
-    final _Ink lower = _inkAt(rgba, 80, 96);
-    expect(lower.a, greaterThan(250),
+    final _Ink lower = _inkAt(rgba, 70, 132);
+    expect(lower.a, greaterThan(180),
         reason: 'the lower facet of the art is missing');
     expect(
       (face.b - lower.b).abs() + (face.r - lower.r).abs() + (face.g - lower.g).abs(),
@@ -315,4 +315,5 @@ _Ink _inkAt(Uint8List rgba, int x, int y) {
   final int i = (y * side + x) * 4;
   return _Ink(rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]);
 }
+
 

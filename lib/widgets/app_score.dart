@@ -150,23 +150,33 @@ class AppScoreRing extends StatelessWidget {
                       child: Padding(
                         padding:
                             EdgeInsets.symmetric(horizontal: strokeWidth * 2),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            if (hasCaption)
-                              AppText.micro(
-                                  appLabel(context,
-                                      key: captionKey, text: caption),
-                                  color: AppColors.muted,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0A0E14)
+                                .withValues(alpha: 0.42),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              if (hasCaption)
+                                AppText.micro(
+                                    appLabel(context,
+                                        key: captionKey, text: caption),
+                                    color: const Color(0xFFE2E8F0),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
+                              AppNumber('${(t * 100).round()}',
+                                  slot: AppTextSlot.display,
+                                  color: const Color(0xFFF8FAFC)),
+                              AppText.label(verdictText,
+                                  color: band,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
-                            AppNumber('${(t * 100).round()}',
-                                slot: AppTextSlot.display, color: band),
-                            AppText.label(verdictText,
-                                color: band,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -254,14 +264,6 @@ class _ShieldDialPainter extends CustomPainter {
   /// peak, which is the still frame the captures and the suite get.
   final double halo;
 
-  /// How many ticks the outline is cut into. 40 divides a 0..100 score into
-  /// whole 2.5-point steps, so the lit run and the number read the same score.
-  static const int _segments = 40;
-
-  /// The dark share of each tick's slot. A fraction rather than a length, so the
-  /// duty cycle holds at every size the dial is drawn: the hero's 200 px shield
-  /// gets roughly 4 px of dark between roughly 9 px ticks.
-  static const double _gapShare = 0.3;
 
   /// Where the brand art lands inside [box]: the art's own proportions, centred,
   /// with the stroke's half-width kept inside the box.
@@ -315,10 +317,6 @@ class _ShieldDialPainter extends CustomPainter {
       kBrandShieldCentreX - kBrandShieldWidestHalfWidth;
   static const double _artOriginY = kBrandShieldTop;
 
-  /// How far the brand art is washed toward the background on a dark theme. The
-  /// art's blues are brand colours and know nothing about contrast ratios; this
-  /// is the one knob that buys the score and the verdict their reading.
-  static const double _faceWash = 0.62;
 
   /// A point of the measured outline, placed in [art].
   static Offset _artPointAt(Rect art, double scale, int index) {
@@ -347,60 +345,19 @@ class _ShieldDialPainter extends CustomPainter {
     return path..close();
   }
 
-  /// The shield's outline as a measured contour, or null when the box is too
-  /// small to give it a length — the caller then draws nothing rather than forty
-  /// zero-length ticks.
-  static ui.PathMetric? _outline(Size box, double strokeWidth) {
-    final Iterator<ui.PathMetric> metrics =
-        _shieldPath(box, strokeWidth).computeMetrics().iterator;
-    if (!metrics.moveNext()) return null;
-    final ui.PathMetric metric = metrics.current;
-    return metric.length > 0 ? metric : null;
-  }
-
-  /// The outline cut into [_segments] ticks — the unlit ruler. Each tick stops
-  /// [_gapShare] of its slot short, so neighbours are separated by a gap the eye
-  /// can count.
-  static List<Path> _ticks(ui.PathMetric outline, double slice) {
-    final double lit = slice * (1 - _gapShare);
-    return <Path>[
-      for (int i = 0; i < _segments; i++)
-        outline.extractPath(i * slice, i * slice + lit),
-    ];
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
-    final ui.PathMetric? outline = _outline(size, strokeWidth);
-    if (outline == null) return;
-    final double slice = outline.length / _segments;
-    final List<Path> ticks = _ticks(outline, slice);
-
-    final int lit = (progress.clamp(0.0, 1.0) * _segments).floor();
-
     final bool isDark = AppColors.background.computeLuminance() < 0.5;
+    final Path silhouette = _shieldPath(size, strokeWidth);
+    final Rect art = _artBox(size, strokeWidth);
+    final double scale = art.width / kBrandShieldWidth;
+    final double fill = progress.clamp(0.0, 1.0);
 
-    // Echo pulses first, as background: the shield's own sharp outline,
-    // set well back from the segmented ruler and the score's lit run so
-    // the boxes and the band colour stay the foreground reading. Four
-    // pulses ride the hero loop evenly phased, ease-out, fading as they
-    // widen; at phase 0 they sit at fixed spreads, so the still frame
-    // (reduced motion, capture) shows the same echo caught mid-breath.
+    // Echo pulses first, as background behind the glass logo.
     _paintEcho(canvas, size, isDark);
 
-    // The halo: the shield's own silhouette, grown out past its edge and blurred,
-    // painted before everything else and never inside the silhouette. Before, so the
-    // light reads as the ground the shield sits in rather than as a ring drawn over
-    // it; outside only, because the middle of the dial is where the score and the
-    // verdict are read and a wash under them would move a contrast ratio that was
-    // measured on a flat ground. The cut is a path difference — box minus silhouette —
-    // rather than a clip operation, because `ClipOp.difference` is not in this SDK's
-    // Canvas; either way the boundary is the crisp silhouette and the blur is inside
-    // the cut, so the light's own softness can never bleed into the face. With
-    // nothing lit there is nothing to glow, so the halo is gated on the same reading
-    // the lit run is.
-    if (halo > 0 && lit > 0) {
-      final Path silhouette = _shieldPath(size, strokeWidth);
+    // Halo outside the silhouette only.
+    if (halo > 0 && fill > 0) {
       final Offset centre = Offset(size.width / 2, size.height / 2);
       final Matrix4 grow = Matrix4.diagonal3Values(
         AppShield.haloScale,
@@ -440,28 +397,94 @@ class _ShieldDialPainter extends CustomPainter {
         ..restore();
     }
 
-    // The face is the owner's art itself: every piece in the colour the logo file
-    // gives it, in document order, clipped to the silhouette. The art's own seams
-    // are the plate joints, so nothing here draws lines between them. On a dark
-    // ground the art is washed toward the background first, because the score and
-    // the verdict are read on top of it and the light theme's ink would not sit on
-    // #0095D5.
-    final Rect art = _artBox(size, strokeWidth);
-    final double scale = art.width / kBrandShieldWidth;
-    final Path face = Path();
-    // The face sits inside its own outline with clear air around it: scaled
-    // to 82% about the centre, so the segmented ruler and the lit run stand
-    // roughly a stroke and a half clear of the logo instead of stuck to it.
-    const double faceScale = 0.82;
+    // The logo drawing itself is the glass: a pale tint inside the
+    // silhouette, liquid in the band colour filling it from the bottom
+    // to the score level, the brand detail faint through the glass,
+    // and a shine down one side. No ruler, no arc around it.
     canvas
       ..save()
-      ..translate(size.width / 2, size.height / 2)
-      ..scale(faceScale)
-      ..translate(-size.width / 2, -size.height / 2)
-      ..clipPath(_shieldPath(size, strokeWidth))
+      ..clipPath(silhouette);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..color = (isDark ? const Color(0xFFC8EBFF) : Colors.white)
+            .withValues(alpha: isDark ? 0.10 : 0.38),
+    );
+    if (fill > 0) {
+      final double level = art.bottom - art.height * fill;
+      final double amp = math.min(4.0, art.height * 0.02);
+      final Path liquid = Path()..moveTo(art.left - 2, art.bottom + 2);
+      for (double x = art.left - 2; x <= art.right + 2; x += 6) {
+        liquid.lineTo(
+          x,
+          level + amp * math.sin(x / 22 + phase * 2 * math.pi),
+        );
+      }
+      liquid
+        ..lineTo(art.right + 2, art.bottom + 2)
+        ..close();
+      canvas.drawPath(
+        liquid,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(0, level),
+            Offset(0, art.bottom),
+            <Color>[
+              Color.lerp(band, Colors.white, 0.22)!
+                  .withValues(alpha: 0.88),
+              Color.lerp(band, Colors.black, 0.28)!
+                  .withValues(alpha: 0.94),
+            ],
+          ),
+      );
+      // Wave crest catching the light.
+      final Path crest = Path();
+      for (double x = art.left - 2; x <= art.right + 2; x += 6) {
+        final double y =
+            level + amp * math.sin(x / 22 + phase * 2 * math.pi);
+        if (x <= art.left) {
+          crest.moveTo(x, y);
+        } else {
+          crest.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(
+        crest,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..color = Colors.white.withValues(alpha: 0.65),
+      );
+      // Bubbles rising through the liquid, procedurally placed from
+      // phase so the still frame is the same stream caught at phase 0.
+      final double depth = art.bottom - level;
+      if (depth > 14) {
+        for (int i = 0; i < 18; i++) {
+          final double u = (i * 0.618034) % 1.0;
+          final double life = (phase + i / 18) % 1.0;
+          final double bx = art.left + art.width * (0.14 + 0.72 * u);
+          final double by = art.bottom - depth * life;
+          if (by < level + 7) continue;
+          final double r = 1.4 + (i % 4) * 0.8;
+          canvas.drawCircle(
+            Offset(bx, by),
+            r,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1
+              ..color = Colors.white
+                  .withValues(alpha: 0.38 * math.sin(math.pi * life)),
+          );
+        }
+      }
+    }
+    // Brand detail faint through the glass.
+    canvas
+      ..save()
       ..translate(art.left, art.top)
       ..scale(scale)
       ..translate(-_artOriginX, -_artOriginY);
+    final Path face = Path();
     for (final BrandShape shape in kBrandShieldShapes) {
       face.reset();
       addBrandPath(face, shape.ops);
@@ -469,183 +492,31 @@ class _ShieldDialPainter extends CustomPainter {
         face,
         Paint()
           ..style = PaintingStyle.fill
-          ..color = _facet(shape.argb, band).withValues(alpha: shape.opacity),
-      );
-    }
-    if (isDark) {
-      canvas.drawRect(
-        art.inflate(strokeWidth),
-        Paint()
-          ..color = AppColors.background.withValues(alpha: _faceWash),
+          ..color = _facet(shape.argb, band)
+              .withValues(alpha: shape.opacity * 0.30),
       );
     }
     canvas.restore();
-
-    // The track is every tick, so the shield keeps its shape at 0 and the lit run
-    // is read against a ruler rather than against nothing. One path for all of
-    // them: the track does not change between frames.
-    final Path trackPath = Path();
-    for (final Path tick in ticks) {
-      trackPath.addPath(tick, Offset.zero);
-    }
-    canvas.drawPath(
-      trackPath,
+    // Glass shine.
+    canvas.drawLine(
+      Offset(art.left + art.width * 0.30, art.top + art.height * 0.08),
+      Offset(art.left + art.width * 0.18, art.top + art.height * 0.72),
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.butt
-        ..color = track,
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = art.width * 0.07
+        ..color = Colors.white.withValues(alpha: isDark ? 0.10 : 0.22),
     );
-
-    if (lit <= 0) return;
-
-    // The lit run is one unbroken stroke, not a row of ticks: the gaps are the
-    // ruler, and a ruler only needs to be read where the meter has not reached. It
-    // is also one path and one paint, so no two lit neighbours can leave a seam —
-    // and the run carries the band's own colour end to end, which is what the head
-    // of a solid bar should look like. The fade the tick version had is gone with
-    // it: a per-tick ramp needs a per-tick path, and that is the seam again.
-    final Path litPath = outline.extractPath(0, lit * slice);
-    final double litEnd = lit * slice;
-
-    // The scan crosses the silhouette *under* the lit run, so the run keeps the
-    // band's own colour end to end and the score's ratio is the one that was
-    // measured. It is clipped to a ring between the outline and
-    // [AppShield.sweepDepth], so the light it carries never reaches the face.
-    _paintScan(canvas, size, band);
-
-    // The glow: a wide, soft copy of the band under itself. A light theme gets a
-    // quieter one — the same alpha that reads as "lit" on near-black reads as
-    // "smeared" on off-white. The blur is left as wide as it was for the solid
-    // outline, and that is measured rather than assumed: on the shield at the
-    // 160 px dial the figures were taken at (12 px stroke, dark) the gap between
-    // two track ticks composites to 0.05 over the page ground at this sigma, and
-    // 0.05 at a quarter of it — spreading the light wider costs the track nothing,
-    // because a wider blur has a lower peak. Measured with the glow: the lit run
-    // 0.42, the sunken track 0.00. The hero draws it at 200 px now, where the scan
-    // measures those gaps at 4 px rather than 3, so the tails have further to
-    // reach and the composite lands at or under that 0.05. The breathing only ever
-    // dims it; see [_glowAt].
-    //
-    // The reading head: it walks the lit run and back, so the meter reads as
-    // being scanned rather than as a fill that never finishes. Everything it
-    // draws is over the run's own band — [AppShield.cometGlow] never spreads
-    // wider than a stroke — which is why the face is still flat with it running.
-    final _Comet comet = _cometOn(outline, litEnd);
-
-    // The head is drawn *hotter* than the run it rides. A band-coloured head over
-    // the band is a no-op — see [AppShield.cometHeat] — so the tail is a half-heated
-    // band and the head itself a fully heated one: one hue, read at two
-    // temperatures, which is the lightest way to say "there is a head".
-    final Color tailInk = Color.lerp(
-      band,
-      const Color(0xFFFFFFFF),
-      AppShield.cometHeat * 0.5,
-    )!;
-    final Color headInk = Color.lerp(
-      band,
-      const Color(0xFFFFFFFF),
-      AppShield.cometHeat,
-    )!;
-
-    canvas.saveLayer(
-      Offset.zero & size,
-      Paint()
-        ..imageFilter = ui.ImageFilter.blur(
-          sigmaX: strokeWidth * 1.1,
-          sigmaY: strokeWidth * 1.1,
-        ),
-    );
-    canvas.drawPath(
-      litPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.butt
-        // The breathing is downward from the measured peak, never past it: 0.42
-        // (dark) and 0.22 (light) are the composited alphas measured above, and
-        // the frame at phase 0 is that peak exactly — so the breathing cannot
-        // spend a contrast the still frame has not paid for.
-        ..color = band.withValues(alpha: _glowAt(isDark)),
-    );
-    if (comet.tail != null) {
-      canvas.drawPath(
-        comet.tail!,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth
-          ..strokeCap = StrokeCap.butt
-          // The same two temperatures blurred, at the silhouette: a hot spot on
-          // the run and the light it throws.
-          ..color = tailInk.withValues(
-              alpha: AppShield.cometGlow * (isDark ? 1 : 0.6)),
-      );
-    }
-    if (comet.tip != null) {
-      canvas.drawCircle(
-        comet.tip!,
-        strokeWidth * 0.8,
-        Paint()
-          ..color = headInk.withValues(
-              alpha: AppShield.cometGlow * (isDark ? 1 : 0.6)),
-      );
-    }
     canvas.restore();
 
+    // Glass edge.
     canvas.drawPath(
-      litPath,
+      silhouette,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.butt
-        ..color = band,
-    );
-
-    // The head itself, over the run it is reading.
-    if (comet.tail != null) {
-      canvas.drawPath(
-        comet.tail!,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth
-          ..strokeCap = StrokeCap.butt
-          ..color = tailInk,
-      );
-    }
-    if (comet.tip != null) {
-      canvas.drawCircle(
-        comet.tip!,
-        strokeWidth * 0.36,
-        Paint()..color = headInk,
-      );
-    }
-
-    _paintSparks(canvas, size, outline, litEnd, lit, band);
-  }
-
-  /// The lit glow's alpha this frame. [AppAura.pulse] is the same 6 % the aura
-  /// breathes by, so the shield and the light behind it breathe together, and the
-  /// modulation is a half-cosine that peaks at phase 0 — the still frame.
-  double _glowAt(bool isDark) {
-    final double peak = isDark ? 0.42 : 0.22;
-    final double breath =
-        0.5 - 0.5 * math.cos(2 * math.pi * phase); // 0 at the still frame
-    return peak * (1 - AppAura.pulse * breath);
-  }
-
-  /// Where the reading head is on the lit run, and the two paths it draws.
-  _Comet _cometOn(ui.PathMetric outline, double litEnd) {
-    if (litEnd <= 0) return const _Comet();
-    // Up and back, twice per loop: at phase 0 it sits at the foot of the run,
-    // which is where a still frame should catch it.
-    final double turn = (phase * AppShield.cometTurns) % 1.0;
-    final double travel = turn < 0.5 ? turn * 2 : (1 - turn) * 2;
-    if (travel <= 0) return const _Comet();
-    final double head = litEnd * travel;
-    final double tail = math.min(head, strokeWidth * AppShield.cometLength);
-    return _Comet(
-      tail: tail > 0 ? outline.extractPath(head - tail, head) : null,
-      tip: outline.getTangentForOffset(head)?.position,
+        ..strokeWidth = math.max(2.0, strokeWidth * 0.20)
+        ..strokeJoin = StrokeJoin.miter
+        ..color = (isDark ? const Color(0xFFC8EBFF) : band)
+            .withValues(alpha: isDark ? 0.55 : 0.45),
     );
   }
 
@@ -693,121 +564,6 @@ class _ShieldDialPainter extends CustomPainter {
       );
     }
   }
-
-  /// The scan: one turn of a soft wedge around the shield, clipped to the ring
-  /// between the outline and [AppShield.sweepDepth]. The wedge is the leading
-  /// edge of the light and it trails behind itself, and because it is drawn over
-  /// the dark ticks, each tick brightens as the scan crosses it — that is the
-  /// flare, for the cost of the wash that was already going to be drawn.
-  void _paintScan(Canvas canvas, Size size, Color band) {
-    final Offset centre = Offset(size.width / 2, size.height / 2);
-
-    canvas.save();
-    canvas.clipPath(_scanRing(size));
-    // Rotating the frame rather than the gradient: the shader is then built once
-    // per frame with fixed stops, and the light is simply carried around with the
-    // canvas.
-    canvas
-      ..translate(centre.dx, centre.dy)
-      ..rotate(2 * math.pi * phase * AppShield.sweepTurns)
-      ..translate(-centre.dx, -centre.dy);
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = ui.Gradient.sweep(
-          centre,
-          <Color>[
-            band.withValues(alpha: AppShield.sweepAlpha),
-            band.withValues(alpha: AppShield.sweepAlpha * 0.4),
-            band.withValues(alpha: 0),
-          ],
-          <double>[0, 0.07, 0.2],
-        ),
-    );
-    canvas.restore();
-  }
-
-  /// The ring the scan may cross: between the outline and a copy of the shield
-  /// pulled in by [AppShield.sweepDepth] strokes.
-  ///
-  /// [AppShield.sweepDepth] is what keeps the face flat, so the inner copy has to
-  /// be inset around the shield's *own centre*: `_shieldPath` lays a silhouette
-  /// out inside the box it is handed, so the smaller box is shifted back into
-  /// place rather than left in the corner it would otherwise land in — and the
-  /// inner copy has to be the shield's shape, not a rectangle, or the scan would
-  /// be cut off along a straight edge where the silhouette bends.
-  Path _scanRing(Size size) {
-    final double depth = strokeWidth * AppShield.sweepDepth;
-    final Path inner = _shieldPath(
-      Size(size.width - depth * 2, size.height - depth * 2),
-      strokeWidth,
-    ).shift(Offset(depth, depth));
-    return Path.combine(
-      PathOperation.difference,
-      _shieldPath(size, strokeWidth),
-      inner,
-    );
-  }
-
-  /// Sparks off the lit run, climbing outward and up. They are procedurally
-  /// placed from [phase] rather than kept in a list: nothing is retained between
-  /// frames, the stream costs ten dots and ten short tails, and the still frame is
-  /// the same stream caught at its own phase.
-  void _paintSparks(Canvas canvas, Size size, ui.PathMetric outline,
-      double litEnd, int lit, Color band) {
-    // Density follows the reading: a shield lit to a fifth throws a fifth of the
-    // sparks a full one does.
-    final int count = (AppShield.sparks * lit / _segments).round();
-    if (count <= 0 || litEnd <= 0) return;
-
-    // Which way is out? Asked once per frame rather than once per spark: the
-    // outline is a single closed path, so one probe at the head answers it for
-    // every point along the run.
-    final ui.Tangent? probe =
-        outline.getTangentForOffset(litEnd.clamp(0.0, outline.length));
-    if (probe == null) return;
-    final Offset outward = _normal(probe.vector);
-    final Path silhouette = _shieldPath(size, strokeWidth);
-    final double sign = silhouette.contains(
-            probe.position + outward * strokeWidth * 3)
-        ? -1
-        : 1;
-
-    for (int i = 0; i < count; i++) {
-      // Evenly phased, so the stream has no seam at the loop's ends, and golden
-      // scattered along the run so they are spread rather than in a row.
-      final double life = (phase + i / count) % 1.0;
-      final double u = litEnd * ((i * AppShield.sparkScatter) % 1.0);
-      final ui.Tangent? at = outline.getTangentForOffset(u);
-      if (at == null) continue;
-      final Offset drift = _normal(at.vector) * sign *
-              (strokeWidth * AppShield.sparkDrift * life) +
-          Offset(0, -size.shortestSide * AppShield.sparkLift * life * life);
-      final Offset at2 = at.position + drift;
-      final double alpha = math.sin(math.pi * life) * AppShield.sparkAlpha;
-      // Sized by the stroke the shield is drawn with, so a small dial gets small
-      // sparks: [AppShield.sparkRadius] is the hero's own.
-      final double scale = (strokeWidth / 12).clamp(0.6, 1.6);
-      final double radius = AppShield.sparkRadius * (1 - 0.45 * life) * scale;
-      canvas.drawLine(
-        at2,
-        at2 - _normal(at.vector) * sign * AppAura.streak * 0.5 * scale,
-        Paint()
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = 1.4 * scale
-          ..color = band.withValues(alpha: alpha * 0.45),
-      );
-      canvas.drawCircle(
-        at2,
-        radius,
-        Paint()..color = band.withValues(alpha: alpha),
-      );
-    }
-  }
-
-  /// The unit normal of a tangent's direction (right-hand rotation, so the caller
-  /// flips it when the outline is wound the other way).
-  static Offset _normal(Offset vector) => Offset(-vector.dy, vector.dx);
 
   @override
   bool shouldRepaint(_ShieldDialPainter old) =>
@@ -943,15 +699,7 @@ class _LiveShieldState extends State<_LiveShield>
       );
 }
 
-/// Where the reading head is: the lit run it carries ([tail]) and the point it is
-/// at ([tip]). Either can be null — a head with no run behind it has nothing to
-/// draw.
-class _Comet {
-  const _Comet({this.tail, this.tip});
 
-  final Path? tail;
-  final Offset? tip;
-}
 
 
 
