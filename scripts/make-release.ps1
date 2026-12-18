@@ -568,7 +568,7 @@ Copy-Item (Join-Path $buildDir "*") $staging -Recurse -Force
 Copy-Item $rulesSrc (Join-Path $staging "rules") -Recurse -Force
 # The one file that comes from cargo rather than from the Flutter build.
 Copy-Item $EnginePath (Join-Path $staging "mics-engine.exe") -Force
-Copy-Item $EnginePath (Join-Path $buildDir "mics-engine.exe") -Force
+try { Copy-Item $EnginePath (Join-Path $buildDir "mics-engine.exe") -Force -ErrorAction Stop } catch { Write-Host "build-dir engine copy skipped (running helper locks it); package staging copy is authoritative" }
 # What is inside the package, in machine-readable and human-readable form. These
 # are the committed copies, which --check above just proved describe this tree.
 Copy-Item (Join-Path $root "sbom.cdx.json") $staging -Force
