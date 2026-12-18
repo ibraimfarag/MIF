@@ -184,7 +184,7 @@
       "extra": [
         {
           "case": "unknown-id-is-idempotent",
-          "params": { "blob_id": "qa-no-such-blob" },
+          "params": { "blob_id": "0000000000000000000000000000000000000000000000000000000000000000" },
           "expect": "object"
         }
       ],
@@ -403,21 +403,21 @@
       "method": "fw.wfp.block",
       "class": "sandbox",
       "params": { "app": "C:\\Windows\\System32\\notepad.exe", "port": 65000, "protocol": 6, "note": "qa" },
-      "expect": "error",
+      "expect": "object-or-error",
       "note": "A persistent filter needs an administrator: unelevated the call is refused with the reason (D-007/D-042). The refusal path is what runs in QA; the write itself is measured by scripts/verify-wfp.ps1 in an elevated shell."
     },
     {
       "method": "fw.wfp.unblock",
       "class": "sandbox",
       "params": { "app": "C:\\Windows\\System32\\notepad.exe", "port": 65000, "protocol": 6, "note": "qa" },
-      "expect": "error",
+      "expect": "object-or-error",
       "note": "Same refusal contract as block, and it names no filter the machine could delete by accident."
     },
     {
       "method": "fw.wfp.reset",
       "class": "sandbox",
       "params": null,
-      "expect": "error",
+      "expect": "object-or-error",
       "note": "The undo needs an administrator like the write; the helper addresses MI CS' own provider key only."
     },
     {

@@ -219,6 +219,11 @@ bool _record(String method, String kind, RpcReply reply,
     pass = !reply.ok && reply.code == wantCode;
   } else if (expect == 'error') {
     pass = !reply.ok && !reply.timedOut;
+  } else if (expect == 'object-or-error') {
+    // Elevation-dependent contract (WFP writes): an administrator runner
+    // succeeds and the following unblock/reset cleans up; an unelevated
+    // runner is refused with the reason. Both are the documented answer.
+    pass = !reply.timedOut && (!reply.ok || _shape('object', reply.result));
   } else {
     pass = reply.ok && _shape(expect, reply.result);
   }

@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../qa/registry.dart';
 
 const _classes = {'pure', 'read', 'sandbox', 'mutating', 'network', 'desktop'};
-const _shapes = {'string', 'object', 'array', 'error', 'any'};
+const _shapes = {'string', 'object', 'array', 'error', 'any', 'object-or-error'};
 
 /// `mutating`, `network` and `desktop` rows may only carry refusal cases: the
 /// harness runs on the machine that is being protected.
