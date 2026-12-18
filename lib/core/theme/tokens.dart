@@ -106,6 +106,10 @@ class AppRadius {
   /// 18 — a floating surface: dialog, command palette, popup menu.
   static const double xl = 18;
 
+  /// 24 — the softest corner: a notification card floating over the page,
+  /// which should read as a card that arrived, not a panel that was built.
+  static const double xxl = 24;
+
   /// A fully round capsule: pills, the score ring, avatars.
   static const double pill = 999;
 
@@ -123,6 +127,10 @@ class AppRadius {
 
   /// [xl] as a `BorderRadius`, the floating-surface default.
   static const BorderRadius borderXl = BorderRadius.all(Radius.circular(xl));
+
+  /// [xxl] as a `BorderRadius`, for the notification card.
+  static const BorderRadius borderXxl =
+      BorderRadius.all(Radius.circular(xxl));
 
   /// [pill] as a `BorderRadius`, for capsule shapes.
   static const BorderRadius borderPill =

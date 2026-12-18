@@ -183,6 +183,27 @@ void main() {
       expect(offset, Offset.zero);
     });
 
+    test('closing over a visible app brings the app back, not hides it', () {
+      // The disappearance bug: the menu borrows the app's window, and
+      // its close used to hide that window whatever the app had been
+      // doing — so reaching for the tray made MI CS vanish.
+      expect(
+        TrayPanelController.closeActionFor(
+            wasVisible: true, wasMinimized: false),
+        TrayCloseAction.showApp,
+      );
+      expect(
+        TrayPanelController.closeActionFor(
+            wasVisible: false, wasMinimized: true),
+        TrayCloseAction.minimizeApp,
+      );
+      expect(
+        TrayPanelController.closeActionFor(
+            wasVisible: false, wasMinimized: false),
+        TrayCloseAction.hideApp,
+      );
+    });
+
     test('where the screen starts when the platform says nothing', () {
       // Neither lookup answered: no metrics to clamp against and no icon to
       // point at, so the top-left of the screen beats an offset off it.

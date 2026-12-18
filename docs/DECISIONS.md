@@ -4304,3 +4304,68 @@ the move.
 **Does not commit us to:** keyboard navigation (a real gap, not a promise), a
 custom-drawn menu anywhere else, deleting the panel or folding it into the menu,
 or any new string — the twenty-one `shell.tray.*` keys cover every label.
+## D-073 — Alert cards live on the desktop, in their own window
+
+**Status:** accepted (2026-12-18)
+
+**Context.** D-024 put the in-app destination in the app window's bottom
+corner, and that is where threat cards stacked — inside the window, over
+the page, invisible the moment the app was minimized or parked in the
+tray, which is exactly when a threat notice matters. The owner asked for
+the natural desktop card instead: its own topmost window at the screen
+corner, seen whatever the app window is doing.
+
+**Decision.**
+
+1. **The surface moves, the policy does not.** The gate in
+   `notify/alert.rs` still decides whether a card exists and words it
+   (D-013/D-024); the Windows toast still belongs to the engine;
+   `toast_enabled` and do-not-disturb mean what they meant. Only the
+   in-app destination is repainted — outside the window.
+2. **A second process of this executable, not a second engine in this
+   one.** `--alert-window` starts the same binary as a guest: no engine
+   connection, no settings, no tray icon, no router. The app sends the
+   whole stack as one JSON line whenever it changes (cards, direction,
+   theme, the buttons' words already resolved) and the guest sends back
+   one line per action. When the app ends the pipe closes and the guest
+   ends with it, so an alert window never outlives the app that raised
+   it. No new dependency: `desktop_multi_window` is not in the pub cache
+   and a second in-process engine is what D-040 refused.
+3. **The card is the natural one.** Raised navy ground (cream in light
+   mode), the softest corner in the system (`AppRadius.xxl`, 24), the
+   brand shield replayed from `brand_shield.dart` in a severity-tinted
+   circle at the start side, Open filled and Dismiss outlined in
+   reading order, and a severity strip at the foot. The strip is not a
+   countdown: a card still never auto-hides (D-024), so a draining bar
+   would promise an expiry that never comes.
+4. **The window behaves like a notification.** Topmost, off the
+   taskbar, shown inactive so it never steals the keyboard, sliding in
+   from the end-side corner — right in LTR, left in RTL. Open brings
+   the app forward on the screen that explains the alert; Dismiss and
+   Escape close the card; the record stays in the notification centre.
+5. **The corner overlay becomes the fallback.** If the guest cannot
+   start or dies, the shell paints the same cards in the old corner
+   (`desktopAlertsLiveProvider`), so a failed spawn never swallows an
+   alert. The shell ledger therefore still sees the card's controls.
+6. **Closing a tray surface gives the app back.** The menu and panel
+   borrow the app window (D-040/D-072), and their close hid that window
+   whatever the app had been doing — opening the tray over a visible
+   app made MI CS disappear. The controller now remembers whether the
+   app was visible, minimized or parked, and close restores that state
+   (`TrayPanelController.closeActionFor`). While a surface is up the
+   window is still borrowed; that is D-072's design, and the tray
+   redesign choice is still the owner's to make from the mockups.
+7. **The tray icon is the logo tile, regenerated for small sizes.**
+   `assets/icons/mics.ico` is rebuilt from the owner's `Desktop.png`
+   tile (white rounded square, blue shield) at 16–256 px with the small
+   entries sharpened: the bare shield at 16 px was mud. The window icon
+   (`windows/runner/resources/app_icon.ico`) is the same bytes — the
+   icon test pins one art for every task surface, so both moved.
+
+**Supersedes.** D-024 point 8's placement ("it sits in the bottom
+corner" of the app window) and nothing else in D-024: one gate, two
+destinations, the switches, the parked queue and the crash card all
+stand.
+
+**Does not commit us to:** a tray redesign (the mockup choice is still
+open), auto-expiring cards, or a second window for the tray surfaces.

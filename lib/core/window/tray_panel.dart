@@ -69,6 +69,18 @@ class TrayPanelState {
   bool get menu => surface == TraySurface.menu;
 }
 
+/// What closing a tray surface does to the app window it borrowed.
+enum TrayCloseAction {
+  /// The app was on screen: it comes back on screen.
+  showApp,
+
+  /// The app was minimized: it goes back to minimized.
+  minimizeApp,
+
+  /// The app was parked hidden in the tray: it stays hidden.
+  hideApp,
+}
+
 /// Opens, closes and anchors the panel, and owns what "quit" means.
 ///
 /// Every window call is best-effort: a platform where `window_manager` is not
@@ -95,6 +107,14 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   static const Size appMinimumSize = Size(1100, 700);
   Size? _appSize;
   Offset? _appPosition;
+
+  /// What the app window was doing before a surface borrowed it: on
+  /// screen, minimized, or parked hidden in the tray. Closing the
+  /// surface puts it back that way — the bug this fixes is a menu
+  /// opened over a visible app whose close then hid the app entirely,
+  /// so reaching for the tray made MI CS disappear.
+  bool _appWasVisible = false;
+  bool _appWasMinimized = false;
 
   /// Whether the surface has held the focus since it went up.
   ///
@@ -151,12 +171,15 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// What the app window was before a tray surface borrowed it, so it can be put
   /// back exactly: the surfaces are the same window, not a second one.
   Future<void> _rememberAppWindow() async {
+    _appWasMinimized = await _safe(() => windowManager.isMinimized()) ?? false;
+    _appWasVisible = !_appWasMinimized &&
+        (await _safe(() => windowManager.isVisible()) ?? false);
     // A minimized window reports its minimized rect, which is not a shape to put
     // the app back into: bring it back first, so what is remembered is the size
     // the app actually returns to rather than a 160x28 stub.
-    await _safe(() async {
-      if (await windowManager.isMinimized()) await windowManager.restore();
-    });
+    if (_appWasMinimized) {
+      await _safe(() => windowManager.restore());
+    }
     _appSize = await _safe(() => windowManager.getSize());
     _appPosition = await _safe(() => windowManager.getPosition());
   }
@@ -185,18 +208,48 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     await _safe(() => windowManager.setPosition(anchor));
   }
 
-  /// Puts a tray surface away, and the window back to the app's shape and place.
+  /// Puts a tray surface away, and the window back to the app's shape,
+  /// place and state: an app that was on screen comes back on screen
+  /// (without stealing the focus the click that closed the surface just
+  /// gave somewhere else), a minimized app goes back to minimized, and
+  /// only an app parked in the tray stays hidden.
   Future<void> close() async {
     if (!state.open) return;
     _surfaceHadFocus = false;
     state = const TrayPanelState();
     await _restoreAppWindow();
-    await _safe(() => windowManager.hide());
+    switch (closeActionFor(
+      wasVisible: _appWasVisible,
+      wasMinimized: _appWasMinimized,
+    )) {
+      case TrayCloseAction.showApp:
+        await _safe(() => windowManager.show(inactive: true));
+      case TrayCloseAction.minimizeApp:
+        await _safe(() => windowManager.minimize());
+      case TrayCloseAction.hideApp:
+        await _safe(() => windowManager.hide());
+    }
+    _appWasVisible = false;
+    _appWasMinimized = false;
+  }
+
+  /// What closing a surface does to the app window, from what the app
+  /// was doing before the surface borrowed it. Pure, so the
+  /// disappearance bug is pinned by a test with no window to borrow.
+  static TrayCloseAction closeActionFor({
+    required bool wasVisible,
+    required bool wasMinimized,
+  }) {
+    if (wasMinimized) return TrayCloseAction.minimizeApp;
+    if (wasVisible) return TrayCloseAction.showApp;
+    return TrayCloseAction.hideApp;
   }
 
   /// The tray's "Open MI CS" — the menu's row and the panel's button — which is
   /// the same window, back in the app's shape.
   Future<void> showApp() async {
+    _appWasVisible = false;
+    _appWasMinimized = false;
     state = const TrayPanelState();
     await _restoreAppWindow();
     await _safe(() => windowManager.show());

@@ -261,9 +261,28 @@ Future<Uint8List> _render(
         // The theme pins the brand face via `fontFamily`, but the type scale is
         // built colour-only, so the family is re-applied to every slot here:
         // under `flutter test` a null family means the Ahem test font.
+        // Button themes carry their own text style with no family, so
+        // they need the same re-application or every button label in a
+        // capture is Ahem boxes while the app paints Cairo.
+        ButtonStyle? withCairo(ButtonStyle? style) => style?.copyWith(
+              textStyle: WidgetStatePropertyAll(
+                style.textStyle?.resolve(<WidgetState>{})?.copyWith(
+                      fontFamily: 'Cairo',
+                    ),
+              ),
+            );
         final theme = palette.copyWith(
           textTheme: palette.textTheme.apply(fontFamily: 'Cairo'),
           primaryTextTheme: palette.primaryTextTheme.apply(fontFamily: 'Cairo'),
+          filledButtonTheme: FilledButtonThemeData(
+            style: withCairo(palette.filledButtonTheme.style),
+          ),
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: withCairo(palette.outlinedButtonTheme.style),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: withCairo(palette.textButtonTheme.style),
+          ),
         );
         const delegates = [
           GlobalMaterialLocalizations.delegate,

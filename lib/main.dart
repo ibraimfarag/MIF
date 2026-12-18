@@ -8,6 +8,11 @@ import 'package:mics_app/core/audio/sound_service.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/handoff.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/notify/alert_card_tile.dart';
+import 'package:mics_app/core/notify/alert_cards.dart';
+import 'package:mics_app/core/notify/alert_window_app.dart';
+import 'package:mics_app/core/notify/desktop_alerts.dart';
+import 'package:mics_app/models/alert_card.dart';
 import 'package:mics_app/core/router/app_router.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/window/app_identity.dart';
@@ -19,6 +24,16 @@ import 'package:window_manager/window_manager.dart';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
+  // The desktop alert window (D-073): this same executable, started by
+  // the app itself to show the alert stack in its own topmost window at
+  // the screen corner. It is a guest — no engine, no tray, no handover
+  // — and it ends when the app that started it closes the pipe.
+  if (args.contains(alertWindowArg)) {
+    windowManager.ensureInitialized().then((_) {
+      runApp(const AlertWindowApp());
+    });
+    return;
+  }
   // Explorer's "Scan with MI CS" verb starts this process with
   // `--scan "<path>"` (D-041); a plain second launch carries nothing and only
   // comes forward.
@@ -52,16 +67,35 @@ class _BootstrapState extends ConsumerState<Bootstrap>
   bool _shown = false;
   Timer? _showTimer;
 
+  /// The desktop alert window's owner (D-073). Started lazily by the
+  /// first card; while it is up the shell's corner overlay stays down.
+  late final DesktopAlerts _desktopAlerts = DesktopAlerts(
+    onOpen: _openAlertCard,
+    onDismiss: (card) =>
+        ref.read(alertCardsProvider.notifier).dismiss(card),
+    onLiveChanged: (live) {
+      if (mounted) {
+        ref.read(desktopAlertsLiveProvider.notifier).set(live);
+      }
+    },
+  );
+
   @override
   void initState() {
     super.initState();
     windowManager.addListener(this);
     trayManager.addListener(this);
+    // The alert stack, its language and its theme, mirrored to the
+    // desktop window whenever any of them moves.
+    ref.listenManual(alertCardsProvider, (_, _) => _syncDesktopAlerts());
+    ref.listenManual(settingsProvider, (_, _) => _syncDesktopAlerts());
+    ref.listenManual(i18nProvider, (_, _) => _syncDesktopAlerts());
     _init();
   }
 
   @override
   void dispose() {
+    _desktopAlerts.dispose();
     _showTimer?.cancel();
     _handoffSub?.dispose();
     super.dispose();
@@ -94,6 +128,41 @@ class _BootstrapState extends ConsumerState<Bootstrap>
   /// menu's are this same method (D-040), and it is a *full* exit: it stops the
   /// engine rather than parking the app in the tray (D-053).
   Future<void> _quit() => ref.read(trayPanelProvider.notifier).quit();
+
+  /// Mirrors the alert stack to the desktop window, with the buttons'
+  /// words resolved here — the guest holds no settings and no packs.
+  void _syncDesktopAlerts() {
+    final settings = ref.read(settingsProvider).value;
+    final lang = settings?.lang ?? AppLang.ar;
+    final tables = ref.read(i18nProvider).value ??
+        const <String, Map<String, String>>{};
+    String label(String key) => lookup(tables, lang, key);
+    final mode = settings?.themeMode ?? ThemeMode.dark;
+    final dark = mode == ThemeMode.dark ||
+        (mode == ThemeMode.system &&
+            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                Brightness.dark);
+    unawaited(_desktopAlerts.sync(
+      cards: ref.read(alertCardsProvider),
+      dark: dark,
+      rtl: lang.isRtl,
+      labels: AlertCardLabels(
+        open: label('card.open'),
+        dismiss: label('card.dismissAction'),
+        dismissTooltip: label('card.dismiss'),
+        crashNotSent: label('card.crashNotSent'),
+      ),
+    ));
+  }
+
+  /// A desktop card's Open: the app comes forward on the screen that
+  /// explains the alert, and the card closes — its record stays in the
+  /// notification centre.
+  void _openAlertCard(AlertCard card) {
+    ref.read(alertCardsProvider.notifier).dismiss(card);
+    unawaited(ref.read(trayPanelProvider.notifier).showApp());
+    appRouter.go(card.route);
+  }
 
   @override
   void onTrayIconMouseDown() {

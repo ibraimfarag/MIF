@@ -85,9 +85,12 @@ void main() {
       expect(result.found.any((c) => c.contains(path)), isTrue,
           reason: 'the rail no longer shows "$path": ${result.found}');
     }
-    // The card is a control pair, not decoration: its close button is named by
-    // what it does.
-    expect(result.tapped.any((c) => c.startsWith('IconButton(Dismiss')),
+    // The card's actions are named by what they do: Open filled, Dismiss
+    // outlined, and the body itself still opens the explaining screen.
+    expect(result.tapped.any((c) => c.startsWith('FilledButton(Open app')),
+            isTrue,
+        reason: 'the card cannot be opened by its button: ${result.tapped}');
+    expect(result.tapped.any((c) => c.startsWith('OutlinedButton(Dismiss')),
             isTrue,
         reason: 'the card cannot be closed: ${result.tapped}');
     expect(result.tapped.any((c) => c.startsWith('InkWell(')), isTrue,
@@ -107,6 +110,9 @@ void main() {
 
     mounted.engine.fileCrashReport();
     await settle(tester);
+    // Past the slide-in, so the corner measured below is where the card
+    // rests, not where it entered from.
+    await tester.pump(const Duration(milliseconds: 400));
 
     // The bug id, not a paraphrase of it: it is what a user reads out to
     // whoever supports the build (and it is the same string in both languages).
@@ -129,7 +135,7 @@ void main() {
     // Closing it removes it, and closing it twice is not an error.
     expect(rtl.width, 340);
     await tester.tap(find.descendant(
-        of: find.byKey(cards), matching: find.byType(IconButton)));
+        of: find.byKey(cards), matching: find.byType(OutlinedButton)));
     await settle(tester);
     expect(find.byKey(cards), findsNothing);
     expect(find.text('MICS-20261102-0d9743'), findsNothing);
@@ -150,7 +156,7 @@ void main() {
     // session log.
     await tester.tap(find.descendant(
         of: find.byKey(const ValueKey('alert-cards')),
-        matching: find.byType(IconButton)));
+        matching: find.byType(OutlinedButton)));
     await settle(tester);
     expect(find.byKey(const ValueKey('alert-cards')), findsNothing);
 

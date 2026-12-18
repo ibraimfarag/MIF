@@ -3,12 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/notify/alert_card_tile.dart';
 import 'package:mics_app/core/notify/alert_cards.dart';
+import 'package:mics_app/core/notify/desktop_alerts.dart';
 import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/alert_card.dart';
-import 'package:mics_app/widgets/app_card.dart';
 import 'package:mics_app/widgets/app_text.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -158,11 +159,15 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
               // the right in LTR and the left in RTL, and it comes from the
               // Directionality above — which is `rtlProvider`, never a language
               // name.
-              const PositionedDirectional(
-                end: 18,
-                bottom: 18,
-                child: _AlertCards(),
-              ),
+              // The desktop alert window is where cards live (D-073);
+              // this corner is only the fallback for a guest that could
+              // not start, so a failed spawn never swallows an alert.
+              if (!ref.watch(desktopAlertsLiveProvider))
+                const PositionedDirectional(
+                  end: 18,
+                  bottom: 18,
+                  child: _AlertCards(),
+                ),
               // The notification centre (the session log), opened by the
               // header bell. Same overlay shape as the palette: a Stack child,
               // so closing it never moves the router.
@@ -559,14 +564,17 @@ class _BrandMark extends StatelessWidget {
   }
 }
 
-// ---------------- in-app alert cards (D-024) ----------------
+// ---------------- alert cards, fallback corner (D-024, D-073) ----------------
 
-/// The cards the engine's gate decided to surface in the app window.
+/// The cards the engine's gate decided to surface, painted in the app
+/// window's bottom corner only while the desktop alert window is not up.
 ///
-/// The engine decides and words them (`notify/alert.rs`); this paints them in
-/// the bottom corner, closes them and opens the screen that explains one. The
-/// stack is a widget and not an `OverlayEntry` on purpose: it is part of the
-/// shell, so the UI sweep in `qa/ui` sees it like any other control.
+/// The engine decides and words them (`notify/alert.rs`); the desktop
+/// surface (`desktop_alerts.dart`) is where they normally live, outside
+/// this window, so they are seen with the app minimized or in the tray.
+/// This stack is the fallback for a guest process that could not start —
+/// and a widget rather than an `OverlayEntry` on purpose: it is part of
+/// the shell, so the UI sweep in `qa/ui` sees it like any other control.
 class _AlertCards extends ConsumerWidget {
   const _AlertCards();
 
@@ -584,7 +592,7 @@ class _AlertCards extends ConsumerWidget {
           for (final card in cards)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: _AlertCardTile(card: card),
+              child: _AlertCardTile(key: ObjectKey(card), card: card),
             ),
         ],
       ),
@@ -592,74 +600,25 @@ class _AlertCards extends ConsumerWidget {
   }
 }
 
+/// One card in the fallback corner: the shared natural card, wired to
+/// this window's router and dismissal.
 class _AlertCardTile extends ConsumerWidget {
-  const _AlertCardTile({required this.card});
+  const _AlertCardTile({super.key, required this.card});
 
   final AlertCard card;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final color = card.severityColor;
-    final bugId = card.bugId;
-    // The card floats above the page, so it is the raised ground; the severity
-    // rides on the leading icon, which already names the kind by its glyph.
-    return AppCard(
-      variant: AppCardVariant.raised,
-      padding: const EdgeInsetsDirectional.only(
-        start: AppSpace.lg,
-        top: AppSpace.md,
-        end: AppSpace.xs,
-        bottom: AppSpace.md,
+    return AlertCardTile(
+      card: card,
+      labels: AlertCardLabels(
+        open: context.tr('card.open'),
+        dismiss: context.tr('card.dismissAction'),
+        dismissTooltip: context.tr('card.dismiss'),
+        crashNotSent: context.tr('card.crashNotSent'),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(card.icon, size: AppIconSize.xs, color: color),
-          const SizedBox(width: AppSpace.sm),
-          Expanded(
-            child: InkWell(
-              onTap: () => context.go(card.route),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(card.title, style: context.textTheme.titleSmall),
-                    if (bugId != null) ...[
-                      AppSpace.gapXs,
-                      // The bug id is the one thing a user reads out to
-                      // whoever supports the build, so it is monospaced and
-                      // selectable.
-                      SelectableText(
-                        bugId,
-                        style: AppTheme.mono(size: 11, color: AppColors.text),
-                      ),
-                    ],
-                    AppSpace.gapXs,
-                    AppText.caption(
-                      card.body,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (card.kind == 'crash') ...[
-                      AppSpace.gapXs,
-                      AppText.caption(context.tr('card.crashNotSent')),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: context.tr('card.dismiss'),
-            onPressed: () =>
-                ref.read(alertCardsProvider.notifier).dismiss(card),
-            icon: const Icon(Icons.close, size: AppIconSize.xs),
-            color: AppColors.muted,
-            visualDensity: VisualDensity.compact,
-          ),
-        ],
-      ),
+      onOpen: () => context.go(card.route),
+      onDismiss: () => ref.read(alertCardsProvider.notifier).dismiss(card),
     );
   }
 }

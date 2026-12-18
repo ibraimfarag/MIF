@@ -34,6 +34,7 @@ import 'package:mics_app/features/scanner/screens/scanner_screen.dart';
 import 'package:mics_app/features/settings/screens/settings_screen.dart';
 import 'package:mics_app/features/vulns/screens/vuln_scanner_screen.dart';
 
+import 'fake_engine.dart';
 import 'visual_capture.dart';
 
 /// The thirteen routes in `lib/core/router/app_router.dart`, by the name their
@@ -115,6 +116,32 @@ void main() {
       testWidgets('shell', (tester) async {
         final bytes = await captureShellPng(tester, mode: mode);
         _writeAndCheck(mode, 'shell', bytes);
+      });
+
+      testWidgets('alert-card', (tester) async {
+        // The corner card (D-024) arrives on an engine push, not behind a
+        // control, so no screen capture ever showed it. Push one the way
+        // the gate does — an integrity card in the app's own Arabic — and
+        // pump past its slide-in before the frame is taken.
+        final engine = FakeEngine(initialLang: 'ar');
+        final bytes = await captureScreenPng(
+          tester,
+          screen: const SizedBox.shrink(),
+          route: '/dashboard',
+          mode: mode,
+          engine: engine,
+          after: (tester) async {
+            engine.emitAlert(const {
+              'kind': 'integrity',
+              'severity': 'high',
+              'title': 'تنبيه حماية',
+              'body': 'ملف اتغير عن النسخة المنشورة — راجع سلامة التطبيق '
+                  'من المصدر الرسمي',
+            });
+            await tester.pump(const Duration(milliseconds: 400));
+          },
+        );
+        _writeAndCheck(mode, 'alert-card', bytes);
       });
 
       testWidgets('tray', (tester) async {

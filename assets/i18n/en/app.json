@@ -64,5 +64,7 @@
   "shell.welcome.s4Title": "One-step hardening you can undo",
   "shell.welcome.s4Body": "Apply a hardening checklist in one step and roll back any change whenever you like; watch the network and deny outbound connections by default if you want.",
   "card.dismiss": "Dismiss notification",
+  "card.open": "Open app",
+  "card.dismissAction": "Dismiss",
   "card.crashNotSent": "Not sent anywhere — delivery is off"
 }

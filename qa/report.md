@@ -15,11 +15,11 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 | JSON-RPC methods | 73 rows in `qa/methods.json` | 73 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
 | Contract cases | 73 declared in the registry, 16 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
 | Screens | 13 screens, 1 surface and the shell | every screen swept, `qa/ui/ledger.json` agrees | `test/ui_screens_test.dart` |
-| Controls | 146 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
+| Controls | 147 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
 | Languages | 2 languages, 38 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
-| Dart tests | 43 files | 244 declared cases (a floor: loops add more at run time) | `flutter.test` step |
+| Dart tests | 44 files | 252 declared cases (a floor: loops add more at run time) | `flutter.test` step |
 | Engine tests | 29 modules | 229 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
@@ -138,7 +138,7 @@ Each of these is a recorded decision, not a gap: the class decides what the harn
 | `update.download` | `network` | downloads the configured update manifest |
 | `vuln.scan.start` | `network` | starts a durable job that queries NVD |
 
-## The screens: 13 screens and the shell, 146 controls
+## The screens: 13 screens and the shell, 147 controls
 
 The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with `qa/ui/ledger.json`. The ledger is a ratchet in both directions.
 
@@ -155,7 +155,7 @@ The sweep mounts each screen the way the router does, taps every control once ag
 - `screens.scanner` - 9 controls
 - `screens.settings` - 40 controls
 - `screens.vulns` - 2 controls
-- `shell` - 41 controls (rail, window buttons, command box)
+- `shell` - 42 controls (rail, window buttons, command box)
 
 ## The languages: 2
 
@@ -176,7 +176,7 @@ Five markers are counted, case-insensitively, over the ISO-8859-1 bytes of every
 | `dartjni.dll` | 0 | 101 | 0 | 0 | 0 | 101 |
 | `data\app.so` | 54 | 67 | 0 | 0 | 2 | 123 |
 | `flutter_windows.dll` | 1891 | 748 | 0 | 0 | 0 | 2639 |
-| `mics-engine.exe` | 55 | 1 | 1245 | 97 | 0 | 1398 |
+| `mics-engine.exe` | 75 | 1 | 1235 | 97 | 0 | 1408 |
 | `mics_app.exe` | 38 | 0 | 0 | 0 | 0 | 38 |
 | `screen_retriever_windows_plugin.dll` | 97 | 0 | 0 | 0 | 0 | 97 |
 | `tray_manager_plugin.dll` | 60 | 0 | 0 | 0 | 0 | 60 |
@@ -195,7 +195,7 @@ This is the allowlist: the reason column is what separates a measured fingerprin
 | `data\app.so` | `pubspec` | the package name from pubspec.yaml is baked into the snapshot: it names the product, not the machine. Raised 1 -> 2 on 2026-11-12: both occurrences are error messages in the snapshot that end in the file name - "...is expected until you remove this plugin from pubspec.yaml" and "...is not in the asset list (see pubspec.yaml \"assets:\")" - and the second one is this project's own asset gate talking, not a path to the machine that built it. |
 | `flutter_windows.dll` | `flutter` | the prebuilt Flutter engine is a third-party binary we do not compile; its strings are the framework's own and name no account. |
 | `flutter_windows.dll` | `dart` | the Dart VM inside that engine names itself; removing it would mean rebuilding Flutter from source. |
-| `mics-engine.exe` | `flutter` | the manifest names every shipped file and 54 of them sit under data\flutter_assets\, with flutter_windows.dll making 55: these are the paths the start-up self-check hashes, not the toolchain that built the engine. |
+| `mics-engine.exe` | `flutter` | the manifest names every shipped file and 74 of them sit under data\flutter_assets\, with flutter_windows.dll making 75: these are the paths the start-up self-check hashes, not the toolchain that built the engine. |
 | `mics-engine.exe` | `dart` | the package manifest names dartjni.dll among the files it lists, so the substring appears once: that is a shipped file name, not the Dart VM living in this binary. |
 | `mics-engine.exe` | `cargo` | rustc records the source directory of every crate it compiles; the account prefix is remapped to /build by the 2026-11-02 fingerprint sweep, so what is left is the toolchain's own layout (.cargo\registry\src\...), which says which crates built the file, not who built it. Raised 1242 -> 1243 on 2026-11-03 (the LOW-row slice), and the cause was measured instead of assumed: counting the crate-path strings in engine\target\release\mics-engine.exe against the shipped engine gives 1240 against 1239, and the one path that appeared is windows-strings-0.5.1\src\bstr.rs - the DPAPI store in secrets.rs routes the API keys through windows-dpapi, whose error path monomorphizes one more windows-strings module. That is a dependency's own source layout, not the account that built the file: the forbidden-path check stayed green in the same run. Raised 1243 -> 1244 on 2026-11-12: the distinct cargo-bearing strings differ from the 2026-11-09 build by exactly one, and it is the remapped form of a path that build still carried with the profile prefix in it - today the string reads `/build\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_json-1.0.154\src\error.rs` - so the extra occurrence is a repeat inside the toolchain's own layout rather than a new kind of string, and the same run kept the forbidden-path check green (zero hits). Fell 1244 -> 1243 on 2026-11-14 with the D-057..D-061 batch, which changed engine\src\scanner\mod.rs and the revocation path; the ratchet records a fall so the baseline can be tightened. The string that stopped appearing was not diffed - the previous package was removed from disk before this build - and the forbidden-path measurement for this file was zero hits in the same build. Raised 1243 -> 1245 on 2026-12-18 with the four High security fixes: two new test-bearing modules and the caller-identity code monomorphize two more crate-path strings in the toolchain layout; the forbidden-path measurement for this file stayed zero hits in the same build, so this is a repeat inside the toolchain layout, not a new kind of leak. |
 | `mics-engine.exe` | `rustc` | the engine's panic, version and RUST_BACKTRACE strings name the compiler that produced them; none of them carries a path. |
@@ -220,6 +220,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/crash_report_model_test.dart` | 3 |
 | `test/dark_contrast_audit_test.dart` | 0 |
 | `test/dashboard_layout_test.dart` | 3 |
+| `test/desktop_alerts_test.dart` | 7 |
 | `test/engine_failure_card_test.dart` | 6 |
 | `test/engine_refusal_test.dart` | 3 |
 | `test/handoff_test.dart` | 13 |
@@ -246,7 +247,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/settings_model_test.dart` | 10 |
 | `test/sound_assets_test.dart` | 2 |
 | `test/tray_menu_test.dart` | 4 |
-| `test/tray_panel_test.dart` | 8 |
+| `test/tray_panel_test.dart` | 9 |
 | `test/ui_screens_test.dart` | 13 |
 | `test/ui_shell_test.dart` | 5 |
 | `test/ui_type_scale_test.dart` | 6 |
@@ -255,7 +256,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/vuln_screen_test.dart` | 2 |
 | `test/welcome_flow_test.dart` | 3 |
 | `test/widget_test.dart` | 1 |
-| **total** | **244** in 43 files |
+| **total** | **252** in 44 files |
 
 ### Engine: the modules under engine/src with tests
 
