@@ -43,5 +43,13 @@
     "network.ruleRemoveTitle":  "إزالة قاعدة من جدار الحماية؟",
     "network.state":  "الحالة",
     "network.target":  "الهدف",
-    "network.undoHint":  "يمكنك التراجع عن هذا الحجب من مركز الإشعارات."
+    "network.undoHint":  "يمكنك التراجع عن هذا الحجب من مركز الإشعارات.",
+    "network.statConnections":  "اتصالات",
+    "network.statSuspicious":  "مشبوهة",
+    "network.statRules":  "قواعد MI CS",
+    "network.physical":  "فعلية",
+    "network.virtualCount":  "افتراضية ({count})",
+    "network.pickCountry":  "اختر دولة",
+    "network.searchCountry":  "ابحث بالاسم أو الكود",
+    "network.blockCountryButton":  "احظر الدولة"
 }

@@ -136,52 +136,76 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
         ),
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (st.error != null) ...<Widget>[
             AppInlineNotice(message: st.error!, tone: AppNoticeTone.error),
             AppSpace.gapLg,
           ],
-          AppCard(
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: AppTextField(
-                    controller: _domainController,
-                    labelKey: 'ids.domainLabel',
-                    hintKey: 'ids.domainHint',
-                    onSubmitted: (_) => _block(),
-                  ),
-                ),
-                AppSpace.gapHMd,
-                AppButton.primary(
-                  context.tr('ids.block'),
-                  icon: Icons.block,
-                  onPressed: _block,
-                ),
-              ],
-            ),
+          // The owner's summary cards (ids-dark / ids-light): how many
+          // domains are blocked, what manages them, whether protection is
+          // actually on — all read from the engine's own status.
+          Row(
+            children: <Widget>[
+              _IdsStatCard(
+                value: '${st.blockedDomains.length}',
+                labelKey: 'ids.statBlocked',
+              ),
+              AppSpace.gapHMd,
+              _IdsStatCard(
+                value: st.hostsManaged ? context.tr('ids.statHosts') : '—',
+                labelKey: 'ids.statManaged',
+              ),
+              AppSpace.gapHMd,
+              _IdsStatCard(
+                value: context.tr(st.hostsManaged ? 'ids.on' : 'ids.off'),
+                labelKey: 'ids.statProtection',
+                colour: st.hostsManaged ? AppColors.green : AppColors.orange,
+              ),
+            ],
           ),
           AppSpace.gapXl,
           Row(
             children: <Widget>[
               Expanded(
-                child: AppText.title(
-                  context
-                      .tr('ids.blockedDomains')
-                      .replaceAll('{count}', '${st.blockedDomains.length}'),
+                child: AppTextField(
+                  controller: _domainController,
+                  labelKey: 'ids.domainLabel',
+                  hintKey: 'ids.domainHint',
+                  onSubmitted: (_) => _block(),
                 ),
               ),
-              if (st.hostsManaged)
-                AppBadge.success(context.tr('ids.hostsManaged')),
+              AppSpace.gapHMd,
+              AppButton.primary(
+                context.tr('ids.block'),
+                icon: Icons.block,
+                onPressed: _block,
+              ),
             ],
+          ),
+          AppSpace.gapXl,
+          AppText.title(
+            context
+                .tr('ids.blockedDomains')
+                .replaceAll('{count}', '${st.blockedDomains.length}'),
           ),
           AppSpace.gapMd,
           if (st.blockedDomains.isEmpty)
-            AppCard(
-              child: AppText.body(
-                context.tr('ids.empty'),
-                color: AppColors.muted,
+            Material(
+              color: AppTheme.isDark
+                  ? AppColors.surface
+                  : AppColors.surfaceSunken,
+              clipBehavior: Clip.antiAlias,
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadius.borderXxl,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpace.xxxl),
+                child: Text(
+                  context.tr('ids.emptyShort'),
+                  style: context.textTheme.bodyMedium!
+                      .copyWith(color: AppColors.muted),
+                  textAlign: TextAlign.center,
+                ),
               ),
             )
           else
@@ -207,9 +231,18 @@ class _DomainRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      tight: true,
-      child: Row(
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Row(
         children: <Widget>[
           Icon(Icons.block, size: AppIconSize.xs, color: AppColors.red),
           AppSpace.gapHMd,
@@ -230,6 +263,52 @@ class _DomainRow extends StatelessWidget {
             onPressed: onRemove,
           ),
         ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One summary card on the tile ground: the reading, then its label.
+class _IdsStatCard extends StatelessWidget {
+  const _IdsStatCard({required this.value, required this.labelKey, this.colour});
+
+  final String value;
+  final String labelKey;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  color: colour,
+                  fontWeight: FontWeight.w800,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

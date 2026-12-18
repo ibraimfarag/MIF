@@ -34,16 +34,21 @@ void main() {
       reason: 'the panel did not ask the engine about the firewall',
     );
     expect(
-      mounted.engine.called('net.connections'),
+      mounted.engine.called('incident.list'),
       isTrue,
-      reason: 'the panel did not ask the engine about connections',
+      reason: 'the panel did not ask the engine about incidents',
     );
 
-    // And they are on screen, next to their labels.
-    expect(find.text('Guard'), findsOneWidget);
-    expect(find.text('Firewall'), findsOneWidget);
-    expect(find.text('Connections'), findsOneWidget);
+    // And Quick Control is on screen: its sections, its actions, and
+    // the protection switches the owner approved.
+    expect(find.text('QUICK ACTIONS'), findsOneWidget);
+    expect(find.text('Quick scan'), findsOneWidget);
+    expect(find.text('Full audit'), findsOneWidget);
+    expect(find.text('PROTECTION'), findsOneWidget);
     expect(find.text('Process guard'), findsOneWidget);
+    expect(find.text('Firewall'), findsOneWidget);
+    expect(find.text('Open app'), findsOneWidget);
+    expect(find.text('Quit'), findsOneWidget);
   });
 
   testWidgets('the guard switch asks the engine, and re-reads the answer', (
@@ -79,9 +84,10 @@ void main() {
     final mounted = await openScreen(tester, const TrayPanel());
     await settle(tester);
 
-    // Do not disturb is the second switch; keep-running is the third. Both write
-    // the same settings Settings → Protection writes.
-    await tester.tap(find.byType(Switch).at(1));
+    // Do not disturb is the third switch; keep-running is the fourth
+    // (guard and firewall lead). Both write the same settings
+    // Settings → Protection writes.
+    await tester.tap(find.byType(Switch).at(2));
     await settle(tester);
     expect(
       mounted.engine.lastParams('settings.set')?.containsKey('dnd'),
@@ -89,7 +95,7 @@ void main() {
       reason: 'do-not-disturb wrote something that was not the dnd setting',
     );
 
-    await tester.tap(find.byType(Switch).at(2));
+    await tester.tap(find.byType(Switch).at(3));
     await settle(tester);
     expect(
       mounted.engine.lastParams('settings.set')?.containsKey('close_to_tray'),
@@ -109,7 +115,7 @@ void main() {
     await settle(tester);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Quit MI CS completely'));
+    await tester.tap(find.text('Quit'));
     await settle(tester);
     // Quit asks the engine it started to stop and then closes the window; with
     // no window_manager to answer (this test) it must still end quietly.
@@ -142,7 +148,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(
         const MethodChannel('window_manager'), null));
 
-    await tester.tap(find.text('Quit MI CS completely'));
+    await tester.tap(find.text('Quit'));
     await settle(tester);
 
     // The label promises the whole app, so the exit has to reach both halves:
@@ -161,21 +167,21 @@ void main() {
   group('a surface is placed', () {
     test('above the icon, pulled back inside the work area', () {
       final offset = TrayPanelController.anchorWithin(
-        TrayPanelController.menuSize,
+        TrayPanelController.panelSize,
         icon: const Rect.fromLTWH(1880, 1040, 24, 24),
         workArea: const Rect.fromLTWH(0, 0, 1920, 1080),
       );
 
       // Against the icon's centre, and short of the screen edge it would
       // otherwise hang over.
-      expect(offset, const Offset(1920 - 340, 1040 - 430 - 8));
+      expect(offset, const Offset(1920 - 392, 1040 - 624 - 8));
     });
 
     test('on screen even when the work area is smaller than it is', () {
       // A 300×200 work area cannot hold a 340×430 menu: this is the case that
       // used to throw out of `clamp` and leave the click with nothing.
       final offset = TrayPanelController.anchorWithin(
-        TrayPanelController.menuSize,
+        TrayPanelController.panelSize,
         icon: const Rect.fromLTWH(120, 150, 20, 20),
         workArea: const Rect.fromLTWH(0, 0, 300, 200),
       );
@@ -208,7 +214,7 @@ void main() {
       // Neither lookup answered: no metrics to clamp against and no icon to
       // point at, so the top-left of the screen beats an offset off it.
       final offset = TrayPanelController.anchorWithin(
-        TrayPanelController.menuSize,
+        TrayPanelController.panelSize,
       );
 
       expect(offset, Offset.zero);

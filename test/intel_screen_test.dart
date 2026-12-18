@@ -160,8 +160,8 @@ void main() {
     expect(ipc.requests, contains('sync.status'));
 
     // Totals answer "what do I have on this machine".
-    expect(find.text('76737'), findsOneWidget);
-    expect(find.text('1764'), findsOneWidget);
+    expect(find.text('76,737'), findsOneWidget);
+    expect(find.text('1,764'), findsOneWidget);
 
     // Each source keeps its own story: fresh, unconfigured, failing, on demand.
     expect(find.textContaining('76737 new of 76737 blocked names'),

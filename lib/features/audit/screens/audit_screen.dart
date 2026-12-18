@@ -65,13 +65,50 @@ class AuditScreen extends ConsumerWidget {
           ),
         ],
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            for (final f in report.findings) ...<Widget>[
-              _FindingCard(
-                finding: f,
-                staleSince: _staleSince(context, report, f.sectionId),
+            // The owner's summary cards (audit-dark / audit-light), then
+            // the findings grouped under their sections.
+            Row(
+              children: <Widget>[
+                _AuditStatCard(
+                  value: '${report.countByStatus('Secure')}',
+                  labelKey: 'audit.statSecure',
+                  colour: AppColors.green,
+                ),
+                AppSpace.gapHMd,
+                _AuditStatCard(
+                  value:
+                      '${report.findings.length - report.countByStatus('Secure')}',
+                  labelKey: 'audit.statToFix',
+                  colour: report.findings
+                          .any((f) => f.status != 'Secure')
+                      ? AppColors.orange
+                      : null,
+                ),
+                AppSpace.gapHMd,
+                _AuditStatCard(
+                  value: '${report.findings.length}',
+                  labelKey: 'audit.statFindings',
+                ),
+              ],
+            ),
+            AppSpace.gapXl,
+            for (final section in _sectionsOf(report)) ...<Widget>[
+              Text(
+                section,
+                style: context.textTheme.titleMedium!
+                    .copyWith(color: AppColors.cyan),
               ),
+              AppSpace.gapMd,
+              for (final f in report.findings.where(
+                (f) => f.section == section,
+              )) ...<Widget>[
+                _FindingCard(
+                  finding: f,
+                  staleSince: _staleSince(context, report, f.sectionId),
+                ),
+                AppSpace.gapMd,
+              ],
               AppSpace.gapMd,
             ],
             AppSpace.gapMd,
@@ -178,11 +215,29 @@ class _FindingCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return AppCard(
-      borderColor: finding.status.isInsecure ? finding.statusColor : null,
-      child: Row(
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              color: finding.statusColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+          AppSpace.gapHLg,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,9 +247,9 @@ class _FindingCard extends ConsumerWidget {
                   spacing: AppSpace.md,
                   runSpacing: AppSpace.xs,
                   children: <Widget>[
-                    AppText.subtitle(
-                      '${finding.section} :: ${finding.item}',
-                      color: AppColors.text,
+                    Text(
+                      finding.item,
+                      style: context.textTheme.titleMedium,
                     ),
                     AppBadge(
                       label: context.tr(
@@ -263,6 +318,62 @@ class _FindingCard extends ConsumerWidget {
             ),
           ],
         ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Section names in the order the report first mentions them.
+List<String> _sectionsOf(AuditReport report) {
+  final seen = <String>[];
+  for (final f in report.findings) {
+    if (!seen.contains(f.section)) seen.add(f.section);
+  }
+  return seen;
+}
+
+class _AuditStatCard extends StatelessWidget {
+  const _AuditStatCard({
+    required this.value,
+    required this.labelKey,
+    this.colour,
+  });
+
+  final String value;
+  final String labelKey;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  color: colour,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -277,7 +388,6 @@ class _StartupList extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           for (var i = 0; i < entries.length; i++) ...<Widget>[
             if (i > 0) ...<Widget>[
@@ -351,7 +461,6 @@ class _TaskList extends StatelessWidget {
       child: tasks.isEmpty
           ? AppText.caption(context.tr('audit.none'), color: AppColors.muted)
           : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 for (var i = 0; i < tasks.length; i++) ...<Widget>[
                   if (i > 0) ...<Widget>[
@@ -401,6 +510,3 @@ class _TaskRow extends StatelessWidget {
   }
 }
 
-extension on String {
-  bool get isInsecure => this == 'Vulnerable' || this == 'Warning';
-}

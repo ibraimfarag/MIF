@@ -57,7 +57,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Controls</td>
-      <td>147 in the ledger</td>
+      <td>159 in the ledger</td>
       <td>the sweep fails when a control appears or disappears unannounced</td>
       <td><code>qa&#47;ui&#47;harness.dart</code>, <code>qa&#47;ui&#47;ledger.dart</code></td>
     </tr>
@@ -81,8 +81,8 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Dart tests</td>
-      <td>44 files</td>
-      <td>252 declared cases (a floor: loops add more at run time)</td>
+      <td>43 files</td>
+      <td>248 declared cases (a floor: loops add more at run time)</td>
       <td><code>flutter.test</code> step</td>
     </tr>
     <tr>
@@ -693,20 +693,20 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
   </tbody>
 </table>
-<h2>The screens: 13 screens and the shell, 147 controls</h2>
+<h2>The screens: 13 screens and the shell, 159 controls</h2>
 <p>The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with <code>qa&#47;ui&#47;ledger.json</code>. The ledger is a ratchet in both directions.</p>
 <ul>
   <li><code>screens.audit</code> - 4 controls</li>
   <li><code>screens.canaries</code> - 6 controls</li>
-  <li><code>screens.dashboard</code> - 16 controls</li>
+  <li><code>screens.dashboard</code> - 17 controls</li>
   <li><code>screens.guard</code> - 3 controls</li>
   <li><code>screens.hardening</code> - 3 controls</li>
   <li><code>screens.ids</code> - 5 controls</li>
   <li><code>screens.incidents</code> - 1 control</li>
   <li><code>screens.intel</code> - 1 control</li>
   <li><code>screens.network</code> - 8 controls</li>
-  <li><code>screens.reports</code> - 1 control</li>
-  <li><code>screens.scanner</code> - 9 controls</li>
+  <li><code>screens.reports</code> - 2 controls</li>
+  <li><code>screens.scanner</code> - 12 controls</li>
   <li><code>screens.settings</code> - 40 controls</li>
   <li><code>screens.vulns</code> - 2 controls</li>
   <li><code>shell</code> - 42 controls (rail, window buttons, command box)</li>
@@ -1060,10 +1060,6 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>2</td>
     </tr>
     <tr>
-      <td><code>test&#47;tray_menu_test.dart</code></td>
-      <td>4</td>
-    </tr>
-    <tr>
       <td><code>test&#47;tray_panel_test.dart</code></td>
       <td>9</td>
     </tr>
@@ -1101,7 +1097,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>**total**</td>
-      <td>**252** in 44 files</td>
+      <td>**248** in 43 files</td>
     </tr>
   </tbody>
 </table>

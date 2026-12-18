@@ -22,5 +22,10 @@
   "intel.syncFailed": "تعذّرت المزامنة: {error}",
   "intel.syncNow": "مزامنة الآن",
   "intel.title": "الاستخبارات والمزامنة",
-  "intel.totals": "على هذا الجهاز"
+  "intel.totals": "على هذا الجهاز",
+  "intel.statDomains": "نطاقات DNS",
+  "intel.statKev": "ثغرات KEV",
+  "intel.statNvd": "ثغرات NVD",
+  "intel.statHashes": "بصمات ملفات",
+  "intel.statGeoip": "قوائم GeoIP"
 }

@@ -195,12 +195,12 @@ void main() {
     final engine = mounted.engine;
     // The screen starts from the persisted job list; the button starts a new
     // scan, which the engine then finishes while the screen is watching.
-    await tester.tap(find.text('Scan').first);
+    await tester.tap(find.text('Start scan').first);
     await settle(tester);
     expect(
       engine.called('scan.start'),
       isTrue,
-      reason: 'the Scan button did not ask the engine for a scan',
+      reason: 'the Start scan button did not ask the engine for a scan',
     );
 
     engine.finishRunningScan(findings: 2);

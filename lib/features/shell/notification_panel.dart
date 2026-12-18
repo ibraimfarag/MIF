@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/notify/alert_card_tile.dart';
 import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -96,17 +97,38 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
     final centre = ref.watch(notificationCentreProvider);
     final entries = centre.entries;
 
+    // Duplicate cards — the same threat reported again and again — collapse
+    // into one row wearing its count (notifcentre-dark / notifcentre-light);
+    // dismissing the row dismisses the whole group. Notices keep their own
+    // rows because each carries its own undo.
+    final cardGroups = <String, List<CardEntry>>{};
+    for (final entry in entries.whereType<CardEntry>()) {
+      final c = entry.card;
+      cardGroups
+          .putIfAbsent('${c.severity}|${c.title}|${c.body}', () => [])
+          .add(entry);
+    }
+    final seenGroups = <String>{};
     final rows = <Widget>[
       for (final entry in entries)
         switch (entry) {
-          CardEntry() => _CardRow(
-              entry: entry,
-              time: _timeOf(context, entry),
-              onOpen: () => _openCard(entry),
-              onDismiss: () => ref
-                  .read(notificationCentreProvider.notifier)
-                  .dismiss(entry),
-            ),
+          CardEntry() => () {
+              final c = entry.card;
+              final key = '${c.severity}|${c.title}|${c.body}';
+              if (!seenGroups.add(key)) return const SizedBox.shrink();
+              final group = cardGroups[key]!;
+              return _CardRow(
+                entry: entry,
+                count: group.length,
+                time: _timeOf(context, entry),
+                onOpen: () => _openCard(entry),
+                onDismiss: () {
+                  for (final e in group) {
+                    ref.read(notificationCentreProvider.notifier).dismiss(e);
+                  }
+                },
+              );
+            }(),
           NoticeEntry() => _NoticeRow(
               entry: entry,
               time: _timeOf(context, entry),
@@ -154,11 +176,10 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
                       maxWidth: _panelWidth, maxHeight: _panelHeight),
                   child: Material(
                     key: const ValueKey('notification-panel'),
-                    color: AppColors.surfaceRaised,
+                    color: AppColors.background,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.borderXl,
-                      side: BorderSide(color: AppColors.border),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.borderXxl,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -226,30 +247,21 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
 const double _panelWidth = 420;
 const double _panelHeight = 520;
 
-/// The engine's severity as the badge speaks it: the palette's own tones for
-/// the words `common.*` already carries.
-AppBadge _severityBadge(BuildContext context, AlertCard card) {
-  final key = switch (card.severity) {
-    'critical' => 'common.critical',
-    'high' => 'common.high',
-    'medium' => 'common.medium',
-    'low' => 'common.low',
-    _ => 'common.unknown',
-  };
-  return AppBadge.severity(context.tr(key), severity: card.severity);
-}
-
 /// One logged engine card: severity, title, a two-line body, the arrival time,
 /// a tap that opens the screen that explains it, and a dismiss of its own.
 class _CardRow extends StatelessWidget {
   const _CardRow({
     required this.entry,
+    required this.count,
     required this.time,
     required this.onOpen,
     required this.onDismiss,
   });
 
   final CardEntry entry;
+
+  /// How many identical cards this row stands for.
+  final int count;
   final String time;
   final VoidCallback onOpen;
   final VoidCallback onDismiss;
@@ -257,57 +269,86 @@ class _CardRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final card = entry.card;
-    return InkWell(
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.lg, vertical: AppSpace.md),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+    final severityColour = AppBadge.severityInk(card.severity);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.md, 0, AppSpace.md, AppSpace.md),
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  width: 38,
+                  height: 38,
+                  padding: const EdgeInsets.all(AppSpace.sm),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: AppRadius.borderLg,
+                  ),
+                  child: const BrandLogo(size: Size(26, 26)),
+                ),
+                AppSpace.gapHMd,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      _severityBadge(context, card),
-                      AppSpace.gapHMd,
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: AppText.caption(time, color: AppColors.muted),
-                        ),
+                      Text(
+                        count > 1 ? '${card.title}  ×$count' : card.title,
+                        style: context.textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      AppSpace.gapXs,
+                      Text(
+                        card.body,
+                        style: context.textTheme.bodySmall!
+                            .copyWith(color: AppColors.muted),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      AppSpace.gapXs,
+                      Text(
+                        '${_severityLabel(context, card)} · $time',
+                        style: context.textTheme.bodySmall!
+                            .copyWith(color: severityColour),
                       ),
                     ],
                   ),
-                  AppSpace.gapXs,
-                  AppText.subtitle(
-                    card.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  AppSpace.gapXs,
-                  AppText.caption(
-                    card.body,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
+                ),
+                IconButton(
+                  tooltip: context.tr('card.dismiss'),
+                  onPressed: onDismiss,
+                  icon: const Icon(Icons.close, size: AppIconSize.xs),
+                  color: AppColors.muted,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ),
-            IconButton(
-              tooltip: context.tr('card.dismiss'),
-              onPressed: onDismiss,
-              icon: const Icon(Icons.close, size: AppIconSize.xs),
-              color: AppColors.muted,
-              visualDensity: VisualDensity.compact,
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+String _severityLabel(BuildContext context, AlertCard card) {
+  final key = switch (card.severity) {
+    'critical' => 'common.critical',
+    'high' => 'common.high',
+    'medium' => 'common.medium',
+    'low' => 'common.low',
+    _ => 'common.unknown',
+  };
+  return context.tr(key);
 }
 
 /// One UI-side notice: what just happened, and the undo it offers. It is not
@@ -328,9 +369,17 @@ class _NoticeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.lg, vertical: AppSpace.md),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.md, 0, AppSpace.md, AppSpace.md),
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Icon(entry.icon, size: AppIconSize.sm, color: AppColors.cyan),
@@ -375,6 +424,8 @@ class _NoticeRow extends StatelessWidget {
             visualDensity: VisualDensity.compact,
           ),
         ],
+          ),
+        ),
       ),
     );
   }

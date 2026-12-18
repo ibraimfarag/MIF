@@ -105,7 +105,6 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
       titleKey: 'nav.hardening',
       subtitleKey: 'hardening.intro',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (_message != null) ...<Widget>[
             AppInlineNotice(
@@ -116,6 +115,30 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
             ),
             AppSpace.gapXl,
           ],
+          // The owner's summary cards (hardening-dark / hardening-light).
+          Row(
+            children: <Widget>[
+              _HardeningStatCard(
+                value: '${actions.where((a) => a.applied).length}',
+                labelKey: 'hardening.statApplied',
+                colour: AppColors.green,
+              ),
+              AppSpace.gapHMd,
+              _HardeningStatCard(
+                value: '${actions.where((a) => !a.applied).length}',
+                labelKey: 'hardening.statToFix',
+                colour: actions.any((a) => !a.applied)
+                    ? AppColors.orange
+                    : null,
+              ),
+              AppSpace.gapHMd,
+              _HardeningStatCard(
+                value: '${actions.length}',
+                labelKey: 'hardening.statTotal',
+              ),
+            ],
+          ),
+          AppSpace.gapXl,
           for (var i = 0; i < actions.length; i++) ...<Widget>[
             if (i > 0) AppSpace.gapMd,
             _actionCard(actions[i], preferArabicNames),
@@ -129,17 +152,29 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
   /// that either applies it or takes it back.
   Widget _actionCard(HardeningAction a, bool preferArabicNames) {
     final name = preferArabicNames ? a.nameAr : a.name;
-    return AppCard(
-      borderColor: a.applied ? AppColors.green : null,
-      child: Row(
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
-            a.applied ? Icons.verified : Icons.recommend,
-            color: a.applied ? AppColors.green : AppColors.orange,
-            size: AppIconSize.sm,
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              color: a.applied ? AppColors.green : AppColors.orange,
+              shape: BoxShape.circle,
+            ),
           ),
-          AppSpace.gapHMd,
+          AppSpace.gapHLg,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,6 +251,12 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
           ],
           if (a.applied) ...<Widget>[
             AppSpace.gapHLg,
+            Text(
+              context.tr('hardening.appliedWord'),
+              style: context.textTheme.titleSmall!
+                  .copyWith(color: AppColors.green),
+            ),
+            AppSpace.gapHMd,
             AppButton.secondary(
               context.tr('hardening.rollback'),
               busy: _busy == a.id,
@@ -237,6 +278,53 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
             ),
           ],
         ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HardeningStatCard extends StatelessWidget {
+  const _HardeningStatCard({
+    required this.value,
+    required this.labelKey,
+    this.colour,
+  });
+
+  final String value;
+  final String labelKey;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  color: colour,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

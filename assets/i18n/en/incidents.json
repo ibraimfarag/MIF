@@ -3,5 +3,8 @@
     "incidents.intro":  "Related guard events collapse into ONE incident with a kill-chain timeline — instead of isolated alert spam.",
     "incidents.markHandled":  "Mark handled",
     "incidents.summary":  "{count} event(s) · {severity}",
-    "incidents.closed":  "closed"
+    "incidents.closed":  "closed",
+    "incidents.statTotal":  "Total",
+    "incidents.statSeverity":  "Severity",
+    "incidents.statLatest":  "Latest"
 }

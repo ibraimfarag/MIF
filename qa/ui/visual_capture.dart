@@ -39,7 +39,7 @@ const Size visualViewport = Size(1440, 900);
 
 /// The tray panel's own window size, from `TrayPanelController.panelSize`. The
 /// panel is a different window, not a smaller app.
-const Size trayViewport = Size(392, 486);
+const Size trayViewport = Size(392, 624);
 
 /// Where the gate writes. `build/` is git-ignored on purpose: these PNGs are a
 /// review artefact, regenerated on demand, not a committed source of truth.

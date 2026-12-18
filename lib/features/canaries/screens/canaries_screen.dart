@@ -175,33 +175,59 @@ class _CanaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final deployed = file.deployed;
-    return AppCard(
-      tight: true,
-      child: Row(
-        children: <Widget>[
-          Icon(
-            deployed ? Icons.check_circle : Icons.help_outline,
-            size: AppIconSize.xs,
-            color: deployed ? AppColors.green : AppColors.muted,
-          ),
-          AppSpace.gapHMd,
-          Expanded(
-            child: Text(
-              file.path,
-              style: AppTheme.mono(
-                size: AppTypography.caption,
-                color: AppColors.text,
+    final name = file.path.split('\\').last;
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: deployed ? AppColors.green : AppColors.muted,
+                shape: BoxShape.circle,
               ),
-              overflow: TextOverflow.ellipsis,
             ),
-          ),
-          AppSpace.gapHMd,
-          AppIconAction(
-            icon: Icons.delete_outline,
-            tooltip: context.tr('common.remove'),
-            onPressed: onRemove,
-          ),
-        ],
+            AppSpace.gapHLg,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    name,
+                    style: context.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    file.path,
+                    style: AppTheme.mono(
+                      size: AppTypography.micro,
+                      color: AppColors.muted,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            AppSpace.gapHMd,
+            AppIconAction(
+              icon: Icons.delete_outline,
+              tooltip: context.tr('common.remove'),
+              onPressed: onRemove,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -252,10 +278,26 @@ class _CanariesScreenState extends ConsumerState<CanariesScreen> {
         ),
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          AppCard(
-            child: _ReadCoverage(status: ref.watch(canariesStatusProvider)),
+          // The owner's summary cards (canary-dark / canary-light): armed
+          // count, where the decoys live, the quiet window after deploy —
+          // every value from the engine's own status, dashes before it.
+          _CanarySummary(
+            files: files,
+            status: ref.watch(canariesStatusProvider),
+          ),
+          AppSpace.gapLg,
+          Material(
+            color:
+                AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+            clipBehavior: Clip.antiAlias,
+            shape: const RoundedRectangleBorder(
+              borderRadius: AppRadius.borderXxl,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.xl),
+              child: _ReadCoverage(status: ref.watch(canariesStatusProvider)),
+            ),
           ),
           AppSpace.gapXxl,
           AppSectionHeader(titleKey: 'canaries.list.title'),
@@ -283,11 +325,21 @@ class _CanariesScreenState extends ConsumerState<CanariesScreen> {
           ),
           AppSpace.gapLg,
           if (files.isEmpty)
-            AppCard(
-              child: AppEmptyState(
-                icon: Icons.egg_outlined,
-                titleKey: 'canaries.empty.title',
-                bodyKey: 'canaries.empty.body',
+            Material(
+              color: AppTheme.isDark
+                  ? AppColors.surface
+                  : AppColors.surfaceSunken,
+              clipBehavior: Clip.antiAlias,
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadius.borderXxl,
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(AppSpace.xl),
+                child: AppEmptyState(
+                  icon: Icons.egg_outlined,
+                  titleKey: 'canaries.empty.title',
+                  bodyKey: 'canaries.empty.body',
+                ),
               ),
             )
           else
@@ -301,6 +353,86 @@ class _CanariesScreenState extends ConsumerState<CanariesScreen> {
               ),
             ],
         ],
+      ),
+    );
+  }
+}
+
+/// The three summary cards. Armed is the deployed count; Location is the
+/// folder the decoys share (a dash when they do not share one); the quiet
+/// window is the engine's measured settle time.
+class _CanarySummary extends StatelessWidget {
+  const _CanarySummary({required this.files, required this.status});
+
+  final List<CanaryFile> files;
+  final CanariesStatus? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final armed = status?.deployed ?? files.where((f) => f.deployed).length;
+    final folders = files
+        .map((f) => f.path.split('\\'))
+        .where((parts) => parts.length > 1)
+        .map((parts) => parts[parts.length - 2])
+        .toSet();
+    final location = folders.length == 1 ? folders.single : '—';
+    final settle = status?.readSettleSeconds;
+    return Row(
+      children: <Widget>[
+        _CanaryStatCard(value: '$armed', labelKey: 'canaries.statArmed'),
+        AppSpace.gapHMd,
+        _CanaryStatCard(value: location, labelKey: 'canaries.statLocation'),
+        AppSpace.gapHMd,
+        _CanaryStatCard(
+          value: settle == null
+              ? '—'
+              : context
+                    .tr('canaries.statSeconds')
+                    .replaceAll('{seconds}', '$settle'),
+          labelKey: 'canaries.statQuiet',
+        ),
+      ],
+    );
+  }
+}
+
+class _CanaryStatCard extends StatelessWidget {
+  const _CanaryStatCard({required this.value, required this.labelKey});
+
+  final String value;
+  final String labelKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

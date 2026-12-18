@@ -16,7 +16,6 @@ import 'package:mics_app/models/alert_card.dart';
 import 'package:mics_app/core/router/app_router.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/window/app_identity.dart';
-import 'package:mics_app/core/window/tray_menu.dart';
 import 'package:mics_app/core/window/tray_panel.dart';
 import 'package:mics_app/core/window/window_corners.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -95,6 +94,7 @@ class _BootstrapState extends ConsumerState<Bootstrap>
 
   @override
   void dispose() {
+    _trayClickTimer?.cancel();
     _desktopAlerts.dispose();
     _showTimer?.cancel();
     _handoffSub?.dispose();
@@ -164,19 +164,36 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     appRouter.go(card.route);
   }
 
+  /// The beat a first tray click waits to learn whether it was a double
+  /// click: long enough for the second click to land, short enough that
+  /// Quick Control still feels like it answered the first.
+  static const _doubleClickWindow = Duration(milliseconds: 280);
+  Timer? _trayClickTimer;
+
   @override
   void onTrayIconMouseDown() {
-    // A left click opens the menu, as a right click does: Windows users expect
-    // a menu from a tray icon, and the menu is the one surface that can state
-    // the guard and the connection count before anything is opened (D-064).
-    // Since D-072 that menu is one of the app's own surfaces, so the click
-    // borrows this window instead of asking the platform to draw one.
-    openTrayMenu(ref);
+    // One click opens Quick Control, two open the app (D-074). The
+    // first click therefore waits one beat: a second click inside it
+    // cancels the panel and brings the window forward instead, from
+    // minimized or from the tray alike.
+    if (_trayClickTimer?.isActive ?? false) {
+      _trayClickTimer!.cancel();
+      _trayClickTimer = null;
+      unawaited(ref.read(trayPanelProvider.notifier).showApp());
+      return;
+    }
+    _trayClickTimer = Timer(_doubleClickWindow, () {
+      _trayClickTimer = null;
+      if (mounted) unawaited(ref.read(trayPanelProvider.notifier).toggle());
+    });
   }
 
   @override
   void onTrayIconRightMouseDown() {
-    openTrayMenu(ref);
+    // A right click has no double meaning: Quick Control, now.
+    _trayClickTimer?.cancel();
+    _trayClickTimer = null;
+    unawaited(ref.read(trayPanelProvider.notifier).toggle());
   }
 
   @override
@@ -416,10 +433,7 @@ class _MicsAppState extends ConsumerState<MicsApp>
       // it: same window, same router, so closing the panel returns to the page
       // the user was reading (D-040).
       builder: (context, child) =>
-          TrayPanelHost(
-            menu: const TrayMenu(),
-            child: child ?? const SizedBox.shrink(),
-          ),
+          TrayPanelHost(child: child ?? const SizedBox.shrink()),
       locale: lang.locale,
       supportedLocales: [for (final l in AppLang.all) l.locale],
       localizationsDelegates: const [

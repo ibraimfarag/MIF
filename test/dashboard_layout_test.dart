@@ -40,7 +40,7 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('reads what to do, then the score, then the counts, then the table',
+  testWidgets('reads what to do, then the score, then the counts, then the findings',
       (tester) async {
     await mount(tester, _default);
 
@@ -48,7 +48,7 @@ void main() {
     final double hero = tester.getTopLeft(find.byType(AppHeroAura)).dy;
     final double posture = tester.getTopLeft(find.byType(AppPostureBlock)).dy;
     final double counts = tester.getTopLeft(find.text(_summary)).dy;
-    final double table = tester.getTopLeft(find.byType(AppTable)).dy;
+    final double table = tester.getTopLeft(find.text('Findings')).dy;
 
     // The advice is above the reading it came from, and the reading is one
     // card: the posture block sits inside the hero's aura, not beside it.

@@ -177,7 +177,12 @@ void main() {
 
     await tester.tap(find.byTooltip('Remove').first);
     await settle(tester);
-    await tester.tap(find.byType(FilledButton));
+    // The country card's own filled button sits behind the dialog; the
+    // confirm is the one inside it.
+    await tester.tap(find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(FilledButton),
+    ));
     await settle(tester);
     expect(mounted.engine.called('fw.rules.remove'), isTrue);
     expect(mounted.engine.lastParams('fw.rules.remove'),

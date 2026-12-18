@@ -164,7 +164,6 @@ class _DashboardBody extends StatelessWidget {
       );
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         // What to do leads. The report's own worst finding — or the notice that
         // there is nothing to do — is the reason anyone opens this screen, so it
@@ -174,7 +173,6 @@ class _DashboardBody extends StatelessWidget {
         AppSpace.gapXl,
         AppCard(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               // One card, one reading: the score ring leading, and the five
               // layers it is a verdict on stacked after it as cards. The depth
@@ -215,7 +213,6 @@ class _DashboardSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Row(children: const <Widget>[
           Expanded(flex: 2, child: AppSkeleton(height: 220)),
@@ -239,8 +236,11 @@ class _DashboardSkeleton extends StatelessWidget {
   }
 }
 
-/// The four finding buckets, one stat each. Tapping a bucket opens the Audit
-/// screen, which owns the list behind the number.
+/// The four finding buckets, one cream card each (the owner's
+/// findings-c design): a status-coloured circle, the count big, the
+/// bucket named under it. Dark mode is the same card on the navy tile
+/// ground. Tapping a bucket opens the Audit screen, which owns the
+/// list behind the number.
 class _FindingsSummary extends StatelessWidget {
   const _FindingsSummary({required this.report});
   final AuditReport report;
@@ -249,38 +249,36 @@ class _FindingsSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     void openAudit() => context.go('/audit');
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppText.title(context.tr('dashboard.summary')),
-        AppSpace.gapSm,
-        AppStatGrid(
-          stats: <AppStat>[
-            AppStat(
-              value: '${report.countByStatus('Vulnerable')}',
+        AppSpace.gapMd,
+        Row(
+          children: <Widget>[
+            _SummaryCard(
+              count: report.countByStatus('Vulnerable'),
               labelKey: 'common.vulnerable',
-              accent: AppColors.red,
-              icon: Icons.dangerous_outlined,
+              colour: AppColors.red,
               onTap: openAudit,
             ),
-            AppStat(
-              value: '${report.countByStatus('Warning')}',
+            AppSpace.gapHMd,
+            _SummaryCard(
+              count: report.countByStatus('Warning'),
               labelKey: 'common.warning',
-              accent: AppColors.orange,
-              icon: Icons.warning_amber_outlined,
+              colour: AppColors.orange,
               onTap: openAudit,
             ),
-            AppStat(
-              value: '${report.countByStatus('Secure')}',
+            AppSpace.gapHMd,
+            _SummaryCard(
+              count: report.countByStatus('Secure'),
               labelKey: 'common.secure',
-              accent: AppColors.green,
-              icon: Icons.verified_outlined,
+              colour: AppColors.green,
               onTap: openAudit,
             ),
-            AppStat(
-              value: '${report.countByStatus('Unknown')}',
+            AppSpace.gapHMd,
+            _SummaryCard(
+              count: report.countByStatus('Unknown'),
               labelKey: 'common.unknown',
-              accent: AppColors.muted,
-              icon: Icons.help_outline,
+              colour: AppColors.muted,
               onTap: openAudit,
             ),
           ],
@@ -290,71 +288,226 @@ class _FindingsSummary extends StatelessWidget {
   }
 }
 
-/// The single highest-impact finding, with the one action that clears it.
-class _WhatNow extends StatelessWidget {
-  const _WhatNow({required this.top});
-  final AuditFinding? top;
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
+    required this.count,
+    required this.labelKey,
+    required this.colour,
+    required this.onTap,
+  });
+
+  final int count;
+  final String labelKey;
+  final Color colour;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final finding = top;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(children: <Widget>[
-            Icon(Icons.auto_awesome,
-                size: AppIconSize.sm, color: AppColors.cyan),
-            AppSpace.gapHMd,
-            AppText.title(context.tr('score.whatNow'), color: AppColors.cyan),
-          ]),
-          AppSpace.gapMd,
-          if (finding == null)
-            AppInlineNotice(
-              messageKey: 'status.secure',
-              icon: Icons.verified_outlined,
-              tone: AppNoticeTone.success,
-            )
-          else ...<Widget>[
-            AppText.caption(context.tr('score.doFirst')),
-            AppSpace.gapSm,
-            Row(
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xl),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      AppText.subtitle('${finding.section} :: ${finding.item}'),
-                      AppSpace.gapXs,
-                      AppText.caption(finding.description),
-                    ],
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: colour,
+                    shape: BoxShape.circle,
                   ),
                 ),
-                AppSpace.gapMd,
-                AppBadge.severity(
-                  context.tr('common.${finding.severity.toLowerCase()}'),
-                  severity: finding.severity,
+                AppSpace.gapLg,
+                Text('$count', style: context.textTheme.displayLarge),
+                AppSpace.gapXs,
+                Text(
+                  context.tr(labelKey),
+                  style: context.textTheme.bodyMedium!
+                      .copyWith(color: AppColors.muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
-            if (finding.fixAvailable) ...<Widget>[
-              AppSpace.gapLg,
-              AppButton(
-                labelKey: 'common.fix',
-                icon: Icons.build_circle_outlined,
-                onPressed: () => context.go('/hardening'),
-              ),
-            ],
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Every finding in the last report. A row opens the Audit screen, which owns
-/// the same records with the full detail pane.
+/// The single highest-impact finding, as the owner's action card
+/// (dash-dark / dash-light): a severity circle, the question, one
+/// concise line saying what to do, the severity pill, and Review /
+/// Details side by side. The full description — a hosts dump can run
+/// to dozens of lines — stays behind Details, expandable in place.
+class _WhatNow extends StatefulWidget {
+  const _WhatNow({required this.top});
+  final AuditFinding? top;
+
+  @override
+  State<_WhatNow> createState() => _WhatNowState();
+}
+
+class _WhatNowState extends State<_WhatNow> {
+  bool _detailsOpen = false;
+
+  /// The concise action line: the description's first sentence, capped,
+  /// so the card never opens with a raw dump.
+  String get _concise {
+    final text = widget.top!.description.trim();
+    final firstLine = text.split('\n').first.trim();
+    final sentenceEnd = firstLine.indexOf('. ');
+    var line = sentenceEnd > 0
+        ? firstLine.substring(0, sentenceEnd + 1)
+        : firstLine;
+    if (line.length > 90) line = '${line.substring(0, 87).trimRight()}…';
+    return line;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final finding = widget.top;
+    if (finding == null) {
+      return AppCard(
+        child: AppInlineNotice(
+          messageKey: 'status.secure',
+          icon: Icons.verified_outlined,
+          tone: AppNoticeTone.success,
+        ),
+      );
+    }
+    final severityColour = AppBadge.severityInk(finding.severity);
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxl),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppBadge.groundFor(
+                  AppBadge.severity('', severity: finding.severity).tone,
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '!',
+                style: context.textTheme.headlineMedium!
+                    .copyWith(color: severityColour),
+              ),
+            ),
+            AppSpace.gapHLg,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          context.tr('score.whatNow'),
+                          style: context.textTheme.headlineMedium,
+                        ),
+                      ),
+                      AppBadge.severity(
+                        context.tr(
+                            'common.${finding.severity.toLowerCase()}'),
+                        severity: finding.severity,
+                      ),
+                    ],
+                  ),
+                  AppSpace.gapSm,
+                  Text(
+                    _concise,
+                    style: context.textTheme.bodyLarge!
+                        .copyWith(color: AppColors.muted),
+                  ),
+                  if (_detailsOpen) ...<Widget>[
+                    AppSpace.gapMd,
+                    Text(
+                      '${finding.section} :: ${finding.item}',
+                      style: context.textTheme.titleSmall,
+                    ),
+                    AppSpace.gapXs,
+                    Text(
+                      finding.description,
+                      style: context.textTheme.bodyMedium!
+                          .copyWith(color: AppColors.muted),
+                    ),
+                  ],
+                  AppSpace.gapLg,
+                  Row(
+                    children: <Widget>[
+                      FilledButton(
+                        onPressed: () => context
+                            .go(finding.fixAvailable ? '/hardening' : '/audit'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: severityColour,
+                          foregroundColor: AppColors.background,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.borderLg,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.xxl,
+                          ),
+                          minimumSize: const Size(0, 44),
+                        ),
+                        child: Text(context.tr('dashboard.review')),
+                      ),
+                      AppSpace.gapHMd,
+                      OutlinedButton(
+                        onPressed: () =>
+                            setState(() => _detailsOpen = !_detailsOpen),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.muted,
+                          side: BorderSide(
+                            color: AppColors.border.withValues(alpha: 0.65),
+                          ),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.borderLg,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.xxl,
+                          ),
+                          minimumSize: const Size(0, 44),
+                        ),
+                        child: Text(context.tr('dashboard.details')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Every finding in the last report, as grouped card rows (the owner's
+/// findings-table-a design): a status dot, the item over its section,
+/// the severity pill, and the status word in its own colour at the end.
+/// A row opens the Audit screen, which owns the same records with the
+/// full detail pane.
 class _Findings extends StatelessWidget {
   const _Findings({required this.report});
   final AuditReport report;
@@ -362,46 +515,103 @@ class _Findings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppText.title(context.tr('dashboard.findings')),
-        AppSpace.gapSm,
-        AppTable(
-          // No outline: the section's own heading and the zebra grounds already
-          // separate the rows from the page, so an edge here is only a coloured
-          // box around a table that is not standing on anything.
-          edge: BorderSide.none,
-          columns: <AppColumn>[
-            AppColumn(context.tr('dashboard.col.issue'), flex: 3),
-            // Pinned, not flexible: a badge is a chip of a fixed metric, and a
-            // column that shrinks under it clips the longest label ("Vulnerable"
-            // needs 126 px at the caption scale, so 140 leaves the room a wider
-            // translation needs).
-            AppColumn(context.tr('dashboard.col.severity'),
-                fixedWidth: 140),
-            AppColumn(context.tr('dashboard.col.status'), fixedWidth: 140),
+        AppSpace.gapMd,
+        if (report.findings.isEmpty)
+          AppInlineNotice(messageKey: 'dashboard.noFindings')
+        else
+          for (final finding in report.findings) ...<Widget>[
+            _FindingRow(finding: finding),
+            AppSpace.gapMd,
           ],
-          rows: <List<AppTableCell>>[
-            for (final finding in report.findings)
-              <AppTableCell>[
-                AppTableCell.text('${finding.section} :: ${finding.item}'),
-                AppTableCell.custom(AppBadge.severity(
-                  context.tr('common.${finding.severity.toLowerCase()}'),
-                  severity: finding.severity,
-                )),
-                AppTableCell.badge(
-                  context.tr(_statusKey(finding.status)),
-                  badgeTone: _statusTone(finding.status),
-                ),
-              ],
-          ],
-          emptyLabelKey: 'dashboard.noFindings',
-          onTapRow: (_) => context.go('/audit'),
-        ),
       ],
     );
   }
 }
+
+class _FindingRow extends StatelessWidget {
+  const _FindingRow({required this.finding});
+
+  final AuditFinding finding;
+
+  @override
+  Widget build(BuildContext context) {
+    final statusColour = _statusColour(finding.status);
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: InkWell(
+        onTap: () => context.go('/audit'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.xl,
+            vertical: AppSpace.lg,
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: statusColour,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              AppSpace.gapHLg,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      finding.item,
+                      style: context.textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      finding.section,
+                      style: context.textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              AppSpace.gapHMd,
+              AppBadge.severity(
+                context.tr('common.${finding.severity.toLowerCase()}'),
+                severity: finding.severity,
+              ),
+              const SizedBox(width: AppSpace.xxl),
+              SizedBox(
+                width: 100,
+                child: Text(
+                  context.tr(_statusKey(finding.status)),
+                  style: context.textTheme.titleSmall!
+                      .copyWith(color: statusColour),
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Color _statusColour(String status) => switch (status) {
+      'Vulnerable' => AppColors.red,
+      'Warning' => AppColors.orange,
+      'Secure' => AppColors.green,
+      _ => AppColors.muted,
+    };
 
 /// The score ring and the five layers it is a verdict on, in one card.
 ///
@@ -502,9 +712,3 @@ String _statusKey(String status) => switch (status) {
       _ => 'common.unknown',
     };
 
-AppBadgeTone _statusTone(String status) => switch (status) {
-      'Vulnerable' => AppBadgeTone.error,
-      'Warning' => AppBadgeTone.warning,
-      'Secure' => AppBadgeTone.success,
-      _ => AppBadgeTone.neutral,
-    };

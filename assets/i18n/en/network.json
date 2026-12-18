@@ -43,5 +43,13 @@
     "network.ruleRemoveTitle":  "Remove a firewall rule?",
     "network.state":  "State",
     "network.target":  "Target",
-    "network.undoHint":  "You can undo this block from the notification centre."
+    "network.undoHint":  "You can undo this block from the notification centre.",
+    "network.statConnections":  "Connections",
+    "network.statSuspicious":  "Suspicious",
+    "network.statRules":  "MI CS rules",
+    "network.physical":  "Physical",
+    "network.virtualCount":  "Virtual ({count})",
+    "network.pickCountry":  "Choose a country",
+    "network.searchCountry":  "Search by name or code",
+    "network.blockCountryButton":  "Block country"
 }

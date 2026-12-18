@@ -1,26 +1,20 @@
-// The tray's styled surfaces (row 15, D-040, D-064, D-072).
+// The tray's Quick Control panel (row 15, D-040, D-074).
 //
-// Windows draws its own tray menu with `AppendMenuW`: labels, separators and
-// check marks, and nothing else — no icons, no colours, no typography (measured
-// 2026-11-08 in `tray_manager`'s own C++). So "styled" and "native menu" cannot
-// both be true, and a styled menu has to be Flutter's. There are two things a
-// click on the icon can ask for, and both are drawn here: the menu, which is
-// six rows and answers "what is happening"; and the panel, which is the rest of
-// the block — firewall posture, and the guard's rules and last events.
+// Windows draws its own tray menu with `AppendMenuW`: labels, separators
+// and check marks, and nothing else — so the surface a click on the icon
+// opens is Flutter's. Since D-074 it is one surface, the Quick Control
+// panel the owner approved: header with the score, six quick actions,
+// the protection switches, Open and Quit. The two-surface split (a menu
+// and a panel, D-064/D-072) is retired; a single click opens Quick
+// Control, a double click opens the app.
 //
-// They are the *same window*, resized and moved above the notification area,
-// rather than a second one: one process, one Flutter engine, one Riverpod
-// container, so both read the very providers the screens do (guard, firewall,
-// connections, settings) and are live without any syncing. A second window
-// would need another engine and another container to say the same thing — and
-// because there is one window, only one of the two can be on screen, which is
-// why the menu's own "Open tray panel" swaps the surface rather than stacking.
-//
-// The menu's *content* is not here: its data, its keys and what each item does
-// live in `tray_menu.dart`, and the widget that draws it does too, so that the
-// two files do not import each other (D-072). What this file owns is the window
-// the content appears in.
-import 'dart:io' show exit;
+// The panel is the *same window*, resized and moved above the
+// notification area, rather than a second one: one process, one Flutter
+// engine, one Riverpod container, so it reads the very providers the
+// screens do and is live without any syncing. What this file owns is
+// that window and the panel drawn in it.
+import 'dart:async';
+import 'dart:io' show Platform, exit;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -28,12 +22,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
+import 'package:mics_app/core/notify/alert_card_tile.dart';
+import 'package:mics_app/core/router/app_router.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/core/window/app_identity.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/features/guard/screens/guard_screen.dart';
+import 'package:mics_app/features/incidents/screens/incidents_screen.dart';
 import 'package:mics_app/features/network/screens/network_monitor_screen.dart';
+import 'package:mics_app/features/scanner/screens/scanner_screen.dart';
 import 'package:mics_app/widgets/widgets.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -41,17 +39,14 @@ import 'package:window_manager/window_manager.dart';
 
 /// Which tray surface the window is showing instead of the app.
 ///
-/// Three states rather than a flag, because the window is borrowed by two
-/// different surfaces and "open" (D-040) stopped being able to say which one
-/// the moment a click could ask for the menu instead of the panel (D-072).
+/// Two states since D-074: one click, one surface. The menu the icon
+/// used to open beside the panel (D-064/D-072) is retired into Quick
+/// Control, so "open" can say it again.
 enum TraySurface {
   /// The app itself, in its own size and place.
   closed,
 
-  /// The icon's menu: two state lines, three switches, three actions.
-  menu,
-
-  /// The panel: the same state, plus firewall posture and the guard's rules.
+  /// Quick Control: header, quick actions, protection switches.
   panel,
 }
 
@@ -65,8 +60,6 @@ class TrayPanelState {
   /// because the blur handler and the window wiring ask that question — "is the
   /// app showing something of the tray's" — and not "which one".
   bool get open => surface != TraySurface.closed;
-
-  bool get menu => surface == TraySurface.menu;
 }
 
 /// What closing a tray surface does to the app window it borrowed.
@@ -89,18 +82,8 @@ enum TrayCloseAction {
 class TrayPanelController extends Notifier<TrayPanelState> {
   /// The panel's shape, in logical pixels: wide enough for a two-word action and
   /// its switch, short enough to sit above the tray without covering the desktop.
-  static const Size panelSize = Size(392, 486);
-  static const Size panelMinimumSize = Size(360, 420);
-
-  /// The menu's shape, in logical pixels: two state lines, three switches and
-  /// three actions, which is one narrow column rather than the panel's block.
-  ///
-  /// Unlike [panelSize], this number has not been read off a built screen yet —
-  /// it is derived from six rows and their gaps. It therefore carries slack, and
-  /// `TrayMenu` scrolls if it is short, so a wrong estimate looks plain rather
-  /// than clipped (D-072).
-  static const Size menuSize = Size(340, 430);
-  static const Size menuMinimumSize = Size(300, 360);
+  static const Size panelSize = Size(392, 624);
+  static const Size panelMinimumSize = Size(360, 560);
 
   /// What the app window was before the panel borrowed it (D-040): the panel is
   /// the same window, so the app's size and place have to come back untouched.
@@ -142,12 +125,10 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   @override
   TrayPanelState build() => const TrayPanelState();
 
-  /// Shows the panel above the notification area.
+  /// Shows Quick Control above the notification area.
   ///
-  /// A no-op only while the panel is *already* the surface: called with the menu
-  /// up — which is what the menu's "Open tray panel" row does — it replaces the
-  /// menu rather than returning, because there is one window and the panel is a
-  /// bigger answer to the same click (D-072).
+  /// The surface is named first, so the resize is never what makes the
+  /// app's own UI appear at panel size.
   Future<void> open() async {
     if (state.surface == TraySurface.panel) return;
     if (!state.open) await _rememberAppWindow();
@@ -156,17 +137,8 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     await _applySurface(panelSize, panelMinimumSize);
   }
 
-  /// Shows the icon's menu above the notification area.
-  ///
-  /// Same window, same order as [open]: the surface is named first, so the
-  /// resize is never what makes the app's own UI appear at menu size.
-  Future<void> openMenu() async {
-    if (state.surface == TraySurface.menu) return;
-    if (!state.open) await _rememberAppWindow();
-    _surfaceHadFocus = false;
-    state = const TrayPanelState(surface: TraySurface.menu);
-    await _applySurface(menuSize, menuMinimumSize);
-  }
+  /// A click on the icon: Quick Control up, or away if it already is.
+  Future<void> toggle() => state.open ? close() : open();
 
   /// What the app window was before a tray surface borrowed it, so it can be put
   /// back exactly: the surfaces are the same window, not a second one.
@@ -245,7 +217,7 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     return TrayCloseAction.hideApp;
   }
 
-  /// The tray's "Open MI CS" — the menu's row and the panel's button — which is
+  /// The tray's "Open app" — Quick Control's button — which is
   /// the same window, back in the app's shape.
   Future<void> showApp() async {
     _appWasVisible = false;
@@ -259,9 +231,9 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// Starts or stops the process guard, then re-reads the engine so whatever
   /// asked shows what actually happened rather than what was asked for.
   ///
-  /// The panel's switch and the menu's row both come here (D-064): the engine
+  /// The panel's guard switch comes here (D-064): the engine
   /// call, the refresh and the swallowed failure are one behaviour in one place,
-  /// and neither surface can disagree with the other.
+  /// so the panel and the Guard screen cannot disagree.
   Future<void> setGuardRunning(bool running) async {
     try {
       await ref
@@ -273,33 +245,7 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     await ref.read(guardProvider.notifier).refresh();
   }
 
-  /// Flips the guard, which is what the menu's first row means: the row carries
-  /// a key and not a value (`TrayMenuActions.run`), so the state to write is the
-  /// one the user saw with the opposite sign — read from the same provider the
-  /// row drew, so what is flipped is what was on screen.
-  Future<void> toggleGuard() =>
-      setGuardRunning(!ref.read(guardProvider).running);
-
-  /// Flips "do not disturb" — the menu's second checkbox, the panel's second
-  /// switch, and one field of `settings.json` (D-053).
-  Future<void> toggleDnd() async {
-    final settings = ref.read(settingsProvider).value;
-    await ref
-        .read(settingsProvider.notifier)
-        .setDnd(!(settings?.dndMode ?? false));
-  }
-
-  /// Flips "keep running": whether closing the window hides MI CS to the tray
-  /// or quits it (the opt-in half of D-039).
-  Future<void> toggleCloseToTray() async {
-    final settings = ref.read(settingsProvider).value;
-    await ref
-        .read(settingsProvider.notifier)
-        .setCloseToTray(!(settings?.closeToTray ?? false));
-  }
-
-  /// Ends this app on purpose — the engine it started included (D-039). Both
-  /// the panel and the menu's `Quit` come here, so "quit" means one thing
+  /// Ends this app on purpose — the engine it started included (D-039). The panel's `Quit` comes here, so "quit" means one thing
   /// wherever it is clicked.
   ///
   /// One exit, in one order, and nothing can short-circuit it (D-053): the
@@ -435,47 +381,43 @@ final trayPanelProvider = NotifierProvider<TrayPanelController, TrayPanelState>(
   TrayPanelController.new,
 );
 
-/// Paints a tray surface over the routed app while one is up.
+/// Paints Quick Control over the routed app while it is up.
 ///
-/// A swap rather than a second window: the surface is the same window as the
-/// app, and the router's own state outlives the swap, so the page the user was
-/// on is still there when the surface closes.
-///
-/// [menu] is handed in rather than built here (D-072). Building it here would
-/// make this file import `tray_menu.dart`, which already imports this one for
-/// the controller — a cycle between the surface and its content.
+/// A swap rather than a second window: the surface is the same window as
+/// the app, and the router's own state outlives the swap, so the page
+/// the user was on is still there when the panel closes.
 class TrayPanelHost extends ConsumerWidget {
-  const TrayPanelHost({super.key, required this.child, required this.menu});
+  const TrayPanelHost({super.key, required this.child});
 
   final Widget child;
-
-  /// The icon's menu: what a click on the tray icon opens.
-  final Widget menu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final surface = ref.watch(trayPanelProvider).surface;
     if (surface == TraySurface.closed) return child;
-    // The surfaces sit beside the router rather than inside it (D-040), which
-    // puts them outside the Navigator — and outside the Overlay it carries.
-    // Anything that floats (Tooltip today, menus next) asserts without one, so
-    // each surface brings its own.
+    // The panel sits beside the router rather than inside it (D-040),
+    // which puts it outside the Navigator — and outside the Overlay it
+    // carries. Anything that floats (Tooltip today) asserts without one,
+    // so the panel brings its own.
     return Overlay(
       initialEntries: [
-        OverlayEntry(
-          builder: (_) => switch (surface) {
-            TraySurface.menu => menu,
-            TraySurface.panel => const TrayPanel(),
-            TraySurface.closed => const SizedBox.shrink(),
-          },
-        ),
+        OverlayEntry(builder: (_) => const TrayPanel()),
       ],
     );
   }
 }
 
-/// The tray panel: live state and the few actions worth reaching from the
-/// notification area, styled — which is the whole reason it is Flutter.
+/// The tray's Quick Control panel (D-074): what a click on the icon
+/// opens, organised the way the owner approved it — who the app is and
+/// how the machine stands, six quick actions, the protection switches,
+/// and Open / Quit side by side at the foot.
+///
+/// Every control is real or absent: the switches are the guard, the
+/// firewall's default-deny, do-not-disturb and keep-running, each wired
+/// to the same engine call or setting its screen uses. There is no
+/// "start with Windows" switch because no such setting exists — the
+/// autostart entry belongs to the helper service install, and dressing
+/// that up as a toggle would be a fake control.
 class TrayPanel extends ConsumerStatefulWidget {
   const TrayPanel({super.key});
 
@@ -484,13 +426,14 @@ class TrayPanel extends ConsumerStatefulWidget {
 }
 
 class _TrayPanelState extends ConsumerState<TrayPanel> {
-  bool _busy = false;
+  bool _guardBusy = false;
+  bool _firewallBusy = false;
 
   @override
   void initState() {
     super.initState();
-    // Live numbers, read once as the panel appears: the providers keep them
-    // fresh from here (the engine pushes guard events; the app syncs settings).
+    // Live numbers, read once as the panel appears: the providers keep
+    // them fresh from here.
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
@@ -499,8 +442,39 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
     await Future.wait([
       ref.read(guardProvider.notifier).refresh(),
       ref.read(firewallProvider.notifier).refresh(),
-      ref.read(connectionsProvider.notifier).refresh(),
+      ref.read(incidentsProvider.notifier).refresh(),
+      if (ref.read(auditProvider).report == null)
+        ref.read(auditProvider.notifier).runAudit(),
     ]);
+  }
+
+  /// The ground a tile or a switch row sits on: one step from the
+  /// panel's own, in whichever mode the theme is in — cream on cream in
+  /// light mode, navy on navy in dark.
+  Color get _tileGround =>
+      AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken;
+
+  Future<void> _openRoute(String route) async {
+    await ref.read(trayPanelProvider.notifier).showApp();
+    appRouter.go(route);
+  }
+
+  Future<void> _quickScan() async {
+    final settings = ref.read(settingsProvider).value;
+    final target = (settings?.scanTarget.isNotEmpty ?? false)
+        ? settings!.scanTarget
+        : Platform.environment['USERPROFILE'] ?? '';
+    if (target.isNotEmpty) {
+      unawaited(ref
+          .read(scannerProvider.notifier)
+          .scan(target, settings?.scanQuarantineDefault ?? true));
+    }
+    await _openRoute('/scanner');
+  }
+
+  Future<void> _fullAudit() async {
+    unawaited(ref.read(auditProvider.notifier).runAudit());
+    await _openRoute('/audit');
   }
 
   @override
@@ -508,9 +482,26 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
     final settings = ref.watch(settingsProvider).value;
     final guard = ref.watch(guardProvider);
     final firewall = ref.watch(firewallProvider);
-    final connections = ref.watch(connectionsProvider);
     final engine = ref.watch(engineStateProvider).value ?? EngineState.stopped;
-    final count = connections.value?.length;
+    final score = ref.watch(auditProvider).report?.score;
+    final incidents = ref.watch(incidentsProvider).length;
+
+    final protected = engine == EngineState.running && guard.running;
+    final status = switch (engine) {
+      EngineState.running => protected
+          ? context.tr('shell.quick.protected')
+          : context.tr('shell.quick.attention'),
+      EngineState.reconnecting => context.tr('shell.tray.engineWait'),
+      EngineState.engineMissing => context.tr('shell.tray.engineMissing'),
+      EngineState.stopped => context.tr('shell.tray.engineDown'),
+    };
+    final statusDot = switch (engine) {
+      EngineState.running =>
+        protected ? AppColors.green : AppColors.orange,
+      EngineState.reconnecting => AppColors.orange,
+      EngineState.engineMissing => AppColors.red,
+      EngineState.stopped => AppColors.muted,
+    };
 
     return Focus(
       autofocus: true,
@@ -523,88 +514,148 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
         return KeyEventResult.ignored;
       },
       child: Material(
-        color: Colors.transparent,
+        color: AppColors.surfaceRaised,
         child: Container(
-          // The panel is a window of its own above the notification area, not a
-          // card on a page, so it keeps its own two-token gradient ground; every
-          // line around it is a token.
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [AppColors.surface, AppColors.background],
+            color: AppColors.surfaceRaised,
+            border: Border.all(
+              color: AppColors.border.withValues(alpha: 0.45),
             ),
-            border: Border.all(color: AppColors.border),
-            borderRadius: AppRadius.borderXl,
+            borderRadius: AppRadius.borderXxl,
           ),
-          padding: AppSpace.card,
+          padding: const EdgeInsets.all(AppSpace.xxl),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Header(
-                engine: engine,
-                onClose: () => ref.read(trayPanelProvider.notifier).close(),
-              ),
-              AppSpace.gapLg,
               Row(
                 children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: AppRadius.borderLg,
+                    ),
+                    child: const BrandLogo(size: Size(26, 33)),
+                  ),
+                  AppSpace.gapHLg,
                   Expanded(
-                    child: _Stat(
-                      label: context.tr('shell.tray.guard'),
-                      value: guard.running
-                          ? context.tr('shell.tray.on')
-                          : context.tr('shell.tray.off'),
-                      accent: guard.running ? AppColors.green : AppColors.muted,
-                      icon: Icons.monitor_heart_outlined,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          appDisplayName,
+                          style: context.textTheme.headlineMedium,
+                        ),
+                        Text(
+                          score == null
+                              ? status
+                              : '$status · ${context.tr('shell.quick.score')} $score',
+                          style: context.textTheme.bodyMedium!
+                              .copyWith(color: AppColors.muted),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
-                  AppSpace.gapHMd,
-                  Expanded(
-                    child: _Stat(
-                      label: context.tr('shell.tray.firewall'),
-                      value: firewall.defaultDeny
-                          ? context.tr('shell.tray.strict')
-                          : context.tr('shell.tray.off'),
-                      accent: firewall.defaultDeny
-                          ? AppColors.cyan
-                          : AppColors.muted,
-                      icon: Icons.local_fire_department_outlined,
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: statusDot,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                  AppSpace.gapHMd,
-                  Expanded(
-                    child: _Stat(
-                      label: context.tr('shell.tray.connections'),
-                      value: count == null ? '—' : '$count',
-                      accent: AppColors.text,
-                      icon: Icons.lan_outlined,
-                    ),
+                  IconButton(
+                    onPressed: () =>
+                        ref.read(trayPanelProvider.notifier).close(),
+                    tooltip: context.tr('shell.tray.close'),
+                    icon: const Icon(Icons.close, size: AppIconSize.xs),
+                    color: AppColors.muted,
+                    splashRadius: 16,
                   ),
                 ],
               ),
-              AppSpace.gapLg,
-              const Divider(height: 1),
-              AppSpace.gapXs,
-              _Toggle(
-                icon: Icons.shield_outlined,
-                title: context.tr('shell.tray.guardToggle'),
-                subtitle: context.tr('shell.tray.guardHint'),
+              AppSpace.gapXxl,
+              _SectionLabel(context.tr('shell.quick.actions')),
+              AppSpace.gapMd,
+              Row(
+                children: [
+                  _ActionTile(
+                    label: context.tr('shell.quick.quickScan'),
+                    ground: _tileGround,
+                    onTap: _quickScan,
+                  ),
+                  AppSpace.gapHMd,
+                  _ActionTile(
+                    label: context.tr('shell.quick.fullAudit'),
+                    ground: _tileGround,
+                    onTap: _fullAudit,
+                  ),
+                  AppSpace.gapHMd,
+                  _ActionTile(
+                    label: incidents == 0
+                        ? context.tr('shell.quick.incidents')
+                        : '${context.tr('shell.quick.incidents')} ${incidents > 99 ? '99+' : incidents}',
+                    ground: _tileGround,
+                    onTap: () => _openRoute('/incidents'),
+                  ),
+                ],
+              ),
+              AppSpace.gapMd,
+              Row(
+                children: [
+                  _ActionTile(
+                    label: context.tr('shell.quick.quarantine'),
+                    ground: _tileGround,
+                    onTap: () => _openRoute('/scanner'),
+                  ),
+                  AppSpace.gapHMd,
+                  _ActionTile(
+                    label: context.tr('shell.quick.network'),
+                    ground: _tileGround,
+                    onTap: () => _openRoute('/network'),
+                  ),
+                  AppSpace.gapHMd,
+                  _ActionTile(
+                    label: context.tr('shell.quick.reports'),
+                    ground: _tileGround,
+                    onTap: () => _openRoute('/reports'),
+                  ),
+                ],
+              ),
+              AppSpace.gapXxl,
+              _SectionLabel(context.tr('shell.quick.protection')),
+              AppSpace.gapMd,
+              _SwitchRow(
+                label: context.tr('shell.tray.guardToggle'),
+                ground: _tileGround,
                 value: guard.running,
-                busy: _busy,
+                enabled: !_guardBusy,
                 onChanged: (v) => _setGuard(v),
               ),
-              _Toggle(
-                icon: Icons.do_not_disturb_on_outlined,
-                title: context.tr('shell.tray.dnd'),
-                subtitle: context.tr('shell.tray.dndHint'),
+              AppSpace.gapMd,
+              _SwitchRow(
+                label: context.tr('shell.tray.firewall'),
+                ground: _tileGround,
+                value: firewall.defaultDeny,
+                enabled: !_firewallBusy,
+                onChanged: (v) => _setFirewall(v),
+              ),
+              AppSpace.gapMd,
+              _SwitchRow(
+                label: context.tr('shell.tray.dnd'),
+                ground: _tileGround,
                 value: settings?.dndMode ?? false,
                 enabled: settings != null,
                 onChanged: (v) => ref.read(settingsProvider.notifier).setDnd(v),
               ),
-              _Toggle(
-                icon: Icons.minimize_outlined,
-                title: context.tr('shell.tray.background'),
-                subtitle: context.tr('shell.tray.backgroundHint'),
+              AppSpace.gapMd,
+              _SwitchRow(
+                label: context.tr('shell.tray.background'),
+                ground: _tileGround,
                 value: settings?.closeToTray ?? false,
                 enabled: settings != null,
                 onChanged: (v) =>
@@ -614,24 +665,37 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
               Row(
                 children: [
                   Expanded(
-                    child: FilledButton.icon(
+                    flex: 3,
+                    child: FilledButton(
                       onPressed: () =>
                           ref.read(trayPanelProvider.notifier).showApp(),
-                      icon: const Icon(Icons.open_in_full, size: AppIconSize.xs),
-                      label: Text(context.tr('shell.tray.open')),
+                      style: FilledButton.styleFrom(
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.borderLg,
+                        ),
+                        minimumSize: const Size(0, 48),
+                      ),
+                      child: Text(context.tr('shell.quick.openApp')),
                     ),
                   ),
                   AppSpace.gapHMd,
-                  Tooltip(
-                    message: context.tr('shell.tray.quitHint'),
-                    child: OutlinedButton(
-                      onPressed: () =>
-                          ref.read(trayPanelProvider.notifier).quit(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.red,
-                        side: BorderSide(color: AppColors.red),
+                  Expanded(
+                    flex: 2,
+                    child: Tooltip(
+                      message: context.tr('shell.tray.quitHint'),
+                      child: OutlinedButton(
+                        onPressed: () =>
+                            ref.read(trayPanelProvider.notifier).quit(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.red,
+                          side: BorderSide(color: AppColors.red),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.borderLg,
+                          ),
+                          minimumSize: const Size(0, 48),
+                        ),
+                        child: Text(context.tr('shell.quick.quit')),
                       ),
-                      child: Text(context.tr('shell.tray.quit')),
                     ),
                   ),
                 ],
@@ -643,218 +707,124 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
     );
   }
 
-  /// Starts or stops the process guard from the switch, holding the switch busy
-  /// until the engine has answered and been re-read — the work itself is
-  /// [TrayPanelController.setGuardRunning], which the menu's checkbox shares.
+  /// Starts or stops the process guard from the switch, holding it busy
+  /// until the engine has answered and been re-read.
   Future<void> _setGuard(bool running) async {
-    if (_busy) return;
-    setState(() => _busy = true);
+    if (_guardBusy) return;
+    setState(() => _guardBusy = true);
     await ref.read(trayPanelProvider.notifier).setGuardRunning(running);
-    if (mounted) setState(() => _busy = false);
+    if (mounted) setState(() => _guardBusy = false);
+  }
+
+  /// The firewall switch is the default-deny policy the Network screen
+  /// owns — the same call, so the panel and the screen cannot disagree.
+  Future<void> _setFirewall(bool enable) async {
+    if (_firewallBusy) return;
+    setState(() => _firewallBusy = true);
+    await ref.read(firewallProvider.notifier).toggleDefaultDeny(enable);
+    if (mounted) setState(() => _firewallBusy = false);
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.engine, required this.onClose});
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
 
-  final EngineState engine;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    // The engine state speaks in a badge tone: the wash ground and the hue are
-    // the shared pair, measured like every other badge in the app.
-    final (tone, label) = switch (engine) {
-      EngineState.running => (
-        AppBadgeTone.success,
-        context.tr('shell.tray.engineUp'),
-      ),
-      EngineState.reconnecting => (
-        AppBadgeTone.warning,
-        context.tr('shell.tray.engineWait'),
-      ),
-      EngineState.engineMissing => (
-        AppBadgeTone.error,
-        context.tr('shell.tray.engineMissing'),
-      ),
-      EngineState.stopped => (
-        AppBadgeTone.neutral,
-        context.tr('shell.tray.engineDown'),
-      ),
-    };
-    return Row(
-      children: [
-        Container(
-          width: AppIconSize.lg,
-          height: AppIconSize.lg,
-          decoration: BoxDecoration(
-            color: AppColors.accentWash,
-            borderRadius: AppRadius.borderMd,
-            border: Border.all(color: AppColors.border),
-          ),
-          child:
-              Icon(Icons.security, size: AppIconSize.sm, color: AppColors.cyan),
-        ),
-        AppSpace.gapHLg,
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppText.title(appDisplayName),
-              AppText.caption(
-                context.tr('app.tagline'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-        _Pill(tone: tone, label: label),
-        IconButton(
-          onPressed: onClose,
-          tooltip: context.tr('shell.tray.close'),
-          icon: const Icon(Icons.close, size: AppIconSize.xs),
-          color: AppColors.muted,
-          splashRadius: 16,
-        ),
-      ],
-    );
-  }
-}
-
-/// The engine's state as a dot and a word — the one thing a user opens the
-/// panel to check, so it is in the header rather than in a row of its own.
-///
-/// The ground and the ink are the shared badge tones (`AppBadge.groundFor` /
-/// `AppBadge.inkFor`), so the pill cannot name a colour the contrast audit has
-/// not measured; the capsule shape and the live dot are the tray's own.
-class _Pill extends StatelessWidget {
-  const _Pill({required this.tone, required this.label});
-
-  final AppBadgeTone tone;
-  final String label;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final ink = AppBadge.inkFor(tone);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.xs,
-      ),
-      decoration: BoxDecoration(
-        color: AppBadge.groundFor(tone),
-        borderRadius: AppRadius.borderPill,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: AppSpace.sm,
-            height: AppSpace.sm,
-            decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: AppSpace.sm),
-          Text(
-            label,
-            style: context.textTheme.labelMedium!.copyWith(color: ink),
-          ),
-        ],
+    return Text(
+      text,
+      style: context.textTheme.labelSmall!.copyWith(
+        color: AppColors.muted,
+        letterSpacing: 0.7,
       ),
     );
   }
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({
+/// One quick action: a soft tile with its name, nothing else to read.
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
     required this.label,
-    required this.value,
-    required this.accent,
-    required this.icon,
+    required this.ground,
+    required this.onTap,
   });
 
   final String label;
-  final String value;
-  final Color accent;
-  final IconData icon;
+  final Color ground;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.md,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: AppIconSize.xs, color: AppColors.muted),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: AppText.caption(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+    return Expanded(
+      child: Material(
+        color: ground,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXl,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 64,
+            alignment: AlignmentDirectional.centerStart,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+            child: Text(
+              label,
+              style: context.textTheme.titleSmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-          AppSpace.gapSm,
-          AppText.subtitle(
-            value,
-            color: accent,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Toggle extends StatelessWidget {
-  const _Toggle({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
+/// One protection switch on its own soft row.
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.label,
+    required this.ground,
     required this.value,
+    required this.enabled,
     required this.onChanged,
-    this.enabled = true,
-    this.busy = false,
   });
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
+  final String label;
+  final Color ground;
   final bool value;
   final bool enabled;
-  final bool busy;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+    return Container(
+      decoration: BoxDecoration(
+        color: ground,
+        borderRadius: AppRadius.borderXl,
+      ),
+      padding: const EdgeInsetsDirectional.only(
+        start: AppSpace.xl,
+        end: AppSpace.md,
+        top: AppSpace.xs,
+        bottom: AppSpace.xs,
+      ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            size: AppIconSize.xs,
-            color:
-                enabled ? AppColors.muted : Theme.of(context).disabledColor,
-          ),
-          AppSpace.gapHMd,
           Expanded(
-            child: AppSwitchRow(
-              label: title,
-              caption: subtitle,
-              value: value,
-              onChanged: onChanged,
-              enabled: enabled && !busy,
+            child: Text(
+              label,
+              style: context.textTheme.bodyLarge,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
+          ),
+          Switch(
+            value: value,
+            onChanged: enabled ? onChanged : null,
           ),
         ],
       ),

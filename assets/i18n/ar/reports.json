@@ -4,5 +4,17 @@
     "reports.intro":  "صدّر درجة الفحص الحية وكل الملاحظات وعناصر بدء التشغيل وسلاسل الحوادث في تقرير Markdown.",
     "reports.markdownTitle":  "تقرير أمني Markdown",
     "reports.where":  "أين كل شيء",
-    "reports.paths":  "الاستخبارات والحجر واللقطات:  %PROGRAMDATA%\\MICS\\\nالتقارير:  Documents\\MICS-Reports\\\nالقواعد (YARA والحارس):  rules\\ بجوار mics-engine.exe"
+    "reports.paths":  "الاستخبارات والحجر واللقطات:  %PROGRAMDATA%\\MICS\\\nالتقارير:  Documents\\MICS-Reports\\\nالقواعد (YARA والحارس):  rules\\ بجوار mics-engine.exe",
+    "reports.markdownBody":  "التقرير الأمني الكامل",
+    "reports.export":  "تصدير",
+    "reports.openFolder":  "فتح مجلد التقارير",
+    "reports.openFolderBody":  "Documents\\MICS-Reports",
+    "reports.open":  "فتح",
+    "reports.copySummary":  "نسخ الملخص",
+    "reports.copySummaryBody":  "النتيجة + أهم الملاحظات",
+    "reports.copyNoAudit":  "شغّل فحصًا أولًا",
+    "reports.copy":  "نسخ",
+    "reports.copied":  "نُسخ الملخص إلى الحافظة.",
+    "reports.summaryScore":  "نتيجة MI CS: {score}/100",
+    "reports.summaryTop":  "أهم الملاحظات:"
 }

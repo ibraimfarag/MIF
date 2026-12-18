@@ -1,6 +1,8 @@
 {
     "dashboard.summary":  "Findings Summary",
     "dashboard.findings":  "Findings",
+    "dashboard.review": "Review",
+    "dashboard.details": "Details",
     "dashboard.col.issue":  "Check",
     "dashboard.col.severity":  "Severity",
     "dashboard.col.status":  "Status",

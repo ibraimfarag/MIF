@@ -3,5 +3,8 @@
     "incidents.intro":  "تتجمّع الأحداث المرتبطة في حادثة واحدة بخط زمني لسلسلة الهجوم — بدلًا من سيل من التنبيهات المنفصلة.",
     "incidents.markHandled":  "تم التعامل",
     "incidents.summary":  "{count} حدث · {severity}",
-    "incidents.closed":  "مقفولة"
+    "incidents.closed":  "مقفولة",
+    "incidents.statTotal":  "الإجمالي",
+    "incidents.statSeverity":  "الخطورة",
+    "incidents.statLatest":  "الأحدث"
 }

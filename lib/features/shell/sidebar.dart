@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/notify/alert_card_tile.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/app_text.dart';
@@ -23,10 +24,6 @@ const double kSidebarWidth = 232;
 
 /// The width of the collapsed, icons-only rail.
 const double kSidebarIconWidth = 64;
-
-/// The width of the active item's leading accent bar; the 3 px the rail used
-/// before the redesign.
-const double _activeBarWidth = 3;
 
 /// The module rail.
 class AppSidebar extends StatelessWidget {
@@ -60,6 +57,36 @@ class AppSidebar extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
         children: <Widget>[
+          if (!collapsed) ...<Widget>[
+            // The real logo on its white tile (sidebar-dark / sidebar-light).
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpace.lg, AppSpace.sm, AppSpace.md, AppSpace.lg),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 38,
+                    height: 38,
+                    padding: const EdgeInsets.all(AppSpace.sm),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: AppRadius.borderLg,
+                    ),
+                    child: const BrandLogo(size: Size(26, 26)),
+                  ),
+                  AppSpace.gapHMd,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        AppText.label('MI CS', color: AppColors.textStrong),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           for (final (index, group) in navGroups.indexed) ...<Widget>[
             if (index > 0 && collapsed)
               // With no labels to group by, the sections are told apart by a
@@ -117,9 +144,13 @@ class _GroupHeader extends StatelessWidget {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: AppText.micro(
-                context.tr(labelKey),
-                color: AppColors.muted,
+              child: Text(
+                context.tr(labelKey).toUpperCase(),
+                style: context.textTheme.labelSmall!.copyWith(
+                  color: AppColors.cyan,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
               ),
             ),
             AnimatedRotation(
@@ -158,13 +189,14 @@ class _SidebarItemState extends State<_SidebarItem> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = navAccent(widget.destination.route);
     final label = context.tr(widget.destination.labelKey);
+    // The selected module is a filled pill (sidebar-dark / sidebar-light),
+    // the primary teal with its on-primary ink.
     final ground = widget.active
-        ? AppColors.accentWash
+        ? context.scheme.primary
         : (_hover ? AppColors.surfaceRaised : Colors.transparent);
     final ink = widget.active
-        ? accent
+        ? context.scheme.onPrimary
         : (_hover ? AppColors.text : AppColors.muted);
 
     final row = GestureDetector(
@@ -177,32 +209,19 @@ class _SidebarItemState extends State<_SidebarItem> {
           duration: AppMotion.of(context, AppMotion.quick),
           curve: AppMotion.standard,
           margin: const EdgeInsets.symmetric(
-              horizontal: AppSpace.xs, vertical: AppSpace.xxs),
+              horizontal: AppSpace.md, vertical: AppSpace.xxs),
           padding: EdgeInsets.symmetric(
-              horizontal: AppSpace.sm,
+              horizontal: AppSpace.lg,
               vertical: AppSpace.md),
           decoration: BoxDecoration(
             color: ground,
-            borderRadius: AppRadius.borderMd,
+            borderRadius: AppRadius.borderLg,
           ),
           child: Row(
             mainAxisAlignment: widget.collapsed
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.start,
             children: <Widget>[
-              if (!widget.collapsed) ...<Widget>[
-                // The bar keeps its width in the layout even when inactive, so
-                // the icon does not jump sideways as the route changes.
-                Container(
-                  width: _activeBarWidth,
-                  height: AppSpace.xxl,
-                  decoration: BoxDecoration(
-                    color: widget.active ? accent : Colors.transparent,
-                    borderRadius: AppRadius.borderPill,
-                  ),
-                ),
-                SizedBox(width: AppSpace.sm),
-              ],
               Icon(widget.destination.icon, size: AppIconSize.sm, color: ink),
               if (!widget.collapsed) ...<Widget>[
                 SizedBox(width: AppSpace.md),

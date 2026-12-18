@@ -13,5 +13,12 @@
   "vulns.live": "مباشر",
   "vulns.loading": "يسأل NVD / يقرأ الذاكرة المؤقتة...",
   "vulns.progress": "{done} من {total} برنامج",
-  "vulns.scan": "فحص NVD"
+  "vulns.scan": "فحص NVD",
+  "vulns.critical": "حرجة",
+  "vulns.kevExploited": "مستغَلة KEV",
+  "vulns.appsChecked": "برامج فُحصت",
+  "vulns.noScanYet": "لا فحص بعد",
+  "vulns.noScanBody": "أول فحص أبطأ ويمكن إلغاؤه.",
+  "vulns.noneFound": "لا ثغرات معروفة",
+  "vulns.noneFoundBody": "البرامج المفحوصة لم تطابق أي إدخال في NVD."
 }

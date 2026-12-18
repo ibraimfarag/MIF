@@ -12,5 +12,8 @@
   "audit.startup": "عناصر بدء التشغيل",
   "audit.subtitle": "نتائج حقيقية من جهازك — Defender، وجدار الحماية، و RDP، و SMBv1، و UAC، والمسؤولون، وبدء التشغيل والمزيد",
   "audit.tasks": "مهام مجدولة (غير Microsoft)",
-  "audit.title": "فحص النظام"
+  "audit.title": "فحص النظام",
+  "audit.statSecure": "آمنة",
+  "audit.statToFix": "تحتاج إصلاحًا",
+  "audit.statFindings": "الملاحظات"
 }

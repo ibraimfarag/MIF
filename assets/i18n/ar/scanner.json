@@ -21,5 +21,11 @@
   "scanner.stats": "{scanned} ملف فُحص · {skipped} تم تخطّيه · {ms} مللي ثانية{stopped}",
   "scanner.stop": "أوقف",
   "scanner.stoppedSuffix": "متوقف",
-  "scanner.tabQuarantine": "الحجر"
+  "scanner.tabQuarantine": "الحجر",
+  "scanner.presetDownloads": "التنزيلات",
+  "scanner.presetDesktop": "سطح المكتب",
+  "scanner.presetFullDrive": "القرص بالكامل",
+  "scanner.quickScan": "فحص سريع",
+  "scanner.deepScan": "فحص عميق",
+  "scanner.start": "ابدأ الفحص"
 }

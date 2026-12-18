@@ -22,5 +22,10 @@
   "intel.syncFailed": "Sync failed: {error}",
   "intel.syncNow": "Sync now",
   "intel.title": "Intelligence & sync",
-  "intel.totals": "What this machine holds"
+  "intel.totals": "What this machine holds",
+  "intel.statDomains": "DNS domains",
+  "intel.statKev": "KEV CVEs",
+  "intel.statNvd": "NVD CVEs",
+  "intel.statHashes": "File hashes",
+  "intel.statGeoip": "GeoIP lists"
 }

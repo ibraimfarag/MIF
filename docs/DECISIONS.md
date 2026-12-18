@@ -4369,3 +4369,45 @@ stand.
 
 **Does not commit us to:** a tray redesign (the mockup choice is still
 open), auto-expiring cards, or a second window for the tray surfaces.
+
+## D-074 — Quick Control replaces the tray menu; the cream-card redesign
+
+**Status:** accepted (2026-12-18)
+
+**Context.** D-064/D-072 gave the tray a small menu and a panel, both
+borrowed from the app window. The owner chose the Quick Control cream
+mockup instead, then approved the same card language screen by screen:
+dashboard findings and action card, header, reports, scanner,
+vulnerabilities, network (all three tabs), a searchable country
+picker, interfaces physical-first, IDS, canaries, guard, hardening,
+intel, incidents, audit, settings, sidebar and the notification
+centre.
+
+**Decision.**
+
+1. **One tray surface.** Single click opens Quick Control (score and
+   status, six quick actions, the protection toggles that truly exist,
+   Open app and Quit); double click restores the app; right click
+   toggles the panel. The menu surface is deleted, not hidden.
+   "Start with Windows" is omitted honestly: no such setting exists —
+   the autostart entry belongs to the helper service install, and a
+   toggle wired to nothing would be a fake control. The close-restore
+   fix from D-073 point 6 stands.
+2. **One card language.** Tile ground (`surface` in dark,
+   `surfaceSunken` in light), `AppRadius.xxl` corners, a status dot,
+   bold title, muted machine line, the state word at the end, stat
+   cards with the reading over its label. No new colour tokens: every
+   ground and ink is one the contrast audit already enumerates.
+3. **Restyle only.** Every action keeps its engine call, confirmation
+   and undo. New actions are real ones only: reports open-folder and
+   copy-summary (clipboard, from the live audit; disabled with none),
+   scanner presets that fill the folder field (no picker dependency
+   exists, so no fake Browse button), the ISO 3166-1 country picker
+   (249 entries, names only in the app's language, code visible), and
+   duplicate notification cards grouped with their count.
+4. **`settings.theme` was a missing key**, not a rendering bug: the
+   label showed raw in both languages because only
+   `settings.theme.dark/light/system` existed. The key now exists.
+
+**Supersedes.** D-064 and D-072's menu surface; their borrowing and
+close-restore mechanics stand.

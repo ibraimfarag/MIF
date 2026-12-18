@@ -84,7 +84,6 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
         ),
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (!st.online) ...<Widget>[
             AppInlineNotice(
@@ -124,74 +123,100 @@ class _OnlineChip extends StatelessWidget {
 }
 
 /// What the counters add up to across sources — the answer to "what do I
-/// actually have on this machine?".
+/// actually have on this machine?" — as the owner's stat cards
+/// (intel-dark / intel-light), grouped thousands and all.
 class _TotalsCard extends StatelessWidget {
   const _TotalsCard({required this.st});
   final SyncStatus st;
 
+  static String _grouped(int n) {
+    final digits = '$n';
+    final buf = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buf.write(',');
+      buf.write(digits[i]);
+    }
+    return buf.toString();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          AppText.title(context.tr('intel.totals')),
-          AppSpace.gapLg,
-          Wrap(
-            spacing: AppSpace.xxl,
-            runSpacing: AppSpace.md,
-            children: <Widget>[
-              _Stat(
-                value: '${st.iocDomains}',
-                label: context.tr('intel.source.ioc_domains'),
-              ),
-              _Stat(
-                value: '${st.kevTotal}',
-                label: context.tr('intel.source.kev'),
-              ),
-              _Stat(
-                value: '${st.cveCacheTotal}',
-                label: context.tr('intel.source.nvd'),
-              ),
-              _Stat(
-                value: '${st.iocHashes}',
-                label: context.tr('intel.source.ioc_hashes'),
-              ),
-              _Stat(
-                value: '${st.geoipCountries}',
-                label: context.tr('intel.source.geoip_blocklists'),
-              ),
-            ],
-          ),
-          AppSpace.gapLg,
-          Text(
-            context
-                .tr('sync.every')
-                .replaceAll('{hours}', '${st.intervalHours}'),
-            style: AppTheme.mono(
-              size: AppTypography.micro,
-              color: AppColors.muted,
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            _Stat(value: _grouped(st.iocDomains), labelKey: 'intel.statDomains'),
+            AppSpace.gapHMd,
+            _Stat(value: _grouped(st.kevTotal), labelKey: 'intel.statKev'),
+            AppSpace.gapHMd,
+            _Stat(value: _grouped(st.cveCacheTotal), labelKey: 'intel.statNvd'),
+          ],
+        ),
+        AppSpace.gapMd,
+        Row(
+          children: <Widget>[
+            _Stat(value: _grouped(st.iocHashes), labelKey: 'intel.statHashes'),
+            AppSpace.gapHMd,
+            _Stat(
+              value: _grouped(st.geoipCountries),
+              labelKey: 'intel.statGeoip',
             ),
+            AppSpace.gapHMd,
+            const Expanded(child: SizedBox.shrink()),
+          ],
+        ),
+        AppSpace.gapMd,
+        Text(
+          context
+              .tr('sync.every')
+              .replaceAll('{hours}', '${st.intervalHours}'),
+          style: AppTheme.mono(
+            size: AppTypography.micro,
+            color: AppColors.muted,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
+  const _Stat({required this.value, required this.labelKey});
   final String value;
-  final String label;
+  final String labelKey;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        AppNumber(value, slot: AppTextSlot.title, color: AppColors.cyan),
-        AppText.caption(label),
-      ],
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -217,30 +242,43 @@ class _SourceCard extends StatelessWidget {
               .tr('sync.intel')
               .replaceAll('{age}', SyncSource.shortAge(source.ageSeconds));
 
-    return AppCard(
-      borderColor: color,
-      child: Column(
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(
-                _stateIcon(source.state),
-                size: AppIconSize.xs,
-                color: color,
-              ),
-              AppSpace.gapSm,
-              Expanded(
-                child: AppText.subtitle(
-                  _sourceLabel(context, source.source),
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
                   color: color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              AppSpace.gapHLg,
+              Expanded(
+                child: Text(
+                  _sourceLabel(context, source.source),
+                  style: context.textTheme.titleMedium,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               AppSpace.gapMd,
-              AppBadge(
-                label: _stateLabel(context, source.state),
-                tone: _stateTone(source.state),
+              Text(
+                _stateLabel(context, source.state),
+                style:
+                    context.textTheme.titleSmall!.copyWith(color: color),
               ),
             ],
           ),
@@ -274,23 +312,10 @@ class _SourceCard extends StatelessWidget {
             ),
           ],
         ],
+        ),
       ),
     );
   }
-
-  static IconData _stateIcon(String state) => switch (state) {
-    'ok' => Icons.check_circle_outline,
-    'failed' => Icons.error_outline,
-    'not_configured' => Icons.settings_outlined,
-    _ => Icons.hourglass_empty,
-  };
-
-  static AppBadgeTone _stateTone(String state) => switch (state) {
-    'ok' => AppBadgeTone.success,
-    'failed' => AppBadgeTone.error,
-    'not_configured' => AppBadgeTone.warning,
-    _ => AppBadgeTone.neutral,
-  };
 
   static Color _stateColor(String state) => switch (state) {
     'ok' => AppColors.green,

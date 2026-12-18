@@ -4,5 +4,9 @@
   "hardening.applied": "✓ تم تطبيق {name}",
   "hardening.rolledBack": "↩ تم التراجع عن {name}",
   "hardening.scoreDelta": "  (الدرجة {delta})",
-  "hardening.undoHint": "يمكن التراجع عن هذا التغيير من مركز الإشعارات."
+  "hardening.undoHint": "يمكن التراجع عن هذا التغيير من مركز الإشعارات.",
+  "hardening.statApplied": "مُطبَّقة",
+  "hardening.statToFix": "تحتاج إصلاحًا",
+  "hardening.statTotal": "الإجمالي",
+  "hardening.appliedWord": "مُطبَّقة"
 }

@@ -7,5 +7,12 @@
   "ids.hostsManaged": "hosts managed",
   "ids.removeBody": "{domain} is removed from the managed section of the hosts file, and every app on this machine can reach it again.",
   "ids.removeTitle": "Remove a blocked domain?",
-  "ids.intro": "Minimal IDS (L2): domains on the blocklist resolve to 0.0.0.0 via a managed hosts-file section — every app on this machine is blocked from them. Imports a synced blocklist file (one domain per line)."
+  "ids.intro": "Minimal IDS (L2): domains on the blocklist resolve to 0.0.0.0 via a managed hosts-file section — every app on this machine is blocked from them. Imports a synced blocklist file (one domain per line).",
+  "ids.statBlocked": "Blocked",
+  "ids.statManaged": "Managed",
+  "ids.statHosts": "hosts",
+  "ids.statProtection": "Protection",
+  "ids.on": "On",
+  "ids.off": "Off",
+  "ids.emptyShort": "Blocklist is empty. Add a domain above."
 }

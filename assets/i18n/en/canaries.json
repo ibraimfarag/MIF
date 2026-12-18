@@ -8,5 +8,9 @@
   "canaries.readDetection.on": "Reads are seen on this volume: opening a decoy for reading moves its last-access time, and MI CS reports it.",
   "canaries.readDetection.off": "Reads cannot be seen on this volume: it keeps no last-access time, so only a write, rename or delete on a decoy can be detected. Running `fsutil behavior set disablelastaccess 0` in an elevated prompt turns last-access times on and makes reads visible.",
   "canaries.readDetection.unknown": "Read coverage has not been measured yet — it is measured when the Guard arms the decoys.",
-  "canaries.readDetection.settle": "A decoy MI CS has just created is left quiet for {seconds} seconds, so Defender's first look at a brand-new file is not an alert."
+  "canaries.readDetection.settle": "A decoy MI CS has just created is left quiet for {seconds} seconds, so Defender's first look at a brand-new file is not an alert.",
+  "canaries.statArmed": "Armed",
+  "canaries.statLocation": "Location",
+  "canaries.statQuiet": "Quiet after deploy",
+  "canaries.statSeconds": "{seconds} sec"
 }

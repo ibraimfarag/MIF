@@ -218,16 +218,19 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
       titleKey: 'nav.vulns',
       subtitleKey: 'vulns.hint',
       actions: <Widget>[
-        // Both actions live in the header: starting a scan and cancelling the
-        // one in flight are the page's two verbs, and the NVD job is minutes
-        // long, so cancelling must stay reachable wherever the page is scrolled.
-        AppButton(
-          labelKey: 'vulns.scan',
-          icon: Icons.radar,
-          onPressed: st.scanning
-              ? null
-              : () => ref.read(vulnProvider.notifier).scan(),
-        ),
+        // Starting a scan lives in the header once there are results to
+        // scroll past; before the first scan the empty-state card carries
+        // the button instead, so the page never shows the same verb twice.
+        // Cancelling stays in the header: the NVD job is minutes long, so it
+        // must stay reachable wherever the page is scrolled.
+        if (st.scanning || st.results.isNotEmpty)
+          AppButton(
+            labelKey: 'vulns.scan',
+            icon: Icons.radar,
+            onPressed: st.scanning
+                ? null
+                : () => ref.read(vulnProvider.notifier).scan(),
+          ),
         if (st.scanning)
           AppButton.secondary(
             context.tr('vulns.cancel'),
@@ -236,8 +239,12 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
           ),
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          // The owner's summary cards (vuln-dark / vuln-light), counted from
+          // the real results: critical CVEs, KEV-exploited, apps checked.
+          // Before the first scan they are dashes, not invented zeros.
+          _VulnSummary(st: st),
+          AppSpace.gapXl,
           if (st.error != null) ...<Widget>[
             AppInlineNotice(message: st.error!, tone: AppNoticeTone.error),
             AppSpace.gapXl,
@@ -252,6 +259,11 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
           ],
           if (st.scanning && st.results.isEmpty)
             AppLoadingState(labelKey: 'vulns.loading')
+          else if (st.results.isEmpty)
+            _VulnEmpty(
+              everScanned: st.jobId != null || st.total > 0,
+              onScan: () => ref.read(vulnProvider.notifier).scan(),
+            )
           else
             for (final item in st.results) ...<Widget>[
               _SoftwareCard(item: item),
@@ -284,7 +296,6 @@ class _VulnProgress extends StatelessWidget {
     return AppCard(
       borderColor: AppColors.cyan,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
@@ -325,7 +336,6 @@ class _SoftwareCard extends StatelessWidget {
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
             padding: AppSpace.card,
@@ -387,7 +397,6 @@ class _VulnRow extends StatelessWidget {
     final color = cvssColor(vuln.cvss);
     final due = vuln.kevDue;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppDivider(),
         Padding(
@@ -459,6 +468,132 @@ class _VulnRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The three summary cards over the results. Counts come from the scan
+/// itself; with no scan yet every card is a dash.
+class _VulnSummary extends StatelessWidget {
+  const _VulnSummary({required this.st});
+  final VulnState st;
+
+  @override
+  Widget build(BuildContext context) {
+    final everScanned = st.jobId != null || st.total > 0 || st.results.isNotEmpty;
+    final vulns = st.results.expand((r) => r.vulnerabilities);
+    final critical = vulns.where((v) => v.cvss >= 9).length;
+    final kev = vulns.where((v) => v.knownExploited).length;
+    final apps = st.checked > 0 ? st.checked : st.results.length;
+    String show(int n) => everScanned ? '$n' : '—';
+    return Row(
+      children: <Widget>[
+        _VulnStatCard(
+          value: show(critical),
+          labelKey: 'vulns.critical',
+          colour: critical > 0 ? AppColors.red : null,
+        ),
+        AppSpace.gapHMd,
+        _VulnStatCard(
+          value: show(kev),
+          labelKey: 'vulns.kevExploited',
+          colour: kev > 0 ? AppColors.orange : null,
+        ),
+        AppSpace.gapHMd,
+        _VulnStatCard(value: show(apps), labelKey: 'vulns.appsChecked'),
+      ],
+    );
+  }
+}
+
+class _VulnStatCard extends StatelessWidget {
+  const _VulnStatCard({
+    required this.value,
+    required this.labelKey,
+    this.colour,
+  });
+
+  final String value;
+  final String labelKey;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  color: colour,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The empty state card: no scan yet (or a clean one), with the real scan
+/// button in the middle of it.
+class _VulnEmpty extends StatelessWidget {
+  const _VulnEmpty({required this.everScanned, required this.onScan});
+
+  final bool everScanned;
+  final VoidCallback onScan;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxxl),
+        child: Column(
+          children: <Widget>[
+            Text(
+              context.tr(everScanned ? 'vulns.noneFound' : 'vulns.noScanYet'),
+              style: context.textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            AppSpace.gapMd,
+            Text(
+              context.tr(
+                  everScanned ? 'vulns.noneFoundBody' : 'vulns.noScanBody'),
+              style: context.textTheme.bodyMedium!
+                  .copyWith(color: AppColors.muted),
+              textAlign: TextAlign.center,
+            ),
+            AppSpace.gapXl,
+            AppButton(
+              labelKey: 'vulns.scan',
+              icon: Icons.radar,
+              onPressed: onScan,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

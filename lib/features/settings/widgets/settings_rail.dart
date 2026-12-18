@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/widgets.dart';
 import '../settings_sections.dart';
@@ -23,8 +24,8 @@ class SettingsRail extends StatelessWidget {
       children: <Widget>[
         for (final section in SettingsSection.values)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.xs),
-            child: AppListRow(
+            padding: const EdgeInsets.only(bottom: AppSpace.sm),
+            child: _RailPill(
               icon: section.icon,
               titleKey: section.titleKey,
               selected: section == selected,
@@ -61,6 +62,61 @@ class SettingsSectionPicker extends StatelessWidget {
       onChanged: (value) {
         if (value != null) onSelected(value);
       },
+    );
+  }
+}
+
+/// One section as the owner's pill (settings-dark / settings-light): tile
+/// ground, the selected one filled with the primary teal.
+class _RailPill extends StatelessWidget {
+  const _RailPill({
+    required this.icon,
+    required this.titleKey,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String titleKey;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = selected ? context.scheme.onPrimary : AppColors.text;
+    return Material(
+      color: selected
+          ? context.scheme.primary
+          : AppTheme.isDark
+              ? AppColors.surface
+              : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderLg,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: AppSpace.lg,
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(icon, size: AppIconSize.sm, color: ink),
+              AppSpace.gapHMd,
+              Expanded(
+                child: Text(
+                  context.tr(titleKey),
+                  style: context.textTheme.titleSmall!.copyWith(color: ink),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

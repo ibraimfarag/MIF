@@ -93,5 +93,6 @@
     "settings.saveUnconfirmed":  "Not confirmed by the engine",
     "settings.integrityOk":  "Signed by MI CS, and every file matches the manifest.",
     "settings.integrityUntrusted":  "Signed by MI CS and every file matches; this Windows does not trust the release certificate yet (self-signed build).",
-    "settings.integrityUnverified":  "Not the published build: the signed manifest inside the engine disagrees with these files. Download MI CS again from the official source."
+    "settings.integrityUnverified":  "Not the published build: the signed manifest inside the engine disagrees with these files. Download MI CS again from the official source.",
+    "settings.theme":  "Theme"
 }

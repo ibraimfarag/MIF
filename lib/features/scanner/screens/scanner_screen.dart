@@ -414,7 +414,6 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       titleKey: 'nav.scanner',
       subtitleKey: 'scanner.hint',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           // The plain scanner and the quarantine are two views of one job, so
           // they are a segmented switch rather than two pages. It stays a
@@ -471,19 +470,65 @@ class _ScanTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final report = st.report;
+    final profile = Platform.environment['USERPROFILE'] ?? '';
+    final presets = <(String, String, String)>[
+      // (title key, kind key, the real folder the card points the scan at)
+      ('scanner.presetDownloads', 'scanner.quickScan', '$profile\\Downloads'),
+      ('scanner.presetDesktop', 'scanner.quickScan', '$profile\\Desktop'),
+      (
+        'scanner.presetFullDrive',
+        'scanner.deepScan',
+        '${Platform.environment['SystemDrive'] ?? 'C:'}\\',
+      ),
+    ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        AppTextField(
-          labelKey: 'scanner.folder',
-          hint: r'C:\Users\...\Downloads',
-          controller: pathController,
+        // The owner's preset cards (scanner-dark / scanner-light): each one
+        // points the folder below at a real place; Start does the scanning.
+        // There is no folder-picker dependency in the project, so the folder
+        // card keeps the editable path instead of a fake Browse button.
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: pathController,
+          builder: (context, value, _) {
+            final current = value.text.trim().toLowerCase();
+            return Row(
+              children: <Widget>[
+                for (var i = 0; i < presets.length; i++) ...<Widget>[
+                  if (i > 0) AppSpace.gapHMd,
+                  _PresetCard(
+                    titleKey: presets[i].$1,
+                    kindKey: presets[i].$2,
+                    selected: current == presets[i].$3.toLowerCase(),
+                    onTap: () => pathController.text = presets[i].$3,
+                  ),
+                ],
+              ],
+            );
+          },
         ),
         AppSpace.gapLg,
-        AppSwitchRow(
-          labelKey: 'scanner.autoQuarantine',
-          value: quarantine,
-          onChanged: (v) => onQuarantineChanged(v),
+        Material(
+          color:
+              AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+          clipBehavior: Clip.antiAlias,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.borderXxl,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xxl),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(context.tr('scanner.folder'),
+                    style: context.textTheme.titleMedium),
+                AppSpace.gapMd,
+                AppTextField(
+                  hint: r'C:\Users\...\Downloads',
+                  controller: pathController,
+                ),
+              ],
+            ),
+          ),
         ),
         AppSpace.gapLg,
         Row(
@@ -491,7 +536,7 @@ class _ScanTab extends ConsumerWidget {
             // `busy` is the action in flight: it disables the button and swaps
             // the play arrow for a spinner, so the old inline spinner is gone.
             AppButton(
-              labelKey: 'scanner.scan',
+              labelKey: 'scanner.start',
               icon: Icons.play_arrow,
               busy: st.scanning,
               onPressed: () => ref
@@ -506,6 +551,14 @@ class _ScanTab extends ConsumerWidget {
                 onPressed: () => ref.read(scannerProvider.notifier).stop(),
               ),
             ],
+            AppSpace.gapHLg,
+            Expanded(
+              child: AppSwitchRow(
+                labelKey: 'scanner.autoQuarantine',
+                value: quarantine,
+                onChanged: (v) => onQuarantineChanged(v),
+              ),
+            ),
           ],
         ),
         if (st.error != null) ...<Widget>[
@@ -575,7 +628,6 @@ class _ScanProgress extends StatelessWidget {
     return AppCard(
       borderColor: AppColors.cyan,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
@@ -626,7 +678,6 @@ class _FindingTile extends StatelessWidget {
     return AppCard(
       borderColor: color,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           AppText.body(finding.path, overflow: TextOverflow.ellipsis),
           AppSpace.gapSm,
@@ -681,7 +732,6 @@ class _QuarantineRow extends ConsumerWidget {
       tight: true,
       borderColor: entry.restored ? AppColors.border : AppColors.red,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
@@ -726,7 +776,6 @@ class _QuarantineTab extends ConsumerWidget {
     final items = st.quarantine;
     final active = items.where((e) => !e.restored).length;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppSectionHeader(
           title: context
@@ -754,6 +803,58 @@ class _QuarantineTab extends ConsumerWidget {
             AppSpace.gapMd,
           ],
       ],
+    );
+  }
+}
+
+/// One scan preset on the tile ground: the place, and whether pointing the
+/// scan there is a quick look or the deep whole-drive pass. The selected
+/// card wears a teal ring; tapping only fills the folder field.
+class _PresetCard extends StatelessWidget {
+  const _PresetCard({
+    required this.titleKey,
+    required this.kindKey,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String titleKey;
+  final String kindKey;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+          side: selected
+              ? BorderSide(color: AppColors.cyan, width: 2)
+              : BorderSide.none,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xxl),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(context.tr(titleKey),
+                    style: context.textTheme.titleLarge),
+                AppSpace.gapMd,
+                Text(
+                  context.tr(kindKey),
+                  style: context.textTheme.bodyMedium!
+                      .copyWith(color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

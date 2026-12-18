@@ -8,5 +8,11 @@
   "guard.rules": "Rules ({count}) — hot-reloaded every 30 s from rules/guard/*.json",
   "guard.start": "Start Guard",
   "guard.stop": "Stop Guard",
-  "guard.stopped": "Stopped — start the guard to watch process creation in real time."
+  "guard.stopped": "Stopped — start the guard to watch process creation in real time.",
+  "guard.statGuard": "Guard",
+  "guard.statRules": "Rules",
+  "guard.statEvents": "Live events",
+  "guard.on": "On",
+  "guard.off": "Off",
+  "guard.killAction": "KILL"
 }

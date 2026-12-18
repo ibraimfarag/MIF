@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/format/bytes.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/i18n/countries.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
@@ -199,7 +200,6 @@ class _NetworkMonitorScreenState extends ConsumerState<NetworkMonitorScreen> {
     return AppPage(
       titleKey: 'nav.network',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           // The live socket table and the firewall are two views of one
           // surface, so they are a segmented switch rather than two pages.
@@ -310,15 +310,6 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
     }
   }
 
-  /// A machine value in the mono face at the caption step: a protocol or an
-  /// address. The type token supplies the size; nothing here is a number.
-  Widget _mono(String text, Color color) => Text(
-    text,
-    style: AppTheme.mono(size: AppTypography.caption, color: color),
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-  );
-
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(connectionsProvider);
@@ -329,74 +320,68 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
           ...suspicious.take(20),
           ...conns.where((c) => !c.suspicious).take(300),
         ];
+        final rules = ref.watch(firewallProvider).rules.length;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            AppSectionHeader(
-              title: context
-                  .tr('network.connections')
-                  .replaceAll('{count}', '${conns.length}'),
-              action: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (suspicious.isNotEmpty) ...<Widget>[
-                    AppBadge.warning(
-                      context
-                          .tr('network.suspicious')
-                          .replaceAll('{count}', '${suspicious.length}'),
-                    ),
-                    AppSpace.gapHLg,
-                  ],
-                  AppButton.secondary(
-                    context.tr('common.refresh'),
-                    icon: Icons.refresh,
-                    onPressed: () =>
-                        ref.read(connectionsProvider.notifier).refresh(),
-                  ),
-                ],
+            // The owner's stat cards (network-dark / network-light).
+            Row(
+              children: <Widget>[
+                _NetStatCard(
+                  value: '${conns.length}',
+                  labelKey: 'network.statConnections',
+                ),
+                AppSpace.gapHMd,
+                _NetStatCard(
+                  value: '${suspicious.length}',
+                  labelKey: 'network.statSuspicious',
+                  colour: suspicious.isEmpty ? null : AppColors.orange,
+                ),
+                AppSpace.gapHMd,
+                _NetStatCard(
+                  value: '$rules',
+                  labelKey: 'network.statRules',
+                ),
+              ],
+            ),
+            AppSpace.gapLg,
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AppButton.secondary(
+                context.tr('common.refresh'),
+                icon: Icons.refresh,
+                onPressed: () =>
+                    ref.read(connectionsProvider.notifier).refresh(),
               ),
             ),
             AppSpace.gapMd,
-            AppTable(
-              columns: <AppColumn>[
-                AppColumn(
-                  context.tr('network.protocol'),
-                  fixedWidth: AppSpace.giant,
-                ),
-                AppColumn(context.tr('network.local'), flex: 3),
-                AppColumn(context.tr('network.remote'), flex: 3),
-                AppColumn(context.tr('network.state')),
-                AppColumn(context.tr('network.process'), flex: 2),
-                AppColumn('', fixedWidth: AppSpace.giant),
-              ],
-              emptyLabelKey: 'network.noConnections',
-              rows: <List<AppTableCell>>[
-                for (final c in shown)
-                  <AppTableCell>[
-                    AppTableCell.custom(_mono(c.protocol, AppColors.cyan)),
-                    AppTableCell.custom(_mono(c.localAddress, AppColors.text)),
-                    AppTableCell.custom(
-                      _mono(
-                        c.remoteAddress,
-                        c.suspicious ? AppColors.orange : AppColors.muted,
+            if (shown.isEmpty)
+              _NetEmpty(labelKey: 'network.noConnections')
+            else
+              for (final c in shown) ...<Widget>[
+                _NetRowCard(
+                  dot: c.suspicious
+                      ? AppColors.orange
+                      : c.state.toUpperCase() == 'ESTABLISHED'
+                          ? AppColors.green
+                          : AppColors.muted,
+                  title: '${c.processName} (${c.processId})',
+                  subtitle:
+                      '${c.protocol} · ${c.localAddress} → ${c.remoteAddress}',
+                  subtitleColour:
+                      c.suspicious ? AppColors.orange : AppColors.muted,
+                  end: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        c.state.toUpperCase(),
+                        style: context.textTheme.titleSmall!
+                            .copyWith(color: AppColors.muted),
                       ),
-                    ),
-                    AppTableCell.custom(
-                      AppText.caption(c.state, color: AppColors.muted),
-                    ),
-                    AppTableCell.custom(
-                      AppText.caption(
-                        '${c.processName} (${c.processId})',
-                        color: AppColors.text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    // One click to a persistent filter - only for rows that can
-                    // become one (the engine derives the spec, and answers null
-                    // when it cannot). A row that cannot shows the reason
-                    // instead of a button that fails.
-                    AppTableCell.actions(<Widget>[
+                      AppSpace.gapHMd,
+                      // One click to a persistent filter - only for rows that
+                      // can become one (the engine derives the spec, and
+                      // answers null when it cannot). A row that cannot shows
+                      // the reason instead of a button that fails.
                       if (c.block != null)
                         AppIconAction(
                           icon: Icons.block,
@@ -413,10 +398,11 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
                             color: AppColors.border,
                           ),
                         ),
-                    ]),
-                  ],
+                    ],
+                  ),
+                ),
+                AppSpace.gapMd,
               ],
-            ),
           ],
         );
       },
@@ -433,15 +419,6 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
 
 class _FirewallView extends ConsumerWidget {
   const _FirewallView();
-
-  /// A machine value in the mono face at the caption step; see
-  /// [_ConnectionsViewState._mono].
-  Widget _mono(String text, Color color) => Text(
-    text,
-    style: AppTheme.mono(size: AppTypography.caption, color: color),
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-  );
 
   /// Removing a rule is irreversible from here — the traffic it blocked can
   /// flow again the moment Windows drops it — so it confirms and names the
@@ -464,57 +441,33 @@ class _FirewallView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final fw = ref.watch(firewallProvider);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (fw.error != null) ...<Widget>[
           AppInlineNotice(message: fw.error!, tone: AppNoticeTone.error),
           AppSpace.gapXl,
         ],
-        AppCard(
-          child: AppSwitchRow(
-            labelKey: 'network.defaultDeny',
-            captionKey: fw.defaultDeny
-                ? 'network.defaultDenyOn'
-                : 'network.defaultDenyOff',
-            value: fw.defaultDeny,
-            enabled: !fw.loading,
-            onChanged: (v) =>
-                ref.read(firewallProvider.notifier).toggleDefaultDeny(v),
+        Material(
+          color: _tileGround,
+          clipBehavior: Clip.antiAlias,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.borderXxl,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xl),
+            child: AppSwitchRow(
+              labelKey: 'network.defaultDeny',
+              captionKey: fw.defaultDeny
+                  ? 'network.defaultDenyOn'
+                  : 'network.defaultDenyOff',
+              value: fw.defaultDeny,
+              enabled: !fw.loading,
+              onChanged: (v) =>
+                  ref.read(firewallProvider.notifier).toggleDefaultDeny(v),
+            ),
           ),
         ),
         AppSpace.gapLg,
-        AppCard(
-          child: Row(
-            children: <Widget>[
-              Icon(
-                Icons.public_off,
-                size: AppIconSize.sm,
-                color: AppColors.cyan,
-              ),
-              AppSpace.gapHMd,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    AppText.subtitle(context.tr('network.blockCountry')),
-                    AppSpace.gapXs,
-                    AppText.caption(context.tr('network.blockCountryHint')),
-                  ],
-                ),
-              ),
-              AppSpace.gapHMd,
-              SizedBox(
-                width: AppSpace.giant * 2,
-                child: AppTextField(
-                  hintKey: 'network.countryHint',
-                  onSubmitted: (cc) => ref
-                      .read(firewallProvider.notifier)
-                      .blockCountry(cc.trim()),
-                ),
-              ),
-            ],
-          ),
-        ),
+        const _CountryBlockCard(),
         AppSpace.gapXl,
         AppSectionHeader(
           title: context
@@ -527,44 +480,36 @@ class _FirewallView extends ConsumerWidget {
           ),
         ),
         AppSpace.gapMd,
-        AppTable(
-          columns: <AppColumn>[
-            AppColumn(
-              context.tr('network.action'),
-              fixedWidth: AppSpace.giant + AppSpace.huge,
-            ),
-            AppColumn(context.tr('network.ruleName'), flex: 3),
-            AppColumn(context.tr('network.target'), flex: 3),
-            AppColumn('', fixedWidth: AppSpace.giant),
-          ],
-          emptyLabelKey: 'network.noRules',
-          rows: <List<AppTableCell>>[
-            for (final r in fw.rules)
-              <AppTableCell>[
-                AppTableCell.badge(
-                  r.action,
-                  badgeTone: r.action == 'Block'
-                      ? AppBadgeTone.error
-                      : AppBadgeTone.success,
-                ),
-                AppTableCell.custom(_mono(r.name, AppColors.text)),
-                AppTableCell.custom(
-                  _mono(
-                    '${r.direction}  ·  ${r.remoteIp.isEmpty ? context.tr('network.any') : r.remoteIp}',
-                    AppColors.muted,
+        if (fw.rules.isEmpty)
+          _NetEmpty(labelKey: 'network.noRules')
+        else
+          for (final r in fw.rules) ...<Widget>[
+            _NetRowCard(
+              dot: r.action == 'Block' ? AppColors.red : AppColors.green,
+              title: r.name,
+              subtitle:
+                  '${r.direction}  ·  ${r.remoteIp.isEmpty ? context.tr('network.any') : r.remoteIp}',
+              end: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AppBadge(
+                    label: r.action,
+                    tone: r.action == 'Block'
+                        ? AppBadgeTone.error
+                        : AppBadgeTone.success,
                   ),
-                ),
-                AppTableCell.actions(<Widget>[
+                  AppSpace.gapHMd,
                   AppIconAction(
                     icon: Icons.delete_outline,
                     color: AppColors.muted,
                     tooltip: context.tr('common.remove'),
                     onPressed: () => _removeRule(context, ref, r.name),
                   ),
-                ]),
-              ],
+                ],
+              ),
+            ),
+            AppSpace.gapMd,
           ],
-        ),
       ],
     );
   }
@@ -584,6 +529,8 @@ class _InterfacesView extends ConsumerStatefulWidget {
 }
 
 class _InterfacesViewState extends ConsumerState<_InterfacesView> {
+  bool _virtualOpen = false;
+
   /// Parts of a name or a description that make an adapter a virtual one.
   ///
   /// The table the engine reads carries a name and a description, not the media
@@ -619,15 +566,6 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
     );
   }
 
-  /// A machine value in the mono face at the caption step; see
-  /// [_ConnectionsViewState._mono].
-  Widget _mono(String text, Color color) => Text(
-    text,
-    style: AppTheme.mono(size: AppTypography.caption, color: color),
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-  );
-
   bool _looksVirtual(NetworkInterfaceCounters row) {
     // The engine marks the loopback adapter itself, and it belongs to no virtual
     // machine; the markers below would only blur two different facts.
@@ -650,27 +588,6 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
         : AppBadge.neutral(context.tr('network.interfaceDown'));
   }
 
-  /// The link speed, or the dash: an adapter that is down reports zero, and
-  /// zero is not a speed.
-  Widget _linkCell(NetworkInterfaceCounters row) => _mono(
-    formatLinkSpeed(row.linkSpeedBps) ?? context.tr('network.interfaceUnknown'),
-    AppColors.muted,
-  );
-
-  /// The rate cell: both directions, or the dash that says "no second read yet".
-  /// The arrows are glyphs, so they need no translation and read the same way
-  /// round either. Live rates print in bits (× 8 — the task manager's unit, the
-  /// reference a live rate is compared against); the received/sent columns keep
-  /// their byte counters.
-  Widget _rateCell(InterfaceThroughput? rate) {
-    if (rate == null) {
-      return _mono(context.tr('network.interfaceUnknown'), AppColors.muted);
-    }
-    final down = formatBitsPerSecond(rate.receivedBytesPerSecond * 8);
-    final up = formatBitsPerSecond(rate.sentBytesPerSecond * 8);
-    return _mono('↓ $down  ↑ $up', AppColors.text);
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(networkInterfacesProvider);
@@ -685,8 +602,33 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
         );
       }
     }
+    final physical = state.interfaces
+        .where((row) => !row.loopback && !_looksVirtual(row))
+        .toList();
+    final virtual = state.interfaces
+        .where((row) => row.loopback || _looksVirtual(row))
+        .toList();
+
+    Widget rowCard(NetworkInterfaceCounters row) {
+      final rate = state.throughput[row.name];
+      final rateText = rate == null
+          ? context.tr('network.interfaceUnknown')
+          : '↓ ${formatBitsPerSecond(rate.receivedBytesPerSecond * 8)}'
+              '  ↑ ${formatBitsPerSecond(rate.sentBytesPerSecond * 8)}';
+      return _NetRowCard(
+        dot: row.operational ? AppColors.green : AppColors.muted,
+        title: row.name.isEmpty
+            ? context.tr('network.interfaceUnknown')
+            : row.name,
+        subtitle: '${formatLinkSpeed(row.linkSpeedBps) ?? context.tr('network.interfaceUnknown')}'
+            '  ·  $rateText'
+            '  ·  ↓ ${formatBytes(row.receivedBytes)}'
+            '  ↑ ${formatBytes(row.sentBytes)}',
+        end: _stateCell(row),
+      );
+    }
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         // A failed read keeps the table that is already on screen, so the
         // sentence sits above it rather than replacing it.
@@ -709,40 +651,342 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
           color: AppColors.muted,
         ),
         AppSpace.gapLg,
-        AppTable(
-          columns: <AppColumn>[
-            AppColumn(context.tr('network.interfaceName'), flex: 3),
-            // A badge has a fixed padding and never ellipsizes, so the column
-            // that holds one is the one that gets the room.
-            AppColumn(context.tr('network.state'), flex: 3),
-            AppColumn(context.tr('network.interfaceLink'), flex: 2),
-            AppColumn(context.tr('network.interfaceReceived'), flex: 2),
-            AppColumn(context.tr('network.interfaceSent'), flex: 2),
-            AppColumn(context.tr('network.interfaceRate'), flex: 3),
+        if (state.interfaces.isEmpty)
+          _NetEmpty(labelKey: 'network.noInterfaces')
+        else ...<Widget>[
+          // Physical adapters first (interfaces-dark / interfaces-light);
+          // the virtual pile stays collapsed until asked for.
+          Text(
+            context.tr('network.physical'),
+            style: context.textTheme.titleMedium!
+                .copyWith(color: AppColors.cyan),
+          ),
+          AppSpace.gapMd,
+          for (final row in physical) ...<Widget>[
+            rowCard(row),
+            AppSpace.gapMd,
           ],
-          emptyLabelKey: 'network.noInterfaces',
-          rows: <List<AppTableCell>>[
-            for (final row in state.interfaces)
-              <AppTableCell>[
-                AppTableCell.custom(
-                  _mono(
-                    row.name.isEmpty
-                        ? context.tr('network.interfaceUnknown')
-                        : row.name,
-                    AppColors.text,
-                  ),
+          if (virtual.isNotEmpty) ...<Widget>[
+            AppSpace.gapSm,
+            InkWell(
+              onTap: () => setState(() => _virtualOpen = !_virtualOpen),
+              borderRadius: AppRadius.borderMd,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+                child: Row(
+                  children: <Widget>[
+                    Text(
+                      context
+                          .tr('network.virtualCount')
+                          .replaceAll('{count}', '${virtual.length}'),
+                      style: context.textTheme.titleMedium!
+                          .copyWith(color: AppColors.muted),
+                    ),
+                    AppSpace.gapHMd,
+                    Icon(
+                      _virtualOpen
+                          ? Icons.expand_more
+                          : Icons.chevron_right,
+                      size: AppIconSize.sm,
+                      color: AppColors.muted,
+                    ),
+                  ],
                 ),
-                AppTableCell.custom(_stateCell(row)),
-                AppTableCell.custom(_linkCell(row)),
-                AppTableCell.custom(
-                  _mono(formatBytes(row.receivedBytes), AppColors.cyan),
-                ),
-                AppTableCell.custom(
-                  _mono(formatBytes(row.sentBytes), AppColors.orange),
-                ),
-                AppTableCell.custom(_rateCell(state.throughput[row.name])),
+              ),
+            ),
+            if (_virtualOpen)
+              for (final row in virtual) ...<Widget>[
+                rowCard(row),
+                AppSpace.gapMd,
               ],
           ],
+        ],
+      ],
+    );
+  }
+}
+
+/// The tile ground every card on this screen shares.
+Color get _tileGround =>
+    AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken;
+
+class _NetStatCard extends StatelessWidget {
+  const _NetStatCard({required this.value, required this.labelKey, this.colour});
+
+  final String value;
+  final String labelKey;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: _tileGround,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  color: colour,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One row card: status dot, bold title, muted machine line, end slot.
+class _NetRowCard extends StatelessWidget {
+  const _NetRowCard({
+    required this.dot,
+    required this.title,
+    required this.subtitle,
+    this.subtitleColour,
+    this.end,
+  });
+
+  final Color dot;
+  final String title;
+  final String subtitle;
+  final Color? subtitleColour;
+  final Widget? end;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _tileGround,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+            AppSpace.gapHLg,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: context.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    subtitle,
+                    style: AppTheme.mono(
+                      size: AppTypography.caption,
+                      color: subtitleColour ?? AppColors.muted,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            if (end != null) ...<Widget>[AppSpace.gapHMd, end!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NetEmpty extends StatelessWidget {
+  const _NetEmpty({required this.labelKey});
+  final String labelKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _tileGround,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxxl),
+        child: Text(
+          context.tr(labelKey),
+          style:
+              context.textTheme.bodyMedium!.copyWith(color: AppColors.muted),
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+}
+
+/// Block a country: a searchable picker over the full ISO list. Names show
+/// only in the app's selected language; the code stays visible because the
+/// engine's blocklist file is named by it.
+class _CountryBlockCard extends ConsumerStatefulWidget {
+  const _CountryBlockCard();
+
+  @override
+  ConsumerState<_CountryBlockCard> createState() => _CountryBlockCardState();
+}
+
+class _CountryBlockCardState extends ConsumerState<_CountryBlockCard> {
+  CountryName? _selected;
+
+  String _name(CountryName c, bool arabic) => arabic ? c.ar : c.en;
+
+  Future<void> _pick(bool arabic) async {
+    final picked = await showDialog<CountryName>(
+      context: context,
+      builder: (context) => _CountryPickerDialog(arabic: arabic),
+    );
+    if (picked != null && mounted) setState(() => _selected = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = ref.watch(localeProvider) == AppLang.ar;
+    final selected = _selected;
+    return Material(
+      color: _tileGround,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xl),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.public_off,
+              size: AppIconSize.sm,
+              color: AppColors.cyan,
+            ),
+            AppSpace.gapHMd,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  AppText.subtitle(context.tr('network.blockCountry')),
+                  AppSpace.gapXs,
+                  AppText.caption(context.tr('network.blockCountryHint')),
+                ],
+              ),
+            ),
+            AppSpace.gapHMd,
+            AppButton.secondary(
+              selected == null
+                  ? context.tr('network.pickCountry')
+                  : '${_name(selected, arabic)} (${selected.code})',
+              icon: Icons.arrow_drop_down,
+              onPressed: () => _pick(arabic),
+            ),
+            AppSpace.gapHMd,
+            AppButton.primary(
+              context.tr('network.blockCountryButton'),
+              icon: Icons.block,
+              onPressed: selected == null
+                  ? null
+                  : () => ref
+                        .read(firewallProvider.notifier)
+                        .blockCountry(selected.code),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CountryPickerDialog extends StatefulWidget {
+  const _CountryPickerDialog({required this.arabic});
+  final bool arabic;
+
+  @override
+  State<_CountryPickerDialog> createState() => _CountryPickerDialogState();
+}
+
+class _CountryPickerDialogState extends State<_CountryPickerDialog> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = widget.arabic;
+    String nameOf(CountryName c) => arabic ? c.ar : c.en;
+    final query = _query.trim().toLowerCase();
+    final shown =
+        kCountries
+            .where(
+              (c) =>
+                  query.isEmpty ||
+                  nameOf(c).toLowerCase().contains(query) ||
+                  c.code.toLowerCase() == query,
+            )
+            .toList()
+          ..sort((a, b) => nameOf(a).compareTo(nameOf(b)));
+    return AlertDialog(
+      title: Text(context.tr('network.pickCountry')),
+      content: SizedBox(
+        width: 420,
+        height: 480,
+        child: Column(
+          children: <Widget>[
+            AppTextField(
+              hintKey: 'network.searchCountry',
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            AppSpace.gapMd,
+            Expanded(
+              child: ListView.builder(
+                itemCount: shown.length,
+                itemBuilder: (context, i) {
+                  final c = shown[i];
+                  return ListTile(
+                    dense: true,
+                    title: Text(nameOf(c)),
+                    trailing: Text(
+                      c.code,
+                      style: AppTheme.mono(
+                        size: AppTypography.caption,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    onTap: () => Navigator.of(context).pop(c),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        AppButton.ghost(
+          context.tr('common.cancel'),
+          onPressed: () => Navigator.of(context).pop(),
         ),
       ],
     );

@@ -105,10 +105,7 @@ class AlertCardTile extends StatelessWidget {
                           color: _wash,
                           shape: BoxShape.circle,
                         ),
-                        child: const CustomPaint(
-                          size: Size(24, 30),
-                          painter: _BrandLogoPainter(),
-                        ),
+                        child: const BrandLogo(size: Size(24, 30)),
                       ),
                       // The kind's glyph gave way to the logo, so the
                       // severity rides on a dot at the circle's foot.
@@ -271,9 +268,20 @@ class AlertCardTile extends StatelessWidget {
   }
 }
 
-/// The brand shield at notification size: the owner's art replayed from
+/// The brand shield at small size: the owner's art replayed from
 /// `brand_shield.dart` — the same shapes the score dial paints faint
 /// through its glass, here at full strength because this is the logo.
+/// The alert card and the tray's Quick Control header both wear it.
+class BrandLogo extends StatelessWidget {
+  const BrandLogo({super.key, required this.size});
+
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: size, painter: const _BrandLogoPainter());
+}
+
 class _BrandLogoPainter extends CustomPainter {
   const _BrandLogoPainter();
 

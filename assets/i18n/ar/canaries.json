@@ -8,5 +8,9 @@
   "canaries.readDetection.on": "تُحتسَب القراءة على هذا القرص: فتح أي فخ للقراءة يُحدِّث وقت آخر وصول، فيُبلِّغ عنه MI CS.",
   "canaries.readDetection.off": "لا تُحتسَب القراءة على هذا القرص: لا يسجّل وقت آخر وصول، فالمتاح هو الكتابة أو تغيير الاسم أو الحذف فقط. وتشغيل `fsutil behavior set disablelastaccess 0` في نافذة مسؤول يسجّل وقت آخر وصول ويُظهر القراءة.",
   "canaries.readDetection.unknown": "لم تُقَس تغطية القراءة بعد — وتُقاس عندما يسلّح الحارس الفخاخ.",
-  "canaries.readDetection.settle": "يظل الفخ الذي أنشأه MI CS صامتًا {seconds} ثانية، كي لا تكون أول نظرة من Defender على ملف جديد تنبيهًا."
+  "canaries.readDetection.settle": "يظل الفخ الذي أنشأه MI CS صامتًا {seconds} ثانية، كي لا تكون أول نظرة من Defender على ملف جديد تنبيهًا.",
+  "canaries.statArmed": "مُسلَّحة",
+  "canaries.statLocation": "الموقع",
+  "canaries.statQuiet": "هدوء بعد النشر",
+  "canaries.statSeconds": "{seconds} ث"
 }

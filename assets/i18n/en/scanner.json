@@ -21,5 +21,11 @@
   "scanner.stats": "{scanned} files scanned · {skipped} skipped · {ms} ms{stopped}",
   "scanner.stop": "Stop",
   "scanner.stoppedSuffix": "STOPPED",
-  "scanner.tabQuarantine": "Quarantine"
+  "scanner.tabQuarantine": "Quarantine",
+  "scanner.presetDownloads": "Downloads",
+  "scanner.presetDesktop": "Desktop",
+  "scanner.presetFullDrive": "Full drive",
+  "scanner.quickScan": "Quick scan",
+  "scanner.deepScan": "Deep scan",
+  "scanner.start": "Start scan"
 }

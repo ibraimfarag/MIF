@@ -202,8 +202,31 @@ class _GuardScreenState extends ConsumerState<GuardScreen> {
           ),
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          // The owner's summary cards (guard-dark / guard-light): guard
+          // state, rule count, live event count — the stop/start action
+          // stays in the header where it always was.
+          Row(
+            children: <Widget>[
+              _GuardStatCard(
+                value: context.tr(st.running ? 'guard.on' : 'guard.off'),
+                labelKey: 'guard.statGuard',
+                colour: st.running ? AppColors.green : AppColors.orange,
+              ),
+              AppSpace.gapHMd,
+              _GuardStatCard(
+                value: '${st.rules.length}',
+                labelKey: 'guard.statRules',
+              ),
+              AppSpace.gapHMd,
+              _GuardStatCard(
+                value: '${st.events.length}',
+                labelKey: 'guard.statEvents',
+                colour: st.events.isEmpty ? null : AppColors.orange,
+              ),
+            ],
+          ),
+          AppSpace.gapXl,
           AppText.title(
             context
                 .tr('guard.rules')
@@ -222,10 +245,22 @@ class _GuardScreenState extends ConsumerState<GuardScreen> {
           ),
           AppSpace.gapMd,
           if (st.events.isEmpty)
-            AppCard(
-              child: AppText.body(
-                context.tr('guard.empty'),
-                color: AppColors.muted,
+            Material(
+              color: AppTheme.isDark
+                  ? AppColors.surface
+                  : AppColors.surfaceSunken,
+              clipBehavior: Clip.antiAlias,
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadius.borderXxl,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpace.xxxl),
+                child: Text(
+                  context.tr('guard.empty'),
+                  style: context.textTheme.bodyMedium!
+                      .copyWith(color: AppColors.muted),
+                  textAlign: TextAlign.center,
+                ),
               ),
             )
           else
@@ -265,22 +300,51 @@ class _RuleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      tight: true,
-      child: Row(
-        children: <Widget>[
-          Text(
-            rule.id,
-            style: AppTheme.mono(
-              size: AppTypography.caption,
-              color: AppColors.cyan,
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    rule.name,
+                    style: context.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    rule.id,
+                    style: AppTheme.mono(
+                      size: AppTypography.micro,
+                      color: AppColors.muted,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
-          ),
-          AppSpace.gapHMd,
-          Expanded(child: AppText.body(rule.name)),
-          if (rule.action == 'kill')
-            Icon(Icons.gavel, size: AppIconSize.xs, color: AppColors.red),
-        ],
+            if (rule.action == 'kill') ...<Widget>[
+              AppSpace.gapHMd,
+              Text(
+                context.tr('guard.killAction'),
+                style: context.textTheme.titleSmall!
+                    .copyWith(color: AppColors.red),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -297,10 +361,18 @@ class _EventTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final critical = ev.severity == 'critical';
     final color = critical ? AppColors.red : AppColors.orange;
-    return AppCard(
-      borderColor: color,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
+        child: Column(
         children: <Widget>[
           Row(
             children: <Widget>[
@@ -338,6 +410,52 @@ class _EventTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One summary card on the tile ground: the reading, then its label.
+class _GuardStatCard extends StatelessWidget {
+  const _GuardStatCard({required this.value, required this.labelKey, this.colour});
+
+  final String value;
+  final String labelKey;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXxl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                value,
+                style: context.textTheme.displayMedium!.copyWith(
+                  color: colour,
+                  fontWeight: FontWeight.w800,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              AppSpace.gapSm,
+              Text(
+                context.tr(labelKey),
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -162,9 +162,9 @@ void main() {
     // The engine's numbers, in the spelling the formatter owns: nothing before
     // this table has divided a counter or a link speed.
     expect(find.text('Ethernet'), findsOneWidget);
-    expect(find.text('1.5 GB'), findsOneWidget);
-    expect(find.text('12.6 MB'), findsOneWidget);
-    expect(find.text('1.0 Gbps'), findsOneWidget);
+    expect(find.textContaining('1.5 GB'), findsOneWidget);
+    expect(find.textContaining('12.6 MB'), findsOneWidget);
+    expect(find.textContaining('1.0 Gbps'), findsOneWidget);
   });
 
   testWidgets('a rate needs two reads, and the cell says so until it has them',
@@ -175,8 +175,9 @@ void main() {
     // One read: no rate can exist, so the cell carries the dash. "0 bps" would
     // assert a measurement nobody took (D-066). The link-speed column spells
     // its bps too, so the rate cell is told apart by its arrow, not by "bps".
-    expect(find.textContaining('↓'), findsNothing);
-    expect(find.text('—'), findsWidgets);
+    // The counters keep their arrows; the rate segment between the link
+    // speed and the counters is the dash until a second read exists.
+    expect(find.textContaining('·  —  ·'), findsWidgets);
 
     // The ticker is what turns one read into two, and two reads with the clock
     // between them are what a rate is.
@@ -192,15 +193,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(ipc.reads, greaterThanOrEqualTo(2));
 
+    // Virtual adapters sit collapsed; expand them so every rate shows.
+    await tester.tap(find.textContaining('Virtual ('));
+    await tester.pumpAndSettle();
     final cells = tester
         .widgetList<Text>(find.byType(Text))
         .map((t) => t.data)
         .whereType<String>()
-        .where((d) => d.startsWith('↓'))
+        .where((d) => d.contains('↓') && d.contains('bps'))
         .toList();
-    expect(cells.where((c) => c.startsWith('↓ 0 bps')), hasLength(3));
+    expect(cells.where((c) => c.contains('↓ 0 bps')), hasLength(3));
     expect(
-      cells.where((c) => !c.startsWith('↓ 0 bps')),
+      cells.where((c) => !c.contains('↓ 0 bps')),
       hasLength(1),
       reason: 'only the adapter whose counter moved was read twice with more '
           'bytes on it',
@@ -215,6 +219,11 @@ void main() {
     // The virtual adapter is recognised from its name and its description
     // together - Windows reports no media type for it in the table the engine
     // reads - and the loopback adapter keeps the engine's own mark instead.
+    // Physical first; the virtual pile is collapsed behind its heading.
+    expect(find.textContaining('Virtual ('), findsOneWidget);
+    expect(find.text('Virtual'), findsNothing);
+    await tester.tap(find.textContaining('Virtual ('));
+    await tester.pumpAndSettle();
     expect(find.text('Virtual'), findsOneWidget);
     expect(find.text('Loopback'), findsOneWidget);
     expect(find.text('Up'), findsOneWidget);

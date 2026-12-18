@@ -8,5 +8,11 @@
   "guard.rules": "القواعد ({count}) — تُحدَّث تلقائيًا كل 30 ثانية من rules/guard/*.json",
   "guard.start": "تشغيل الحارس",
   "guard.stop": "إيقاف الحارس",
-  "guard.stopped": "متوقف — شغّل الحارس لتراقب إنشاء العمليات لحظيًا."
+  "guard.stopped": "متوقف — شغّل الحارس لتراقب إنشاء العمليات لحظيًا.",
+  "guard.statGuard": "الحارس",
+  "guard.statRules": "القواعد",
+  "guard.statEvents": "أحداث حية",
+  "guard.on": "يعمل",
+  "guard.off": "متوقف",
+  "guard.killAction": "قتل"
 }

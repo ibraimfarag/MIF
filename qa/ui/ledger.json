@@ -17,7 +17,7 @@
     ],
     "screens.dashboard": [
       "FilledButton(Export now)",
-      "FilledButton(Fix)",
+      "FilledButton(Review)",
       "GestureDetector(Attack Radar)",
       "GestureDetector(File Engines)",
       "GestureDetector(Mind)",
@@ -27,10 +27,11 @@
       "InkWell(1)",
       "InkWell(1)#2",
       "InkWell(2)",
-      "InkWell(Defender :: Real-time Protection)",
-      "InkWell(Firewall :: Outbound default)",
-      "InkWell(RDP :: Remote Desktop)",
-      "InkWell(SMBv1 :: SMBv1 protocol)",
+      "InkWell(Outbound default)",
+      "InkWell(Real-time Protection)",
+      "InkWell(Remote Desktop)",
+      "InkWell(SMBv1 protocol)",
+      "OutlinedButton(Details)",
       "OutlinedButton(Refresh)"
     ],
     "screens.guard": [
@@ -61,20 +62,24 @@
       "IconButton(Block this connection)#2",
       "IconButton(Remove)",
       "IconButton(Remove)#2",
+      "OutlinedButton(Choose a country)",
       "OutlinedButton(Refresh)",
       "SegmentedButton<int>(Network & Firewall)",
-      "TextField(e.g. RU)",
       "_InkFeatures/Switch"
     ],
     "screens.reports": [
-      "FilledButton(Export now)"
+      "FilledButton(Export)",
+      "FilledButton(Open)"
     ],
     "screens.scanner": [
-      "FilledButton(Scan)",
+      "FilledButton(Start scan)",
       "IconButton(Delete forever)",
       "IconButton(Delete forever)#2",
       "IconButton(Restore)",
       "IconButton(Restore)#2",
+      "InkWell(Desktop)",
+      "InkWell(Downloads)",
+      "InkWell(Full drive)",
       "OutlinedButton(Refresh)",
       "SegmentedButton<int>(Malware Scanner)",
       "TextField(C:\\Users\\...\\Downloads)",
@@ -129,22 +134,22 @@
     "shell": [
       "FilledButton(Open app)",
       "GestureDetector(Canaries)",
+      "GestureDetector(DETECTION)",
       "GestureDetector(Dashboard)",
-      "GestureDetector(Detection)",
       "GestureDetector(Hardening Center)",
       "GestureDetector(IDS (L2))",
       "GestureDetector(Incidents)",
       "GestureDetector(Intelligence)",
       "GestureDetector(Malware Scanner)",
       "GestureDetector(Network & Firewall)",
-      "GestureDetector(Overview)",
+      "GestureDetector(OVERVIEW)",
+      "GestureDetector(PROTECTION)",
       "GestureDetector(Process Guard)",
-      "GestureDetector(Protection)",
+      "GestureDetector(RESPONSE)",
       "GestureDetector(Reports)",
-      "GestureDetector(Response)",
+      "GestureDetector(SYSTEM)",
       "GestureDetector(Settings)",
       "GestureDetector(System Audit)",
-      "GestureDetector(System)",
       "GestureDetector(Vulnerabilities)",
       "IconButton(Command palette)",
       "IconButton(Notifications)",
@@ -171,12 +176,19 @@
       "_TrafficLight/GestureDetector#3"
     ],
     "surfaces.trayPanel": [
-      "FilledButton(Open MI CS)",
+      "FilledButton(Open app)",
       "IconButton(Close the panel)",
-      "OutlinedButton(Quit MI CS completely)",
-      "_Toggle/Switch",
-      "_Toggle/Switch#2",
-      "_Toggle/Switch#3"
+      "InkWell(Full audit)",
+      "InkWell(Incidents)",
+      "InkWell(Network)",
+      "InkWell(Quarantine)",
+      "InkWell(Quick scan)",
+      "InkWell(Reports)",
+      "OutlinedButton(Quit)",
+      "_SwitchRow/Switch",
+      "_SwitchRow/Switch#2",
+      "_SwitchRow/Switch#3",
+      "_SwitchRow/Switch#4"
     ]
   }
 }

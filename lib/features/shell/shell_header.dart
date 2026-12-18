@@ -16,7 +16,6 @@ import 'package:mics_app/core/sync/sync_status.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/providers/providers.dart';
-import 'package:mics_app/widgets/app_badge.dart';
 import 'package:mics_app/widgets/app_text.dart';
 
 /// The buttons and live chips in the title bar.
@@ -49,9 +48,9 @@ class ShellHeaderControls extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         const _ShellScoreChip(),
-        SizedBox(width: AppSpace.sm),
+        SizedBox(width: AppSpace.lg),
         const _StatusDot(),
-        SizedBox(width: AppSpace.sm),
+        SizedBox(width: AppSpace.lg),
         _HeaderButton(
           icon: Icons.search,
           tooltip: context.tr('shell.palette.open'),
@@ -103,18 +102,30 @@ class _ShellScoreChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final report = ref.watch(auditProvider).report;
-    final chip = report == null
-        ? AppBadge.neutral('—', icon: Icons.shield_outlined)
-        : AppBadge(
-            label: '${report.score}',
-            icon: Icons.shield_outlined,
-            tone: switch (report.score) {
-              >= 80 => AppBadgeTone.success,
-              >= 50 => AppBadgeTone.warning,
-              _ => AppBadgeTone.error,
-            },
-          );
-    return Tooltip(message: context.tr('shell.score.tooltip'), child: chip);
+    // The owner's header pill (header-dark / header-light): the score alone,
+    // bold in its own colour on the tile ground. No audit yet is a dash in
+    // muted, never a zero that would read as a real score.
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.xl,
+        vertical: AppSpace.md,
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        borderRadius: AppRadius.borderPill,
+      ),
+      child: Text(
+        report == null ? '—' : '${report.score}',
+        style: context.textTheme.titleMedium!.copyWith(
+          color: report == null
+              ? AppColors.muted
+              : AppColors.scoreColor(report.score),
+          fontWeight: FontWeight.w800,
+          height: 1.1,
+        ),
+      ),
+    );
+    return Tooltip(message: context.tr('shell.score.tooltip'), child: pill);
   }
 }
 
@@ -203,6 +214,14 @@ class _HeaderButtonState extends State<_HeaderButton> {
       child: IconButton(
         tooltip: widget.tooltip,
         onPressed: widget.onTap,
+        // The owner's header circles (header-dark / header-light): every
+        // action sits on its own round tile, the hover lifts the icon ink.
+        style: IconButton.styleFrom(
+          backgroundColor:
+              AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+          fixedSize: const Size(38, 38),
+          shape: const CircleBorder(),
+        ),
         icon: widget.badge > 0
             ? Stack(
                 clipBehavior: Clip.none,

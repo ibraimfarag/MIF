@@ -25,8 +25,15 @@ class SettingsCard extends StatelessWidget {
       if (i > 0) rows.add(AppSpace.gapLg);
       rows.add(children[i]);
     }
-    return AppCard(
-      child: Column(
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxl),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
@@ -45,6 +52,7 @@ class SettingsCard extends StatelessWidget {
           AppSpace.gapXl,
           ...rows,
         ],
+        ),
       ),
     );
   }

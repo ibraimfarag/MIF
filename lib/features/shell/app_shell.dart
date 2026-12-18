@@ -542,24 +542,20 @@ class _TrafficLightState extends State<_TrafficLight> {
 class _BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    // The real logo on its white tile (header-dark / header-light), the same
+    // BrandLogo the alert cards and Quick Control wear — not a gradient
+    // stand-in with a stock shield glyph.
     return Container(
-      width: 30,
-      height: 30,
-      decoration: BoxDecoration(
-        // The cyan→green ramp is the logo itself, not a surface, so it stays;
-        // depth around it comes from the title bar's own ground, not a glow.
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.cyan, AppColors.green],
-        ),
-        borderRadius: AppRadius.borderMd,
+      width: 38,
+      height: 38,
+      padding: const EdgeInsets.all(AppSpace.sm),
+      decoration: const BoxDecoration(
+        // The logo's own white tile in both themes, like the traffic lights'
+        // OS colours above: brand artwork ground, not a product surface.
+        color: Colors.white,
+        borderRadius: AppRadius.borderLg,
       ),
-      child: Icon(
-        Icons.shield,
-        color: AppColors.background,
-        size: AppIconSize.xs,
-      ),
+      child: const BrandLogo(size: Size(26, 26)),
     );
   }
 }

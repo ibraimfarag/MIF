@@ -137,7 +137,7 @@ void main() {
     expect(find.text('Malware Scanner'), findsOneWidget);
     expect(find.text('Dashboard'), findsOneWidget);
 
-    await tester.tap(find.text('Detection'));
+    await tester.tap(find.text('DETECTION'));
     await settle(tester);
     expect(find.text('Malware Scanner'), findsNothing);
     expect(find.text('Dashboard'), findsOneWidget,
