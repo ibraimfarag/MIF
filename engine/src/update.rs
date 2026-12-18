@@ -67,8 +67,16 @@ pub async fn check() -> Result<serde_json::Value> {
         serde_json::from_slice(&raw).with_context(|| format!("{url} is not manifest json"))?;
     let current = env!("CARGO_PKG_VERSION");
     let latest = manifest["version"].as_str().unwrap_or(current);
+    // The download URL is part of the signed manifest, but a signed manifest
+    // pointing at cleartext or a non-http scheme is still refused: the
+    // signature proves who published it, not that the transport is safe.
+    if let Some(download_url) = manifest["url"].as_str() {
+        crate::settings::check_url("update download url", download_url)?;
+    }
     Ok(json!({
-        "status": if latest != current { "available" } else { "up_to_date" },
+        // Strictly greater, never merely different: a replayed old signed
+        // manifest must not roll the install back to a vulnerable build.
+        "status": if is_newer(latest, current) { "available" } else { "up_to_date" },
         "current": current,
         "latest": latest,
         "manifest_url": url,
@@ -164,6 +172,23 @@ fn describe(signer: &VerifiedSigner) -> String {
     }
 }
 
+/// `latest` is a strictly newer release than `current`, compared as numeric
+/// version components. An unparsable version is never newer.
+fn is_newer(latest: &str, current: &str) -> bool {
+    fn parts(v: &str) -> Option<Vec<u64>> {
+        v.trim()
+            .trim_start_matches('v')
+            .split(['.', '-', '+'])
+            .take(3)
+            .map(|p| p.parse::<u64>().ok())
+            .collect()
+    }
+    match (parts(latest), parts(current)) {
+        (Some(l), Some(c)) => l > c,
+        _ => false,
+    }
+}
+
 /// Downloads + verifies + stages the update. Returns the staged path.
 pub async fn download_and_verify() -> Result<PathBuf> {
     let info = check().await?;
@@ -189,13 +214,44 @@ pub async fn download_and_verify() -> Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let dest = dir.join("update.zip");
     std::fs::write(&dest, &bytes).context("stage update.zip")?;
+    // The record apply() trusts: exactly the version and hash this verified
+    // download produced. A zip that merely sits in the staging folder, or
+    // one swapped after staging, has no matching record and is refused.
+    let record = json!({
+        "version": info["latest"].as_str().unwrap_or_default(),
+        "sha256": actual,
+    });
+    std::fs::write(
+        dir.join("staged.json"),
+        serde_json::to_vec(&record).context("encode staged record")?,
+    )
+    .context("stage update record")?;
     Ok(dest)
 }
 
 /// Applies a staged update: extracts over the app dir with the rename trick
 /// for the two running binaries, then relaunches the UI. Best-effort on files
 /// the extractor can't replace (they keep the .old rename).
-pub fn apply(staged_zip: &std::path::Path) -> Result<String> {
+pub fn apply() -> Result<String> {
+    // Only the archive download_and_verify staged, with its record intact:
+    // a caller-supplied path would let any pipe client point apply at an
+    // arbitrary zip, and the two-binary signature check below would not
+    // have covered the DLLs copied beside them.
+    let staged_zip = staging_dir().join("update.zip");
+    let record_raw = std::fs::read(staging_dir().join("staged.json"))
+        .context("no verified update is staged - run update.download first")?;
+    let record: serde_json::Value =
+        serde_json::from_slice(&record_raw).context("staged update record is unreadable")?;
+    let version = record["version"].as_str().unwrap_or_default();
+    if !is_newer(version, env!("CARGO_PKG_VERSION")) {
+        bail!("staged update {version} is not newer than the running build - refusing a downgrade");
+    }
+    let staged_bytes = std::fs::read(&staged_zip).context("read staged update")?;
+    let staged_hash = hex::encode(Sha256::digest(&staged_bytes));
+    if record["sha256"].as_str() != Some(staged_hash.as_str()) {
+        bail!("staged update does not match the verified download record - refusing it");
+    }
+    let staged_zip = &staged_zip;
     let app_exe = std::env::current_exe().context("resolve engine exe")?;
     let engine_dir = app_exe.parent().context("engine dir")?;
     let app_dir = engine_dir.join("mics_app.exe");
@@ -231,13 +287,34 @@ pub fn apply(staged_zip: &std::path::Path) -> Result<String> {
     // use the *thumbprint* is what is compared, because the release name can no
     // longer be `MI CS Code Signing` at all.
     let pin = update_pin()?;
-    for name in ["mics-engine.exe", "mics_app.exe"] {
-        let candidate = src_root.join(name);
-        if candidate.exists() {
-            require_signed_by_pin(&candidate, &pin)
-                .with_context(|| format!("update payload refused: {name}"))?;
+    // Every executable in the tree, not only the two named binaries: a
+    // genuine old engine beside a planted DLL was the hole. Scripts and
+    // installers have no place in a portable update at all.
+    fn verify_tree(dir: &std::path::Path, pin: &Pin) -> Result<()> {
+        for entry in std::fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                verify_tree(&path, pin)?;
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            match ext.as_str() {
+                "exe" | "dll" => require_signed_by_pin(&path, pin).with_context(|| {
+                    format!("update payload refused: {}", path.display())
+                })?,
+                "bat" | "cmd" | "ps1" | "msi" | "com" | "scr" | "vbs" | "js" => {
+                    bail!("update payload refused: {} is not a portable-update file", path.display())
+                }
+                _ => {}
+            }
         }
+        Ok(())
     }
+    verify_tree(&src_root, &pin)?;
 
     // Copy everything over, renaming locked binaries to .old first.
     copy_over(&src_root, &target_dir)?;
@@ -299,6 +376,17 @@ mod tests {
     }
 
     const OURS: &str = "abcdef0123456789abcdef0123456789abcdef01";
+
+    #[test]
+    fn only_a_strictly_newer_version_is_an_update() {
+        assert!(is_newer("0.2.1", "0.2.0"));
+        assert!(is_newer("0.3.0", "0.2.9"));
+        assert!(is_newer("1.0.0", "0.9.9"));
+        assert!(!is_newer("0.2.0", "0.2.0"));
+        assert!(!is_newer("0.1.7", "0.2.0"));
+        assert!(!is_newer("garbage", "0.2.0"));
+        assert!(!is_newer("", "0.2.0"));
+    }
 
     #[test]
     fn the_signature_sits_where_the_manifest_does() {

@@ -719,7 +719,7 @@ pub fn update_checks_disabled(url: &str) -> bool {
 /// on-path attacker can rewrite into whatever feed or update manifest it likes,
 /// and the engine would trust it (`docs/THREAT-MODEL.md`, F-3), so it is refused
 /// outright rather than warned about. An empty value means "not configured".
-fn check_url(key: &str, value: &str) -> Result<()> {
+pub(crate) fn check_url(key: &str, value: &str) -> Result<()> {
     if value.is_empty() {
         return Ok(());
     }
