@@ -327,10 +327,21 @@ async fn handle_client(stream: NamedPipeServer) -> Result<()> {
 
     let mut reader = BufReader::new(rd);
     let mut line = String::new();
+    // Bounded work per connection: one request line is capped, and at most
+    // 32 requests run at once, so a client cannot grow the engine's memory
+    // with an endless line or bury it under spawned tasks.
+    let permits = std::sync::Arc::new(tokio::sync::Semaphore::new(32));
     loop {
         line.clear();
-        let n = reader.read_line(&mut line).await.context("read pipe")?;
+        let n = tokio::io::AsyncReadExt::take(&mut reader, 1024 * 1024)
+            .read_line(&mut line)
+            .await
+            .context("read pipe")?;
         if n == 0 {
+            break;
+        }
+        if line.len() >= 1024 * 1024 && !line.ends_with('\n') {
+            warn!("pipe client sent a line over the 1 MB limit - closing");
             break;
         }
         let trimmed = line.trim();
@@ -344,9 +355,19 @@ async fn handle_client(stream: NamedPipeServer) -> Result<()> {
                 // runs on this same pipe, so a ping queued behind it was read
                 // as "engine connection lost". Responses carry their `id`, so
                 // the client does not care about ordering.
+                let Ok(permit) = permits.clone().try_acquire_owned() else {
+                    let err = json!({
+                        "jsonrpc": "2.0",
+                        "id": req.id,
+                        "error": { "code": -32000, "message": "engine busy: too many requests in flight" },
+                    });
+                    let _ = out_tx.send(err.to_string());
+                    continue;
+                };
                 let tx = out_tx.clone();
                 let peer = peer.clone();
                 tokio::spawn(async move {
+                    let _permit = permit;
                     let resp =
                         crate::dispatcher::Dispatcher::handle_request(req, Some(&peer)).await;
                     if let Ok(text) = serde_json::to_string(&resp) {

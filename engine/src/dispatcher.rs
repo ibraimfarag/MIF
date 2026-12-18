@@ -1,6 +1,5 @@
 use crate::rpc::{JsonRpcRequest, JsonRpcResponse, JsonRpcError};
 use serde_json::json;
-use std::path::PathBuf;
 use tracing::{info, warn, error};
 use crate::platform::traits::PlatformCollectors;
 use crate::platform::windows::process::ToolCall;

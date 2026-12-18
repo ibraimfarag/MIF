@@ -71,6 +71,13 @@ class PipeConnection {
     var lastError = 0;
     do {
       final handle = _openPipe(target, (e) => lastError = e);
+      if (handle != null && !_serverIsEngine(handle)) {
+        // Someone else created the pipe name first. Never send requests
+        // (or read answers) from a process that is not the engine.
+        stderr.writeln('pipe server is not mics-engine.exe - refusing it');
+        _closeHandle(handle);
+        return null;
+      }
       if (handle != null) {
         final conn = PipeConnection._(handle, target);
         if (await conn._start()) return conn;
@@ -159,6 +166,46 @@ int? _openPipe(String path, void Function(int) onError) {
   return handle;
 }
 
+/// True when the process serving this pipe is `mics-engine.exe`, read from
+/// the pipe itself (GetNamedPipeServerProcessId + image name), so a squatter
+/// on the pipe name cannot impersonate the engine to the UI.
+bool _serverIsEngine(int handle) {
+  final kernel32 = DynamicLibrary.open('kernel32.dll');
+  final serverPid = kernel32.lookupFunction<
+      Int32 Function(IntPtr, Pointer<Uint32>),
+      int Function(int, Pointer<Uint32>)>('GetNamedPipeServerProcessId');
+  final openProcess = kernel32.lookupFunction<
+      IntPtr Function(Uint32, Int32, Uint32),
+      int Function(int, int, int)>('OpenProcess');
+  final imageName = kernel32.lookupFunction<
+      Int32 Function(IntPtr, Uint32, Pointer<Utf16>, Pointer<Uint32>),
+      int Function(int, int, Pointer<Utf16>, Pointer<Uint32>)>(
+      'QueryFullProcessImageNameW');
+  final closeHandle = kernel32
+      .lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
+  final pid = malloc<Uint32>();
+  final buffer = malloc<Uint16>(1024);
+  final size = malloc<Uint32>()..value = 1024;
+  try {
+    if (serverPid(handle, pid) == 0 || pid.value == 0) return false;
+    // PROCESS_QUERY_LIMITED_INFORMATION
+    final process = openProcess(0x1000, 0, pid.value);
+    if (process == 0) return false;
+    try {
+      if (imageName(process, 0, buffer, size) == 0) return false;
+      final path =
+          String.fromCharCodes(buffer.asTypedList(size.value)).toLowerCase();
+      return path.endsWith(r'\mics-engine.exe');
+    } finally {
+      closeHandle(process);
+    }
+  } finally {
+    malloc.free(pid);
+    malloc.free(buffer);
+    malloc.free(size);
+  }
+}
+
 final _kernel32 = DynamicLibrary.open('kernel32.dll');
 final _closeHandle = _kernel32
     .lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
@@ -230,6 +277,10 @@ void _readerMain(List<Object?> args) {
         break;
       }
       pending.addAll(buf.asTypedList(n));
+      if (pending.length > 4 * 1024 * 1024) {
+        out.send({'closed': true, 'reason': 'line over the 4 MB limit'});
+        break;
+      }
     }
     malloc.free(buf);
     malloc.free(read);

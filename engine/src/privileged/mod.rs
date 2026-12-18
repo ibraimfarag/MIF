@@ -106,20 +106,44 @@ pub fn call(op: &Op) -> Result<Value> {
 }
 
 fn exchange(request: &str) -> Result<Value> {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     let path = format!(r"\\.\pipe\{}", ops::pipe_name());
     let mut last = None;
     for attempt in 0..CONNECT_ATTEMPTS {
         match std::fs::OpenOptions::new().read(true).write(true).open(&path) {
             Ok(mut pipe) => {
+                // Refuse a squatter on the helper pipe name: the server
+                // must be this same engine binary (the helper is the
+                // engine running elevated), by exact path or by the
+                // certificate identity the helper itself checks.
+                {
+                    use std::os::windows::io::AsRawHandle;
+                    let handle = windows::Win32::Foundation::HANDLE(pipe.as_raw_handle());
+                    let server = crate::platform::windows::caller::identify_server(handle)
+                        .context("identify the privileged helper")?;
+                    let own = std::env::current_exe().unwrap_or_default();
+                    if server.image != own
+                        && !crate::platform::windows::caller::engine_identity_ok(&server.image)
+                    {
+                        bail!(
+                            "refusing the process on the helper pipe: {} is not this engine",
+                            server.image.display()
+                        );
+                    }
+                }
                 pipe.write_all(request.as_bytes())
                     .context("send to the privileged helper")?;
                 pipe.flush().ok();
                 let mut reader = BufReader::new(pipe);
                 let mut line = String::new();
-                reader
+                // Bounded: a helper answer is one JSON line, never megabytes.
+                std::io::Read::by_ref(&mut reader)
+                    .take(1024 * 1024)
                     .read_line(&mut line)
                     .context("read the privileged helper's answer")?;
+                if line.len() >= 1024 * 1024 && !line.ends_with('\n') {
+                    bail!("the privileged helper's answer exceeded the 1 MB limit");
+                }
                 if line.trim().is_empty() {
                     bail!("the privileged helper closed the connection without answering");
                 }

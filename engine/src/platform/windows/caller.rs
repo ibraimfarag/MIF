@@ -38,7 +38,7 @@ use windows::Win32::Security::{
     EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
     TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenUser,
 };
-use windows::Win32::System::Pipes::GetNamedPipeClientProcessId;
+use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, GetNamedPipeServerProcessId};
 use windows::Win32::System::Threading::{
     OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
@@ -230,6 +230,17 @@ pub fn identify(pipe: HANDLE) -> Result<Caller> {
     // SAFETY: `pid` is a valid out-pointer and `pipe` is the connected server end.
     unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }
         .context("read the caller's process id from the pipe")?;
+    describe(pid)
+}
+
+/// Identifies the process on the server end of `pipe` - the mirror of
+/// [`identify`], so a client can refuse a squatter that created the pipe
+/// name first and is impersonating the engine or the helper.
+pub fn identify_server(pipe: HANDLE) -> Result<Caller> {
+    let mut pid = 0u32;
+    // SAFETY: `pid` is a valid out-pointer and `pipe` is the connected client end.
+    unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) }
+        .context("read the server's process id from the pipe")?;
     describe(pid)
 }
 

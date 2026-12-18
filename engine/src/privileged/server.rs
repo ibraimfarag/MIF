@@ -159,12 +159,12 @@ async fn handle_client(server: NamedPipeServer) -> Result<()> {
     };
     let mut line = String::new();
     let response = match refused {
-        Some(explanation) => match tokio::time::timeout(deadline, reader.read_line(&mut line)).await {
+        Some(explanation) => match tokio::time::timeout(deadline, tokio::io::AsyncReadExt::take(&mut reader, 1024 * 1024).read_line(&mut line)).await {
             Ok(Ok(0)) | Ok(Err(_)) => return Ok(()),
             Ok(Ok(_)) => explanation,
             Err(_) => return Ok(()),
         },
-        None => match tokio::time::timeout(deadline, reader.read_line(&mut line)).await {
+        None => match tokio::time::timeout(deadline, tokio::io::AsyncReadExt::take(&mut reader, 1024 * 1024).read_line(&mut line)).await {
             Ok(Ok(0)) | Ok(Err(_)) => return Ok(()),
             Ok(Ok(_)) => match serde_json::from_str::<Op>(line.trim()) {
                 Ok(op) => respond(&op),
