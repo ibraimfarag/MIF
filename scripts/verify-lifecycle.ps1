@@ -55,10 +55,10 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $EngineExe) {
   # Newest, not first-found: a stale release build next to a fresh debug one
   # would otherwise be probed as if it were the current code.
-  $candidates = @(
+  $candidates = @(@(
     (Join-Path $root "engine\target\release\mics-engine.exe"),
     (Join-Path $root "engine\target\debug\mics-engine.exe")
-  ) | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } -Descending
+  ) | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } -Descending)
   if ($candidates.Count -gt 0) { $EngineExe = $candidates[0] }
 }
 if (-not $EngineExe -or -not (Test-Path $EngineExe)) {
