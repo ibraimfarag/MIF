@@ -449,8 +449,15 @@ class _ShieldDialPainter extends CustomPainter {
     final Rect art = _artBox(size, strokeWidth);
     final double scale = art.width / kBrandShieldWidth;
     final Path face = Path();
+    // The face sits inside its own outline with clear air around it: scaled
+    // to 82% about the centre, so the segmented ruler and the lit run stand
+    // roughly a stroke and a half clear of the logo instead of stuck to it.
+    const double faceScale = 0.82;
     canvas
       ..save()
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(faceScale)
+      ..translate(-size.width / 2, -size.height / 2)
       ..clipPath(_shieldPath(size, strokeWidth))
       ..translate(art.left, art.top)
       ..scale(scale)
@@ -654,7 +661,7 @@ class _ShieldDialPainter extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       final double life = (phase + i / 4) % 1.0;
       final double eased = 1 - (1 - life) * (1 - life);
-      final double grow = 1.14 + eased * 0.34;
+      final double grow = 1.18 + eased * 0.34;
       final double alpha =
           (isDark ? 0.55 : 0.45) *
               math.pow(1 - life, 1.5).toDouble() *
@@ -945,5 +952,6 @@ class _Comet {
   final Path? tail;
   final Offset? tip;
 }
+
 
 

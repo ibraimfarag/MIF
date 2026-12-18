@@ -162,9 +162,11 @@ void main() {
 
     final Uint8List rgba = await _rgba(tester, key);
 
+    // The face sits at 82% inside its outline, clear of the ruler; these
+    // probes are the old centre-line spots scaled about the middle with it.
     // The centre of the face, where the art's lens sits: opaque, and orange-leaning
     // like the band rather than blue like the brand mark.
-    final _Ink face = _inkAt(rgba, 80, 42);
+    final _Ink face = _inkAt(rgba, 80, 49);
     expect(face.a, greaterThan(250),
         reason: 'the face is not painted from the brand art');
     expect(face.r, greaterThan(face.b),
@@ -173,7 +175,7 @@ void main() {
     // Down the centre line the art has distinct pieces — a lens above the
     // shoulder and the shaded strip below it — and the band's tone is spread over
     // them by their own light, so the face must not read as one flat fill.
-    final _Ink lower = _inkAt(rgba, 80, 100);
+    final _Ink lower = _inkAt(rgba, 80, 96);
     expect(lower.a, greaterThan(250),
         reason: 'the lower facet of the art is missing');
     expect(
@@ -313,3 +315,4 @@ _Ink _inkAt(Uint8List rgba, int x, int y) {
   final int i = (y * side + x) * 4;
   return _Ink(rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]);
 }
+
