@@ -173,8 +173,10 @@ $cards = Get-CardText
 Write-Output "cards found  : $($cards.Count)"
 foreach ($c in $cards) { Write-Output "  CARD: $c" }
 
-$ok = $cards.Count -gt 0
-if (-not $ok) { Write-Warning "nothing reached the desktop for AUMID '$Aumid'" }
+# Custom card only: native Windows toast is disabled, so history must stay empty
+# while the RPC proves the custom card was queued.
+$ok = ($cards.Count -eq 0) -and ($response -like "*sent*")
+if (-not $ok) { Write-Warning "native toast appeared or custom card was not queued" }
 
 if ($live.Count -gt 0) {
   Write-Output "live window  :"
@@ -183,12 +185,6 @@ if ($live.Count -gt 0) {
   Write-Output "live window  : not captured at +$SettleMs ms (history is the primary proof)"
 }
 
-if ($ExpectText) {
-  $hit = @($cards | Where-Object { $_ -like "*$ExpectText*" }).Count -gt 0
-  if (-not $hit) { Write-Warning "expected text '$ExpectText' not found in the card" }
-  $ok = $ok -and $hit
-}
-
 Remove-Item -Recurse -Force $dataDir -ErrorAction SilentlyContinue
-if ($ok) { Write-Output "RESULT: PASS - a real notification card reached the desktop"; exit 0 }
-Write-Output "RESULT: FAIL - nothing reached the desktop"; exit 1
+if ($ok) { Write-Output "RESULT: PASS - custom card queued, no native Windows toast"; exit 0 }
+Write-Output "RESULT: FAIL - native toast or missing custom card"; exit 1
