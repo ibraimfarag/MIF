@@ -41,6 +41,13 @@ class PipeConnection {
 
   static const String defaultPath = r'\\.\pipe\mics_engine';
 
+  /// Fallback pipe for a UI-owned engine when the main pipe is served by the
+  /// LocalSystem boot watchdog, whose ACL names SYSTEM only.
+  static const String uiPath = r'\\.\pipe\mics_engine_ui';
+
+  /// Win32 error from the last failed [tryConnect] (5 = access denied).
+  static int lastConnectError = 0;
+
   /// `MICS_PIPE_NAME` isolates a test/dev engine from the real one.
   static String get resolvedPath =>
       Platform.environment['MICS_PIPE_NAME'] ?? defaultPath;
@@ -86,6 +93,7 @@ class PipeConnection {
       }
       await Future<void>.delayed(const Duration(milliseconds: 120));
     } while (DateTime.now().isBefore(deadline));
+    lastConnectError = lastError;
     // Keep the last error visible to callers through the returned null.
     if (lastError == _errorAccessDenied) {
       stderr.writeln('pipe access denied — sandbox or ACL blocks the pipe');

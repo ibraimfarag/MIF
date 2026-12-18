@@ -103,9 +103,37 @@ const BACKOFF: std::time::Duration = std::time::Duration::from_millis(300);
 /// the caller gate in front of `app.activate` (see `caller::handover_allowed`).
 fn pipe_sddl() -> Result<String> {
     let user = current_user_sid().context("resolve the current user for the pipe ACL")?;
+    // The boot watchdog runs as LocalSystem in session 0, so naming only the
+    // engine's own user locks the interactive UI out of its own pipe. Grant
+    // the active console session's user as well in that case.
+    let console = if user == "S-1-5-18" {
+        console_user_sid()
+            .map(|sid| format!("(A;;GA;;;{sid})"))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     Ok(format!(
-        "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{user})S:(ML;;NW;;;LW)"
+        "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{user}){console}S:(ML;;NW;;;LW)"
     ))
+}
+
+/// SID of the user signed in on the active console session, when there is one.
+fn console_user_sid() -> Option<String> {
+    use windows::Win32::System::RemoteDesktop::{
+        WTSGetActiveConsoleSessionId, WTSQueryUserToken,
+    };
+    unsafe {
+        let session = WTSGetActiveConsoleSessionId();
+        if session == u32::MAX {
+            return None;
+        }
+        let mut token = HANDLE::default();
+        WTSQueryUserToken(session, &mut token).ok()?;
+        let sid = read_token_user(token).ok();
+        let _ = CloseHandle(token);
+        sid
+    }
 }
 
 /// `SECURITY_ATTRIBUTES` carrying [`pipe_sddl`]. The descriptor is leaked on

@@ -204,6 +204,30 @@ class EngineIpc {
       return true;
     }
 
+    // The boot watchdog engine runs as LocalSystem; older builds served the
+    // main pipe with a SYSTEM-only ACL, so this UI is refused (error 5) even
+    // though protection is running. Fall back to a UI-owned engine on the UI
+    // pipe instead of reconnecting forever: the watchdog keeps protecting,
+    // and this engine serves the app (and reports the helper truthfully).
+    final watchdogOwnsPipe = PipeConnection.lastConnectError == 5;
+    if (watchdogOwnsPipe) {
+      final ui = await PipeConnection.tryConnect(
+        path: PipeConnection.uiPath,
+        timeout: const Duration(milliseconds: 900),
+      );
+      if (ui != null) {
+        _spawnedPid = null;
+        _ownsEngine = false;
+        _ownershipChecked = true;
+        _attach(ui);
+        return true;
+      }
+      spawnEnv = {
+        ...spawnEnv,
+        'MICS_PIPE_NAME': 'mics_engine_ui',
+        'MICS_NO_SINGLETON': '1',
+      };
+    }
     if (attachOnly) { _setState(EngineState.reconnecting); _scheduleRestart(); return false; }
     // 2) Start it detached — detached so that a crash of *this* process does not
     //    kill protection mid-operation; tying it to us is the parent watch's job
@@ -241,6 +265,7 @@ class EngineIpc {
 
     // 3) Wait for the pipe to come up.
     final started = await PipeConnection.tryConnect(
+      path: watchdogOwnsPipe ? PipeConnection.uiPath : null,
       timeout: const Duration(seconds: 8),
     );
     if (started != null) {
@@ -317,6 +342,9 @@ class EngineIpc {
     }
 
     final connection = await PipeConnection.tryConnect(
+      path: spawnEnv.containsKey('MICS_PIPE_NAME')
+          ? PipeConnection.uiPath
+          : null,
       timeout: const Duration(milliseconds: 2500),
     );
     if (connection != null) {
