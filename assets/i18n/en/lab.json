@@ -1,0 +1,13 @@
+{
+  "lab.intro": "Run and test files in an isolated Windows Sandbox. Networking is off and the sample folder is mapped read-only.",
+  "lab.status.available": "Windows Sandbox is available on this machine.",
+  "lab.status.unavailable": "Windows Sandbox is not available on this machine. Enable the Windows Sandbox optional feature on Windows Pro, Enterprise or Education, or use a virtual machine. Nothing will pretend to run here.",
+  "lab.path": "File or folder to test",
+  "lab.pathHint": "C:\\Samples\\app.exe",
+  "lab.open": "Open in sandbox",
+  "lab.started": "Sandbox started. Report: {path}",
+  "lab.sha": "SHA-256: {hash}",
+  "lab.network": "Network disabled",
+  "lab.readonly": "Mapped read-only",
+  "lab.report": "A Markdown report with the hash and config is written for every run."
+}

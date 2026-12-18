@@ -1,0 +1,13 @@
+{
+  "lab.intro": "شغّل الملفات واختبرها داخل Windows Sandbox معزول. الشبكة مقفولة ومجلد العينة مربوط للقراءة فقط.",
+  "lab.status.available": "Windows Sandbox متاح على هذا الجهاز.",
+  "lab.status.unavailable": "Windows Sandbox غير متاح على هذا الجهاز. فعّل ميزة Windows Sandbox الاختيارية على Windows Pro أو Enterprise أو Education، أو استخدم جهازًا افتراضيًا. لن يدّعي شيء هنا أنه يعمل.",
+  "lab.path": "الملف أو المجلد المراد اختباره",
+  "lab.pathHint": "C:\\Samples\\app.exe",
+  "lab.open": "افتح في الساندبوكس",
+  "lab.started": "بدأ الساندبوكس. التقرير: {path}",
+  "lab.sha": "SHA-256: {hash}",
+  "lab.network": "الشبكة معطّلة",
+  "lab.readonly": "مربوط للقراءة فقط",
+  "lab.report": "يُكتب تقرير Markdown بالبصمة والإعدادات مع كل تشغيل."
+}

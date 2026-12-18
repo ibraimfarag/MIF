@@ -122,6 +122,10 @@ const navGroups = <NavGroup>[
     labelKey: 'nav.group.system',
     destinations: [
       NavDestination(
+          route: '/lab',
+          icon: Icons.science_outlined,
+          labelKey: 'nav.lab'),
+      NavDestination(
           route: '/settings',
           icon: Icons.settings_outlined,
           labelKey: 'nav.settings'),
@@ -159,5 +163,6 @@ Color navAccent(String route) => switch (route) {
       '/incidents' => AppColors.red,
       '/reports' => AppColors.cyan,
       '/intel' => AppColors.cyan,
+      '/lab' => AppColors.cyan,
       _ => AppColors.muted,
     };

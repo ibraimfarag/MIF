@@ -12,6 +12,7 @@
   "nav.ids": "IDS (L2)",
   "nav.incidents": "Incidents",
   "nav.intel": "Intelligence",
+  "nav.lab": "Developer Lab",
   "nav.network": "Network & Firewall",
   "nav.reports": "Reports",
   "nav.scanner": "Malware Scanner",

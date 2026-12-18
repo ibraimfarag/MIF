@@ -147,6 +147,7 @@ fn low_caller_may(method: &str) -> bool {
             | "sync.status"
             | "geoip.lookup"
             | "app.activate"
+            | "lab.status"
     )
 }
 
@@ -1055,6 +1056,17 @@ impl Dispatcher {
                 match crate::hardening::rollback(&id).await {
                     Ok(()) => Some(json!({"status": "rolled_back", "action": id})),
                     Err(e) => { error!("hardening.rollback: {e:#}"); return detailed_error(req, "hardening.rollback", e); }
+                }
+            }
+            "lab.status" => Some(crate::lab::status()),
+            "lab.open" => {
+                let path = req.params.as_ref()
+                    .and_then(|p| p.get("path"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                match crate::lab::open(path) {
+                    Ok(v) => Some(v),
+                    Err(e) => { error!("lab.open: {e:#}"); return detailed_error(req, "lab.open", e); }
                 }
             }
             "report.export" => match crate::reports::export_markdown().await {

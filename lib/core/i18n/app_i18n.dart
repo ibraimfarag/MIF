@@ -121,6 +121,7 @@ const i18nModules = <String>[
   'settings',
   'helper',
   'sync',
+  'lab',
 ];
 
 /// Reads one pack file. Injectable so a test can refuse a whole language the

@@ -34,6 +34,7 @@ import 'package:mics_app/features/hardening/screens/hardening_screen.dart';
 import 'package:mics_app/features/ids/screens/ids_screen.dart';
 import 'package:mics_app/features/incidents/screens/incidents_screen.dart';
 import 'package:mics_app/features/intel/screens/intel_screen.dart';
+import 'package:mics_app/features/lab/screens/lab_screen.dart';
 import 'package:mics_app/features/network/screens/network_monitor_screen.dart';
 import 'package:mics_app/features/reports/screens/reports_screen.dart';
 import 'package:mics_app/features/scanner/screens/scanner_screen.dart';
@@ -60,6 +61,7 @@ final Map<String, Widget Function()> screens = {
   'incidents': () => const IncidentsScreen(),
   'reports': () => const ReportsScreen(),
   'intel': () => const IntelScreen(),
+  'lab': () => const LabScreen(),
   'settings': () => const SettingsScreen(),
 };
 
@@ -81,7 +83,7 @@ void main() {
         reason: '$name is not a route in app_router.dart',
       );
     }
-    expect(screens.length, 13);
+    expect(screens.length, 14);
   });
 
   for (final entry in screens.entries) {

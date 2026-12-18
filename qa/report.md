@@ -12,29 +12,29 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 
 | Surface | Registered | Proven by | Enforced by |
 |---|---|---|---|
-| JSON-RPC methods | 73 rows in `qa/methods.json` | 73 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
-| Contract cases | 73 declared in the registry, 16 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
-| Screens | 13 screens, 1 surface and the shell | every screen swept, `qa/ui/ledger.json` agrees | `test/ui_screens_test.dart` |
-| Controls | 145 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
-| Languages | 2 languages, 38 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
+| JSON-RPC methods | 75 rows in `qa/methods.json` | 75 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
+| Contract cases | 74 declared in the registry, 17 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
+| Screens | 14 screens, 1 surface and the shell | every screen swept, `qa/ui/ledger.json` agrees | `test/ui_screens_test.dart` |
+| Controls | 147 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
+| Languages | 2 languages, 40 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
 | Dart tests | 43 files | 248 declared cases (a floor: loops add more at run time) | `flutter.test` step |
-| Engine tests | 29 modules | 233 declared cases | `engine.test` step |
+| Engine tests | 30 modules | 234 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
 
-## The pipe: 73 methods
+## The pipe: 75 methods
 
 The UI speaks JSON-RPC and nothing else, so this is the product's whole public surface. Cases are the rows of `qa/methods.json` that make the harness call the engine; a method with none must carry a recorded reason instead.
 
 | Class | Methods | With a case | Classified not to run |
 |---|---|---|---|
 | `desktop` | 2 | 0 | 2 |
-| `mutating` | 23 | 13 | 10 |
+| `mutating` | 24 | 13 | 11 |
 | `network` | 4 | 0 | 4 |
 | `pure` | 5 | 5 | 0 |
-| `read` | 26 | 26 | 0 |
+| `read` | 27 | 27 | 0 |
 | `sandbox` | 13 | 13 | 0 |
 
 ### Every method
@@ -87,6 +87,8 @@ The UI speaks JSON-RPC and nothing else, so this is the product's whole public s
 | `job.get` | `read` | 1 |  |
 | `job.list` | `read` | 1 |  |
 | `job.resume` | `read` | 1 |  |
+| `lab.open` | `mutating` | 0 | yes |
+| `lab.status` | `read` | 1 |  |
 | `net.connections` | `read` | 1 |  |
 | `net.interfaces` | `read` | 1 |  |
 | `noise.mute` | `sandbox` | 2 |  |
@@ -115,7 +117,7 @@ The UI speaks JSON-RPC and nothing else, so this is the product's whole public s
 | `update.download` | `network` | 0 | yes |
 | `vuln.scan.start` | `network` | 0 | yes |
 
-### The 16 methods that are classified not to run
+### The 17 methods that are classified not to run
 
 Each of these is a recorded decision, not a gap: the class decides what the harness may do on the machine it is protecting, and the reason says what would have to change for the row to run. The report test refuses a reason shorter than 20 characters, so "n/a" cannot pass as one.
 
@@ -129,6 +131,7 @@ Each of these is a recorded decision, not a gap: the class decides what the harn
 | `guard.start` | `mutating` | starts the ETW guard session on this machine |
 | `helper.install` | `mutating` | opens a UAC prompt and installs a service |
 | `helper.uninstall` | `mutating` | removes the privileged helper service |
+| `lab.open` | `mutating` | starts Windows Sandbox with the sample |
 | `notify.test` | `desktop` | raises a real Windows toast on this machine |
 | `service.install` | `mutating` | writes an HKCU Run autostart entry |
 | `service.remove` | `mutating` | deletes the HKCU Run autostart entry |
@@ -138,7 +141,7 @@ Each of these is a recorded decision, not a gap: the class decides what the harn
 | `update.download` | `network` | downloads the configured update manifest |
 | `vuln.scan.start` | `network` | starts a durable job that queries NVD |
 
-## The screens: 13 screens and the shell, 145 controls
+## The screens: 14 screens and the shell, 147 controls
 
 The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with `qa/ui/ledger.json`. The ledger is a ratchet in both directions.
 
@@ -150,19 +153,20 @@ The sweep mounts each screen the way the router does, taps every control once ag
 - `screens.ids` - 5 controls
 - `screens.incidents` - 1 control
 - `screens.intel` - 1 control
+- `screens.lab` - 1 control
 - `screens.network` - 8 controls
 - `screens.reports` - 2 controls
 - `screens.scanner` - 12 controls
 - `screens.settings` - 41 controls
 - `screens.vulns` - 2 controls
-- `shell` - 26 controls (rail, window buttons, command box)
+- `shell` - 27 controls (rail, window buttons, command box)
 
 ## The languages: 2
 
 | Language | Packs | Bundled in pubspec.yaml |
 |---|---|---|
-| `ar` | 19 | yes |
-| `en` | 19 | yes |
+| `ar` | 20 | yes |
+| `en` | 20 | yes |
 
 The direction of a language, and its name in its own script, live in `lib/core/i18n/app_i18n.dart`, which the registry test reads; this table is the packs on disk. A language directory that is not listed under `assets:` is not shipped, so the report test fails when the two sets disagree.
 
@@ -268,6 +272,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/guard/mod.rs` | 3 |
 | `engine/src/ids/mod.rs` | 1 |
 | `engine/src/jobs.rs` | 4 |
+| `engine/src/lab.rs` | 1 |
 | `engine/src/lifecycle.rs` | 4 |
 | `engine/src/notify/alert.rs` | 13 |
 | `engine/src/notify/sound.rs` | 3 |
@@ -290,7 +295,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/tests.rs` | 61 |
 | `engine/src/update.rs` | 5 |
 | `engine/src/watchdog.rs` | 5 |
-| **total** | **233** in 29 modules |
+| **total** | **234** in 30 modules |
 
 ## What runs where
 

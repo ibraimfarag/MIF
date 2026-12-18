@@ -275,6 +275,10 @@ mod tests {
                 "relaunches the UI after an update; the handle is dropped",
             ),
             (
+                "src/lab.rs",
+                "starts Windows Sandbox for the Developer Lab; the handle is dropped",
+            ),
+            (
                 "src/notify/toast.rs",
                 "opens a link from a card action; the handle is dropped",
             ),

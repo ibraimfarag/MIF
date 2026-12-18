@@ -16,6 +16,7 @@ mod ids;
 mod hardening;
 mod explorer;
 mod jobs;
+mod lab;
 mod lifecycle;
 mod notify;
 mod privileged;
@@ -35,7 +36,7 @@ use tracing_subscriber::FmtSubscriber;
 
 #[derive(Parser)]
 #[command(name = "mics-engine")]
-#[command(about = "MI CS Engine - Backend for Cybersecurity Command Center", long_about = None)]
+#[command(about = "MICS Engine - Machine Intel Cyber Security", long_about = None)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Commands>,

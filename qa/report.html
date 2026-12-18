@@ -39,31 +39,31 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   <tbody>
     <tr>
       <td>JSON-RPC methods</td>
-      <td>73 rows in <code>qa&#47;methods.json</code></td>
-      <td>73 dispatched by <code>engine&#47;src&#47;dispatcher.rs</code></td>
+      <td>75 rows in <code>qa&#47;methods.json</code></td>
+      <td>75 dispatched by <code>engine&#47;src&#47;dispatcher.rs</code></td>
       <td><code>test&#47;qa_registry_test.dart</code></td>
     </tr>
     <tr>
       <td>Contract cases</td>
-      <td>73 declared in the registry, 16 classified not to run</td>
+      <td>74 declared in the registry, 17 classified not to run</td>
       <td>every method has a case that runs here, or a recorded reason; the harness adds its own scenarios</td>
       <td><code>engine.contract</code>, <code>qa&#47;contract.dart</code></td>
     </tr>
     <tr>
       <td>Screens</td>
-      <td>13 screens, 1 surface and the shell</td>
+      <td>14 screens, 1 surface and the shell</td>
       <td>every screen swept, <code>qa&#47;ui&#47;ledger.json</code> agrees</td>
       <td><code>test&#47;ui_screens_test.dart</code></td>
     </tr>
     <tr>
       <td>Controls</td>
-      <td>145 in the ledger</td>
+      <td>147 in the ledger</td>
       <td>the sweep fails when a control appears or disappears unannounced</td>
       <td><code>qa&#47;ui&#47;harness.dart</code>, <code>qa&#47;ui&#47;ledger.dart</code></td>
     </tr>
     <tr>
       <td>Languages</td>
-      <td>2 languages, 38 packs</td>
+      <td>2 languages, 40 packs</td>
       <td>each language is bundled and parity-checked against the others</td>
       <td><code>test&#47;lang_registry_test.dart</code>, <code>test&#47;i18n_parity_test.dart</code></td>
     </tr>
@@ -87,8 +87,8 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Engine tests</td>
-      <td>29 modules</td>
-      <td>233 declared cases</td>
+      <td>30 modules</td>
+      <td>234 declared cases</td>
       <td><code>engine.test</code> step</td>
     </tr>
     <tr>
@@ -105,7 +105,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
   </tbody>
 </table>
-<h2>The pipe: 73 methods</h2>
+<h2>The pipe: 75 methods</h2>
 <p>The UI speaks JSON-RPC and nothing else, so this is the product&#39;s whole public surface. Cases are the rows of <code>qa&#47;methods.json</code> that make the harness call the engine; a method with none must carry a recorded reason instead.</p>
 <table>
   <thead><tr>
@@ -123,9 +123,9 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>mutating</code></td>
-      <td class="num">23</td>
+      <td class="num">24</td>
       <td class="num">13</td>
-      <td class="num">10</td>
+      <td class="num">11</td>
     </tr>
     <tr>
       <td><code>network</code></td>
@@ -141,8 +141,8 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>read</code></td>
-      <td class="num">26</td>
-      <td class="num">26</td>
+      <td class="num">27</td>
+      <td class="num">27</td>
       <td class="num">0</td>
     </tr>
     <tr>
@@ -439,6 +439,18 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td></td>
     </tr>
     <tr>
+      <td><code>lab.open</code></td>
+      <td><code>mutating</code></td>
+      <td class="num">0</td>
+      <td>yes</td>
+    </tr>
+    <tr>
+      <td><code>lab.status</code></td>
+      <td><code>read</code></td>
+      <td class="num">1</td>
+      <td></td>
+    </tr>
+    <tr>
       <td><code>net.connections</code></td>
       <td><code>read</code></td>
       <td class="num">1</td>
@@ -602,7 +614,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
   </tbody>
 </table>
-<h3>The 16 methods that are classified not to run</h3>
+<h3>The 17 methods that are classified not to run</h3>
 <p>Each of these is a recorded decision, not a gap: the class decides what the harness may do on the machine it is protecting, and the reason says what would have to change for the row to run. The report test refuses a reason shorter than 20 characters, so &quot;n&#47;a&quot; cannot pass as one.</p>
 <table>
   <thead><tr>
@@ -652,6 +664,11 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>removes the privileged helper service</td>
     </tr>
     <tr>
+      <td><code>lab.open</code></td>
+      <td><code>mutating</code></td>
+      <td>starts Windows Sandbox with the sample</td>
+    </tr>
+    <tr>
       <td><code>notify.test</code></td>
       <td><code>desktop</code></td>
       <td>raises a real Windows toast on this machine</td>
@@ -693,7 +710,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
   </tbody>
 </table>
-<h2>The screens: 13 screens and the shell, 145 controls</h2>
+<h2>The screens: 14 screens and the shell, 147 controls</h2>
 <p>The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with <code>qa&#47;ui&#47;ledger.json</code>. The ledger is a ratchet in both directions.</p>
 <ul>
   <li><code>screens.audit</code> - 4 controls</li>
@@ -704,12 +721,13 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   <li><code>screens.ids</code> - 5 controls</li>
   <li><code>screens.incidents</code> - 1 control</li>
   <li><code>screens.intel</code> - 1 control</li>
+  <li><code>screens.lab</code> - 1 control</li>
   <li><code>screens.network</code> - 8 controls</li>
   <li><code>screens.reports</code> - 2 controls</li>
   <li><code>screens.scanner</code> - 12 controls</li>
   <li><code>screens.settings</code> - 41 controls</li>
   <li><code>screens.vulns</code> - 2 controls</li>
-  <li><code>shell</code> - 26 controls (rail, window buttons, command box)</li>
+  <li><code>shell</code> - 27 controls (rail, window buttons, command box)</li>
 </ul>
 <h2>The languages: 2</h2>
 <table>
@@ -721,12 +739,12 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   <tbody>
     <tr>
       <td><code>ar</code></td>
-      <td class="num">19</td>
+      <td class="num">20</td>
       <td>yes</td>
     </tr>
     <tr>
       <td><code>en</code></td>
-      <td class="num">19</td>
+      <td class="num">20</td>
       <td>yes</td>
     </tr>
   </tbody>
@@ -1137,6 +1155,10 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>4</td>
     </tr>
     <tr>
+      <td><code>engine&#47;src&#47;lab.rs</code></td>
+      <td>1</td>
+    </tr>
+    <tr>
       <td><code>engine&#47;src&#47;lifecycle.rs</code></td>
       <td>4</td>
     </tr>
@@ -1226,7 +1248,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>**total**</td>
-      <td>**233** in 29 modules</td>
+      <td>**234** in 30 modules</td>
     </tr>
   </tbody>
 </table>

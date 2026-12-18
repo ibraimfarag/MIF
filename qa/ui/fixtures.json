@@ -389,6 +389,12 @@
         "muted": false
       }
     ],
+    "lab.status": {
+      "available": false,
+      "sandbox_exe": "C:/Windows/System32/WindowsSandbox.exe",
+      "network": "disabled",
+      "mapped_read_only": true
+    },
     "report.export": {
       "path": "C:/Users/qa/AppData/Local/MICS/reports/report-20261101.md",
       "bytes": 4096

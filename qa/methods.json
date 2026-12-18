@@ -428,6 +428,19 @@
       "note": "The tamper watch (D-044) compares the record of what MI CS wrote against the machine: state is guarded / tampered / clear / unrecorded, and unknown when neither this process nor the helper may read the BFE. It raises a HIGH guard event only on a tamper."
     },
     {
+      "method": "lab.status",
+      "class": "read",
+      "params": null,
+      "expect": "object",
+      "note": "Developer Lab: reports whether WindowsSandbox.exe exists on this machine; availability is never guessed from the edition."
+    },
+    {
+      "method": "lab.open",
+      "class": "mutating",
+      "skip": "starts Windows Sandbox with the sample",
+      "note": "Generates a network-off .wsb with the sample folder mapped read-only, writes a hash report, and starts Windows Sandbox. Refuses honestly when Sandbox is absent."
+    },
+    {
       "method": "report.export",
       "class": "sandbox",
       "params": null,
