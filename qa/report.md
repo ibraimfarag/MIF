@@ -20,7 +20,7 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
 | Dart tests | 43 files | 244 declared cases (a floor: loops add more at run time) | `flutter.test` step |
-| Engine tests | 28 modules | 225 declared cases | `engine.test` step |
+| Engine tests | 29 modules | 229 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
 
@@ -265,6 +265,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/firewall/watch.rs` | 10 |
 | `engine/src/firewall/wfp.rs` | 10 |
 | `engine/src/guard/canary.rs` | 6 |
+| `engine/src/guard/mod.rs` | 3 |
 | `engine/src/ids/mod.rs` | 1 |
 | `engine/src/jobs.rs` | 4 |
 | `engine/src/lifecycle.rs` | 4 |
@@ -287,9 +288,9 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/selfcheck.rs` | 10 |
 | `engine/src/settings.rs` | 10 |
 | `engine/src/tests.rs` | 61 |
-| `engine/src/update.rs` | 4 |
+| `engine/src/update.rs` | 5 |
 | `engine/src/watchdog.rs` | 5 |
-| **total** | **225** in 28 modules |
+| **total** | **229** in 29 modules |
 
 ## What runs where
 

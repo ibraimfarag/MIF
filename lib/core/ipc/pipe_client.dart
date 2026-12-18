@@ -192,7 +192,7 @@ bool _serverIsEngine(int handle) {
     final process = openProcess(0x1000, 0, pid.value);
     if (process == 0) return false;
     try {
-      if (imageName(process, 0, buffer, size) == 0) return false;
+      if (imageName(process, 0, buffer.cast<Utf16>(), size) == 0) return false;
       final path =
           String.fromCharCodes(buffer.asTypedList(size.value)).toLowerCase();
       return path.endsWith(r'\mics-engine.exe');
