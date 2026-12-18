@@ -1028,16 +1028,8 @@ impl Dispatcher {
                         "desktop notifications are turned off in Settings",
                     );
                 }
-                match crate::notify::toast::show_toast(
-                    crate::notify::alert::text("test.title"),
-                    crate::notify::alert::text("test.body"),
-                ) {
-                    Ok(()) => Some(json!({"status": "sent"})),
-                    Err(e) => {
-                        error!("notify.test: {e:#}");
-                        return detailed_error(req, "notify.test", e);
-                    }
-                }
+                crate::notify::alert::show_test();
+                Some(json!({"status": "sent"}))
             }
             "hardening.list" => Some(json!(crate::hardening::list_actions())),
             "hardening.apply" => {

@@ -265,6 +265,7 @@ class HelperCardState extends ConsumerState<HelperCard> {
   String helperStateKey(HelperStatus status) {
     if (status.usable) return 'ready';
     if (status.reachable) return 'unelevated';
+    if (status.installed && status.running) return 'not_answering';
     if (status.installed) return 'not_running';
     return 'missing';
   }
@@ -275,6 +276,7 @@ class HelperCardState extends ConsumerState<HelperCard> {
     final done = context.tr(
       install ? 'helper.installDone' : 'helper.removeDone',
     );
+    final failed = context.tr('helper.failed');
     setState(() => _busy = true);
     try {
       if (install) {
@@ -284,7 +286,7 @@ class HelperCardState extends ConsumerState<HelperCard> {
       }
       showSettingsSnack(messenger, done);
     } catch (e) {
-      showSettingsSnack(messenger, '$e', error: true);
+      showSettingsSnack(messenger, failed, error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

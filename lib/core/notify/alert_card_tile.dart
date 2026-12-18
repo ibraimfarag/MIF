@@ -137,6 +137,8 @@ class AlertCardTile extends StatelessWidget {
                             Text(
                               card.title,
                               style: context.textTheme.titleLarge,
+                              maxLines: 2,
+                              softWrap: true,
                             ),
                             if (bugId != null) ...[
                               AppSpace.gapXs,

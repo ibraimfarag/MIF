@@ -452,8 +452,16 @@ fn sid_to_string(sid: PSID) -> Result<String> {
 }
 
 fn same_path(left: &Path, right: &Path) -> bool {
-    left.to_string_lossy()
-        .eq_ignore_ascii_case(&right.to_string_lossy())
+    fn normalise(path: &Path) -> String {
+        let text = path.to_string_lossy().replace('/', "\\");
+        // QueryFullProcessImageNameW may spell a local path with the
+        // extended-length prefix while current_exe() does not; they are
+        // the same file and must compare equal.
+        let text = text.strip_prefix(r"\\?\UNC\").map(|rest| format!(r"\\{rest}"))
+            .unwrap_or_else(|| text.strip_prefix(r"\\?\").unwrap_or(&text).to_string());
+        text.to_ascii_lowercase()
+    }
+    normalise(left) == normalise(right)
 }
 
 #[cfg(test)]

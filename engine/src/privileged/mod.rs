@@ -65,6 +65,7 @@ pub struct HelperStatus {
     /// True when that program is gone, so the registration cannot work.
     pub stale: bool,
     pub reachable: bool,
+    pub probe_error: Option<String>,
     pub version: Option<String>,
     pub elevated: bool,
     pub pipe: String,
@@ -74,7 +75,9 @@ pub struct HelperStatus {
 
 pub fn status() -> HelperStatus {
     let state = service::query();
-    let probe = server::probe();
+    let probe_result = server::probe_result();
+    let probe_error = probe_result.as_ref().err().map(|e| format!("{e:#}"));
+    let probe = probe_result.ok();
     HelperStatus {
         service: SERVICE_NAME.to_string(),
         installed: state.installed,
@@ -83,6 +86,7 @@ pub fn status() -> HelperStatus {
         bin_path: state.binary,
         stale: state.binary_missing,
         reachable: probe.is_some(),
+        probe_error,
         version: probe.as_ref().map(|p| p.version.clone()),
         elevated: probe.as_ref().map(|p| p.elevated).unwrap_or(false),
         pipe: ops::pipe_name(),
@@ -232,17 +236,11 @@ fn wait_until_reachable() -> Result<HelperStatus> {
     // refused at the access check and this probe fails for a helper that is
     // running perfectly. Naming the level turns "not answering" into something a
     // user can act on (`docs/TODO.md` trap 21).
-    let integrity = crate::platform::windows::integrity::current()
-        .map(crate::platform::windows::integrity::name)
-        .unwrap_or("unknown");
     bail!(
-        "the privileged helper is installed but not answering (state={}, reachable={}, this process \
-         runs at {} integrity). The helper is LocalSystem and only clients at Medium or above may \
-         open its pipe: start MI CS from its installed folder (%LOCALAPPDATA%\\MI CS) — a build \
-         started out of a Low-integrity folder (a web root, a sandbox output dir) cannot reach it",
+        "the helper service is {} but the engine could not reach it: {}. \
+         Press Repair once more; if it keeps happening, send this message with a bug report",
         state.state,
-        state.reachable,
-        integrity
+        state.probe_error.as_deref().unwrap_or("no answer on the helper pipe")
     )
 }
 

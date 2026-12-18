@@ -367,9 +367,15 @@ pub struct HelperVersion {
 
 /// Asks a running helper for its version. `None` means "not answering".
 pub fn probe() -> Option<HelperVersion> {
-    let value = super::call(&Op::Version).ok()?;
-    Some(HelperVersion {
-        version: value.get("version")?.as_str()?.to_string(),
+    probe_result().ok()
+}
+
+/// Like `probe`, but keeps the reason: "not answering" alone sent users
+/// chasing integrity levels when the real cause was something else.
+pub fn probe_result() -> Result<HelperVersion> {
+    let value = super::call(&Op::Version)?;
+    Ok(HelperVersion {
+        version: value.get("version").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
         elevated: value.get("elevated").and_then(|v| v.as_bool()).unwrap_or(false),
     })
 }

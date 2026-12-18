@@ -19,7 +19,6 @@
 //! Copy is chosen by `settings.lang`, because the card is user-facing: the
 //! engine writes it, but the reader is the person in front of the screen.
 
-use crate::notify::toast;
 use crate::settings;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -89,23 +88,21 @@ fn show(
     actions: &[&str],
     quarantine: Option<String>,
 ) -> bool {
-    if decide_in_app(severity, settings::current().quiet()) {
+    // Custom desktop card only: the Windows native toast is disabled
+    // entirely, so one event never produces two notifications.
+    let _ = (actions, quarantine);
+    if decide_in_app(severity, settings::current().quiet()) && allowed(severity) {
         push(card(kind, severity, title, body, detail));
-    }
-    if !allowed(severity) {
+        tracing::info!("alert shown ({severity}): {title}");
+        true
+    } else {
         tracing::debug!("alert suppressed ({severity}): {title}");
-        return false;
+        false
     }
-    match toast::show_toast_for_file(title, body, detail, actions, quarantine) {
-        Ok(()) => {
-            tracing::info!("alert shown ({severity}): {title}");
-            true
-        }
-        Err(e) => {
-            tracing::warn!("alert FAILED ({severity}): {title}: {e:#}");
-            false
-        }
-    }
+}
+
+pub fn show_test() {
+    push(card("test", "medium", text("test.title"), text("test.body"), None));
 }
 
 // ---------- in-app cards (D-024) ----------

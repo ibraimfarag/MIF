@@ -120,6 +120,7 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
         await windowManager.setAlwaysOnTop(true);
         await windowManager.setSkipTaskbar(true);
         await windowManager.setBackgroundColor(Colors.transparent);
+        await windowManager.setAsFrameless();
         // Deliberately no show(): the window appears when the first
         // stack arrives, already sized and placed, never as an empty
         // panel looking for something to say.
@@ -183,14 +184,23 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
     if (!mounted) return;
     if (_cards.isEmpty) {
       _entrance?.cancel();
+      if (_shown) {
+        for (var step = 1; step <= 8; step++) {
+          await _safe(() => windowManager.setOpacity(1 - step / 8));
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        }
+      }
       _shown = false;
       _placedSize = null;
       await _safe(windowManager.hide);
+      await _safe(() => windowManager.setOpacity(1));
       return;
     }
     final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    final size = Size(alertWindowWidth, box.size.height);
+    // Safety air: fonts/DPI can grow the card a line after measuring;
+    // without it the title was clipped at the window's top edge.
+    final size = Size(alertWindowWidth, box.size.height + 28);
     final workArea = await _readWorkArea();
     if (!mounted || _cards.isEmpty) return;
     final capped = Size(
@@ -291,10 +301,10 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
               return KeyEventResult.ignored;
             },
             child: Align(
-              alignment: Alignment.bottomCenter,
+              alignment: Alignment.topCenter,
               child: OverflowBox(
                 maxHeight: double.infinity,
-                alignment: Alignment.bottomCenter,
+                alignment: Alignment.topCenter,
                 child: Container(
                 key: _stackKey,
                 width: alertWindowWidth,
