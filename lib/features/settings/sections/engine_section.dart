@@ -172,13 +172,22 @@ class EngineFailureLine extends StatelessWidget {
                 context.tr('settings.engine.lastError'),
                 color: AppColors.red,
               ),
-              AppSpace.gapXs,
-              SelectableText(
-                reason,
-                style: AppTheme.mono(
-                  size: AppTypography.caption,
-                  color: AppColors.muted,
-                ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                title: AppText.caption(context.tr('settings.engine.details')),
+                children: <Widget>[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SelectableText(
+                      reason,
+                      style: AppTheme.mono(
+                        size: AppTypography.caption,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -244,7 +253,11 @@ class HelperCardState extends ConsumerState<HelperCard> {
           spacing: AppSpace.md,
           children: <Widget>[
             AppButton.primary(
-              context.tr(status.installed ? 'helper.repair' : 'helper.install'),
+              context.tr(
+                status.installed || status.state == 'unknown'
+                    ? 'helper.repair'
+                    : 'helper.install',
+              ),
               icon: Icons.admin_panel_settings_outlined,
               busy: _busy,
               onPressed: () => _run(install: true),
@@ -264,6 +277,8 @@ class HelperCardState extends ConsumerState<HelperCard> {
   /// Maps the engine's service state onto a translation key.
   String helperStateKey(HelperStatus status) {
     if (status.usable) return 'ready';
+    // No answer from the engine yet: never claim the helper is missing.
+    if (status.state == 'unknown') return 'unknown';
     if (status.reachable) return 'unelevated';
     if (status.installed && status.running) return 'not_answering';
     if (status.installed) return 'not_running';

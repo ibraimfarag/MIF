@@ -6,6 +6,7 @@
   "helper.removeDone": "تمت إزالة الخدمة ذات الصلاحيات",
   "helper.repair": "إصلاح (موافقة واحدة)",
   "helper.state.missing": "غير مثبتة",
+  "helper.state.unknown": "جارٍ التحقق...",
   "helper.state.not_answering": "تعمل لكن لا ترد",
   "helper.failed": "تعذّر الوصول إلى الخدمة. اضغط إصلاح ووافق على نافذة ويندوز.",
   "helper.state.not_running": "مثبتة لكن متوقفة",

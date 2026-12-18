@@ -611,17 +611,16 @@ void main() {
       const SettingsScreen(section: 'engine'),
       engine: _RefusingEngine(),
     );
+    // The plain sentence is the main UI; the raw engine log is one tap away
+    // under Technical details, never dumped on the screen by default.
+    expect(find.text(_RefusingEngine.refusal), findsNothing);
+    expect(find.textContaining('The engine could not start'), findsOneWidget);
+    await tester.tap(find.text('Technical details'));
+    await tester.pumpAndSettle();
     expect(
       find.text(_RefusingEngine.refusal),
       findsOneWidget,
-      reason:
-          'the engine said why it would not start and the app did not '
-          'show it',
-    );
-    expect(
-      find.text('Why it would not start'),
-      findsOneWidget,
-      reason: 'the reason is on screen with no label saying what it is',
+      reason: 'the raw reason is not reachable under details',
     );
   });
 

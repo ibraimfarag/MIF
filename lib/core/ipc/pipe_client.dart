@@ -183,6 +183,8 @@ bool _serverIsEngine(int handle) {
       'QueryFullProcessImageNameW');
   final closeHandle = kernel32
       .lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
+  final getLastError =
+      kernel32.lookupFunction<Uint32 Function(), int Function()>('GetLastError');
   final pid = malloc<Uint32>();
   final buffer = malloc<Uint16>(1024);
   final size = malloc<Uint32>()..value = 1024;
@@ -190,9 +192,18 @@ bool _serverIsEngine(int handle) {
     if (serverPid(handle, pid) == 0 || pid.value == 0) return false;
     // PROCESS_QUERY_LIMITED_INFORMATION
     final process = openProcess(0x1000, 0, pid.value);
-    if (process == 0) return false;
+    if (process == 0) {
+      // The boot watchdog engine runs as LocalSystem in session 0: a medium
+      // UI cannot open it to read its image name. Access denied here means
+      // the server is more privileged than this app, which a same-or-lower
+      // integrity squatter cannot fake (its process would open and be
+      // rejected by name below), so attach to it.
+      return getLastError() == _errorAccessDenied;
+    }
     try {
-      if (imageName(process, 0, buffer.cast<Utf16>(), size) == 0) return false;
+      if (imageName(process, 0, buffer.cast<Utf16>(), size) == 0) {
+        return getLastError() == _errorAccessDenied;
+      }
       final path =
           String.fromCharCodes(buffer.asTypedList(size.value)).toLowerCase();
       return path.endsWith(r'\mics-engine.exe');

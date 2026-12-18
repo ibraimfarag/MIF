@@ -6,6 +6,7 @@
   "helper.removeDone": "Privileged helper removed",
   "helper.repair": "Repair (one prompt)",
   "helper.state.missing": "not installed",
+  "helper.state.unknown": "checking...",
   "helper.state.not_answering": "running, but not answering",
   "helper.failed": "The helper could not be reached. Press Repair and approve the Windows prompt.",
   "helper.state.not_running": "installed, not running",
