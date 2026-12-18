@@ -741,6 +741,11 @@ mod tests {
             "cmd /c del C:\\Windows\\System32\\config\\SAM",
             "powershell -NoProfile -EncodedCommand ZQBjAGgAbwA=",
             "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Services\\evil\" /v Start /t REG_SZ /d x /f",
+            // A well-shaped DWORD write to a key no snapshot records is still
+            // refused: rollback restores recorded values, it is not a general
+            // HKLM write primitive.
+            "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" /v ConsentPromptBehaviorAdmin /t REG_DWORD /d 0 /f",
+            "reg delete \"HKLM\\SYSTEM\\CurrentControlSet\\Services\\mrxsmb10\" /v ImagePath /f",
             "reg add \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v x /t REG_DWORD /d 1 /f",
             "reg add \"HKLM\\SYSTEM\\..\\..\\evil\" /v Start /t REG_DWORD /d 1 /f",
             "Set-MpPreference -PUAProtection Enabled; cmd /c calc",

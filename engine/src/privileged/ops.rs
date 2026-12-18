@@ -354,11 +354,9 @@ fn is_allowed_rollback_command(command: &str) -> bool {
             return false;
         };
         return kind.eq_ignore_ascii_case("REG_DWORD")
-            && !name.is_empty()
-            && !data.is_empty()
-            && data.chars().all(|c| c.is_ascii_digit())
+            && data.parse::<u32>().is_ok()
             && tail == "/f"
-            && is_hklm_key(&key);
+            && is_snapshot_value(&key, name);
     }
     if let Some(rest) = command.strip_prefix("reg delete ") {
         let Some((key, tail)) = quoted_key(rest) else {
@@ -367,7 +365,7 @@ fn is_allowed_rollback_command(command: &str) -> bool {
         let Some((name, tail)) = token_after(tail, "/v ") else {
             return false;
         };
-        return !name.is_empty() && tail == "/f" && is_hklm_key(&key);
+        return tail == "/f" && is_snapshot_value(&key, name);
     }
     if let Some(rest) = command.strip_prefix("Set-SmbServerConfiguration -EnableSMB1Protocol ")
     {
@@ -395,8 +393,33 @@ fn quoted_key(text: &str) -> Option<(String, &str)> {
     Some((key.trim().to_string(), tail.trim_start()))
 }
 
-fn is_hklm_key(key: &str) -> bool {
-    key.starts_with("HKLM\\") && !key.contains("..") && !key.contains('/')
+/// The exact key/value pairs `hardening::snapshot_current` can emit. A
+/// rollback is a restore of one of those, never a general HKLM DWORD
+/// write: "any key under HKLM" let a caller who reached the helper set
+/// values no snapshot ever recorded.
+fn is_snapshot_value(key: &str, name: &str) -> bool {
+    const PAIRS: &[(&str, &str)] = &[
+        (
+            r"HKLM\SYSTEM\CurrentControlSet\Services\mrxsmb10",
+            "Start",
+        ),
+        (
+            r"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server",
+            "fDenyTSConnections",
+        ),
+        (
+            r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+            "EnableLUA",
+        ),
+        (
+            r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+            "PromptOnSecureDesktop",
+        ),
+        (r"HKLM\SOFTWARE\Microsoft\Windows Defender", "PUAProtection"),
+    ];
+    PAIRS
+        .iter()
+        .any(|(k, n)| k.eq_ignore_ascii_case(key) && n.eq_ignore_ascii_case(name))
 }
 
 /// `tail` must start with `flag` and then one whitespace-delimited token;

@@ -1681,6 +1681,19 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 
 ### Done log (append only)
 
+- **The four High findings from the 2026-12-18 security review are closed — 2026-12-18**
+  - Quarantine blob ids must be SHA-256 hex before any path join; restore uses
+    checked trailer arithmetic and `create_new`, never overwriting (`ff9d62f`).
+  - Domains are validated as hostnames before the managed hosts section, and
+    the helper accepts only null-address block entries inside exactly one
+    managed section (`0133c06`).
+  - Below Medium integrity the engine pipe serves an explicit read-only method
+    list unless the caller proves it is this product (`f9188d5`).
+  - The helper proves the engine by certificate (signed) or by being this
+    image/beside it (unsigned), never by file name alone; hardening rollback
+    is allow-listed to the exact key/value pairs snapshots emit.
+  - 0.2.0 is rebuilt from this tree before any publish; publish stays human.
+
 - **The ring is grabbable, the tray surface keeps its focus, and the pending tree lands — 2026-12-18**
   - **What was pending.** Eight modified files from 2026-11-30 (D-071/D-072 work) sat uncommitted
     on top of `2d80b56`, with the D-071 decision entry itself missing — the code cited a decision

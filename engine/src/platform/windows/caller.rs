@@ -84,17 +84,55 @@ pub fn is_engine_image(path: &Path) -> bool {
         .is_some_and(|name| name.eq_ignore_ascii_case(ENGINE_IMAGE))
 }
 
-/// True when `path` is a client this helper serves.
+/// True when `path` is the engine this helper serves, proved by identity
+/// rather than by name alone. A file name is a thing any same-user process
+/// can type: renaming malware to `mics-engine.exe` must not drive a
+/// LocalSystem helper.
 ///
-/// The engine image by name is always allowed. `allowed` (the `MICS_ENGINE_PATH`
-/// the installer records) adds one more trusted client Ã¢â‚¬â€ which is how the
-/// verification scripts speak the protocol themselves, and how a differently named
-/// build can be named instead of loosening the check for everyone.
-pub fn is_authorised(path: &Path, allowed: Option<&Path>) -> bool {
-    if is_engine_image(path) {
+/// - `allowed` (the `MICS_ENGINE_PATH` hook) names one exact client, which
+///   is how the verification scripts speak the protocol themselves.
+/// - When this helper is signed, the caller must carry the same
+///   certificate - the answer a rename cannot borrow.
+/// - Unsigned (a development build), the caller must be this very image or
+///   the engine beside it: the service binary and the engine are the same
+///   file in the same install folder.
+pub fn is_authorised(
+    path: &Path,
+    allowed: Option<&Path>,
+    own_exe: Option<&Path>,
+    our_signer: Option<&str>,
+    their_signer: Option<&str>,
+) -> bool {
+    if allowed.is_some_and(|expected| same_path(path, expected)) {
         return true;
     }
-    allowed.is_some_and(|expected| same_path(path, expected))
+    if our_signer.is_some() {
+        return super::signature::same_signer(our_signer, their_signer);
+    }
+    match own_exe {
+        Some(own) => {
+            same_path(path, own)
+                || (is_engine_image(path)
+                    && path.parent().is_some_and(|dir| {
+                        own.parent().is_some_and(|own_dir| same_path(dir, own_dir))
+                    }))
+        }
+        None => false,
+    }
+}
+
+/// [`is_authorised`] with this process's own image and both certificates
+/// read from disk.
+pub fn engine_identity_ok(image: &Path) -> bool {
+    let own = std::env::current_exe().ok();
+    let their_signer = super::signature::embedded_signer_thumbprint(image);
+    is_authorised(
+        image,
+        configured_engine_path().as_deref(),
+        own.as_deref(),
+        super::signature::own_thumbprint(),
+        their_signer.as_deref(),
+    )
 }
 
 /// The engine path the installer recorded, if any. `MICS_ENGINE_PATH` is the same
@@ -162,8 +200,8 @@ pub fn handover_allowed(image: &Path) -> bool {
 
 /// Decides one connection. `installer_sid` is the account recorded at install time;
 /// `None` means this machine has no record yet and the image check stands alone.
-pub fn judge(caller: &Caller, allowed: Option<&Path>, installer_sid: Option<&str>) -> Verdict {
-    if !is_authorised(&caller.image, allowed) {
+pub fn judge(caller: &Caller, identity_ok: bool, installer_sid: Option<&str>) -> Verdict {
+    if !identity_ok {
         return Verdict::NotTheEngine;
     }
     match (installer_sid, caller.sid.as_deref()) {
@@ -456,27 +494,64 @@ mod tests {
     }
 
     #[test]
-    fn a_configured_engine_path_adds_one_trusted_client() {
-        let engine = Path::new(r"C:\Users\x\AppData\Local\MI CS\mics-engine.exe");
-        // The engine is allowed by name whether or not a path is configured.
-        assert!(is_authorised(
-            Path::new(r"c:\users\X\appdata\local\mi cs\MICS-ENGINE.EXE"),
+    fn the_engine_is_proved_by_identity_not_by_name() {
+        let own = Path::new(r"C:\Program Files\MI CS\mics-engine.exe");
+        let ours = "6A1B0D9C4E77B3F2A5C8E10D3F6B92A4C7E018B5";
+        let theirs = "1C4E9A2B7D0F3E8A5B1C6D2E9F4A7B3C8D0E5F19";
+
+        // Signed helper: same certificate passes wherever the copy sits,
+        // a renamed stranger with the right name and no (or another)
+        // certificate does not.
+        assert!(is_authorised(own, None, Some(own), Some(ours), Some(ours)));
+        assert!(!is_authorised(
+            Path::new(r"C:\Users\x\Downloads\mics-engine.exe"),
+            None,
+            Some(own),
+            Some(ours),
             None
         ));
-        assert!(is_authorised(engine, Some(engine)));
+        assert!(!is_authorised(
+            Path::new(r"C:\Users\x\Downloads\mics-engine.exe"),
+            None,
+            Some(own),
+            Some(ours),
+            Some(theirs)
+        ));
 
-        // A tool that is not the engine is refused until it is named...
+        // Unsigned helper: this image, or the engine beside it — not a
+        // same-named file in a folder the user can write to.
+        assert!(is_authorised(own, None, Some(own), None, None));
+        assert!(!is_authorised(
+            Path::new(r"C:\Users\x\Downloads\mics-engine.exe"),
+            None,
+            Some(own),
+            None,
+            None
+        ));
+        assert!(!is_authorised(
+            Path::new(r"C:\Program Files\MI CS\evil.exe"),
+            None,
+            Some(own),
+            None,
+            None
+        ));
+
+        // The configured path names one exact client (the scripts), and
+        // naming it does not name another.
         let script_host = Path::new(r"C:\Program Files\PowerShell\7\pwsh.exe");
-        assert!(!is_authorised(script_host, None));
-        // ...and a differently cased copy of that same path is accepted once it is.
         assert!(is_authorised(
             Path::new(r"c:\program files\powershell\7\PWSH.EXE"),
-            Some(script_host)
+            Some(script_host),
+            Some(own),
+            Some(ours),
+            None
         ));
-        // Naming one client does not name another.
         assert!(!is_authorised(
             Path::new(r"C:\Windows\System32\cmd.exe"),
-            Some(script_host)
+            Some(script_host),
+            Some(own),
+            Some(ours),
+            None
         ));
     }
 
@@ -487,7 +562,7 @@ mod tests {
 
         // The installing user: the engine image and the installer SID.
         assert_eq!(
-            judge(&caller(engine, Some(installer)), None, Some(installer)),
+            judge(&caller(engine, Some(installer)), true, Some(installer)),
             Verdict::Allowed
         );
         // A *different* user who copied the engine: the image passes, the SID does
@@ -495,7 +570,7 @@ mod tests {
         assert_eq!(
             judge(
                 &caller(engine, Some("S-1-5-21-9-9-9-1002")),
-                None,
+                true,
                 Some(installer)
             ),
             Verdict::NotTheInstaller("S-1-5-21-9-9-9-1002".into())
@@ -504,7 +579,7 @@ mod tests {
         assert_eq!(
             judge(
                 &caller(engine, Some("s-1-5-21-1-2-3-1001")),
-                None,
+                true,
                 Some(installer)
             ),
             Verdict::Allowed
@@ -513,19 +588,19 @@ mod tests {
         assert_eq!(
             judge(
                 &caller(r"C:\Tools\evil.exe", Some(installer)),
-                None,
+                false,
                 Some(installer)
             ),
             Verdict::NotTheEngine
         );
         // No record yet (portable / console helper): the image check stands alone.
         assert_eq!(
-            judge(&caller(engine, Some("S-1-5-21-9-9-9-1002")), None, None),
+            judge(&caller(engine, Some("S-1-5-21-9-9-9-1002")), true, None),
             Verdict::Allowed
         );
         // An unreadable SID is not treated as a different user.
         assert_eq!(
-            judge(&caller(engine, None), None, Some(installer)),
+            judge(&caller(engine, None), true, Some(installer)),
             Verdict::Allowed
         );
     }
@@ -540,9 +615,7 @@ mod tests {
         let installed_by_admin = "S-1-5-21-3077485881-3661871218-4154919024-500";
 
         assert_eq!(
-            judge(
-                &admin_caller(engine, installed_by_admin),
-                None,
+            judge(&admin_caller(engine, installed_by_admin), true,
                 Some(BUILTIN_ADMINISTRATORS)
             ),
             Verdict::Allowed
@@ -552,7 +625,7 @@ mod tests {
         assert_eq!(
             judge(
                 &caller(engine, Some(installed_by_admin)),
-                None,
+                true,
                 Some(BUILTIN_ADMINISTRATORS)
             ),
             Verdict::NotTheInstaller(installed_by_admin.to_string())
@@ -561,16 +634,14 @@ mod tests {
         assert_eq!(
             judge(
                 &caller(engine, Some("S-1-5-21-9-9-9-1002")),
-                None,
+                true,
                 Some(BUILTIN_ADMINISTRATORS)
             ),
             Verdict::NotTheInstaller("S-1-5-21-9-9-9-1002".to_string())
         );
         // And a user record is never satisfied by an administrator token.
         assert_eq!(
-            judge(
-                &admin_caller(engine, installed_by_admin),
-                None,
+            judge(&admin_caller(engine, installed_by_admin), true,
                 Some("S-1-5-21-1-2-3-1001")
             ),
             Verdict::NotTheInstaller(installed_by_admin.to_string())

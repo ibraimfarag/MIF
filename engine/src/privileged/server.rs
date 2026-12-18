@@ -104,7 +104,8 @@ async fn handle_client(server: NamedPipeServer) -> Result<()> {
     };
     let refused = match caller {
         Ok(caller) => {
-            let allowed = crate::platform::windows::caller::configured_engine_path();
+            let identity_ok =
+                crate::platform::windows::caller::engine_identity_ok(&caller.image);
             let installer = crate::platform::windows::caller::installer_account();
             if installer.is_none() {
                 warn!(
@@ -113,7 +114,7 @@ async fn handle_client(server: NamedPipeServer) -> Result<()> {
             }
             match crate::platform::windows::caller::judge(
                 &caller,
-                allowed.as_deref(),
+                identity_ok,
                 installer.as_deref(),
             ) {
                 crate::platform::windows::caller::Verdict::Allowed => None,
