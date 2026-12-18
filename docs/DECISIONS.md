@@ -4411,3 +4411,8 @@ centre.
 
 **Supersedes.** D-064 and D-072's menu surface; their borrowing and
 close-restore mechanics stand.
+
+
+## D-075 - Machine Intel Cyber Security (MICS), Developer Lab, launcher (2026-12-18)
+
+The product is **MICS - Machine Intel Cyber Security**, copyright (c) 2026 KullWorks, GPL-3.0-or-later. Display branding changed everywhere a user reads it (app, About, installer, reports, alerts, README); stable internal identifiers stay: certificate CN, firewall/WFP names, pipe and exe names, helper service, registry keys. Engine-down now offers a real Restart engine button in the header and in Quick Control. The Developer Lab screen detects Windows Sandbox honestly (the exe itself), generates a network-off .wsb with the sample folder mapped read-only, writes a SHA-256 report, and refuses clearly when Sandbox is absent - no fake execution. The NSIS launcher is the install/update/repair front door and runs the setup beside it; it downloads nothing. GitHub Actions are SHA-pinned; releases stay draft-only.
