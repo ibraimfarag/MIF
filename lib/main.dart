@@ -16,6 +16,8 @@ import 'package:mics_app/models/alert_card.dart';
 import 'package:mics_app/core/router/app_router.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/window/app_identity.dart';
+import 'package:mics_app/core/update/update_watcher.dart';
+import 'package:mics_app/core/window/quick_control_window.dart';
 import 'package:mics_app/core/window/tray_panel.dart';
 import 'package:mics_app/core/window/window_corners.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -27,6 +29,12 @@ void main(List<String> args) {
   // the app itself to show the alert stack in its own topmost window at
   // the screen corner. It is a guest — no engine, no tray, no handover
   // — and it ends when the app that started it closes the pipe.
+  if (args.contains(quickControlWindowArg)) {
+    windowManager.ensureInitialized().then((_) {
+      runApp(const ProviderScope(child: QuickControlWindowApp()));
+    });
+    return;
+  }
   if (args.contains(alertWindowArg)) {
     windowManager.ensureInitialized().then((_) {
       runApp(const AlertWindowApp());
@@ -271,6 +279,7 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     final ipc = ref.read(engineIpcProvider);
     // Start the sound router once: it maps engine events to cues (D-004).
     ref.read(soundRouterProvider);
+    ref.read(updateWatcherProvider);
     ref.listenManual(settingsProvider, (prev, next) {
       final s = next.value;
       if (s != null) ipc.spawnEnv = s.engineEnv();

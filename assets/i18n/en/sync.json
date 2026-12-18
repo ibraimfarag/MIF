@@ -14,5 +14,9 @@
   "update.installed": "Update staged — MICS will restart",
   "update.notes": "Release notes",
   "update.upToDate": "You are up to date",
-  "update.checking": "Checking for updates…"
+  "update.checking": "Checking for updates…",
+  "update.installNow": "Install now",
+  "update.later": "Later",
+  "update.prompt": "A newer version of MICS is ready. Install it now?",
+  "update.whatsNew": "What's new"
 }

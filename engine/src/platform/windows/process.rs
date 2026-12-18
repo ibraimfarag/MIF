@@ -275,6 +275,10 @@ mod tests {
                 "relaunches the UI after an update; the handle is dropped",
             ),
             (
+                "src/privileged/service.rs",
+                "boot watchdog relaunches the protection engine; the handle is dropped",
+            ),
+            (
                 "src/lab.rs",
                 "starts Windows Sandbox for the Developer Lab; the handle is dropped",
             ),

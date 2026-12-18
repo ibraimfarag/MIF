@@ -70,6 +70,7 @@ pub struct HelperState {
     /// what a moved MI CS folder looks like, and what the folder of a previous
     /// MSIX package version looks like after an update (`docs/SIGNING.md` §3).
     pub binary_missing: bool,
+    pub start_type: String,
 }
 
 impl HelperState {
@@ -80,6 +81,7 @@ impl HelperState {
             state: "not_installed".into(),
             binary: None,
             binary_missing: false,
+            start_type: "not_installed".into(),
         }
     }
 }
@@ -119,6 +121,7 @@ pub fn parse_query(text: &str) -> HelperState {
         // `sc.exe` twice: this function stays pure so its parsing is testable.
         binary: None,
         binary_missing: false,
+        start_type: "unknown".into(),
     }
 }
 
@@ -168,10 +171,15 @@ pub fn binary_is_missing(binary: Option<&str>) -> bool {
 /// A service that was never installed, or a config query this caller may not
 /// read, is `None` rather than an error: this feeds a diagnostic message, and an
 /// unanswered question must not turn a working helper into a broken one.
-pub fn registered_binary() -> Option<String> {
-    run_sc(&["qc".to_string(), SERVICE_NAME.to_string()])
-        .ok()
-        .and_then(|text| parse_qc(&text))
+pub fn parse_qc_start(text: &str) -> String {
+    for line in text.lines() {
+        if line.trim_start().starts_with("START_TYPE") {
+            if line.contains("AUTO_START") { return "auto".into(); }
+            if line.contains("DEMAND_START") { return "manual".into(); }
+            if line.contains("DISABLED") { return "disabled".into(); }
+        }
+    }
+    "unknown".into()
 }
 
 /// How long one `sc.exe` call may take. The service control manager can be busy
@@ -211,7 +219,10 @@ pub fn query() -> HelperState {
                 // Only an installed service has a config to ask about, and the
                 // second `sc.exe` call is why this lives here rather than in
                 // `parse_query`.
-                state.binary = registered_binary();
+                if let Ok(qc) = run_sc(&["qc".to_string(), SERVICE_NAME.to_string()]) {
+                    state.binary = parse_qc(&qc);
+                    state.start_type = parse_qc_start(&qc);
+                }
                 state.binary_missing = binary_is_missing(state.binary.as_deref());
             }
             state
@@ -238,6 +249,10 @@ pub fn install(exe: &Path) -> Result<HelperState> {
         SERVICE_NAME.into(),
         DESCRIPTION.into(),
     ]);
+    // Watchdog: SCM restarts the boot service on failure.
+    let _ = run_sc(&["failure".into(), SERVICE_NAME.into(), "reset=".into(), "86400".into(),
+        "actions=".into(), "restart/5000/restart/10000/restart/30000".into()]);
+    let _ = run_sc(&["failureflag".into(), SERVICE_NAME.into(), "1".into()]);
     run_sc(&["start".to_string(), SERVICE_NAME.to_string()])?;
 
     // Prove the whole chain (service + pipe ACL + protocol) before reporting
@@ -305,6 +320,25 @@ extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
         super::ops::pipe_name()
     ));
     report(SERVICE_RUNNING, SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN);
+    // Boot connection: this AUTO_START LocalSystem service starts before
+    // login and keeps the protection engine running from boot. If the
+    // engine dies, respawn it (single-instance mutex makes duplicates
+    // harmless); the UI later attaches to the same pipe.
+    std::thread::spawn(|| {
+        while !STOP.load(Ordering::SeqCst) {
+            let count = crate::platform::windows::process::ToolCall::new(
+                "tasklist (boot watchdog)", "tasklist", Duration::from_secs(10))
+                .args(["/FI", "IMAGENAME eq mics-engine.exe", "/NH"])
+                .run()
+                .map(|o| o.text.matches("mics-engine.exe").count())
+                .unwrap_or(0);
+            if count <= 1 && let Ok(exe) = std::env::current_exe() {
+                    let _ = std::process::Command::new(exe).arg("service").spawn(); // fire-and-forget
+                server::audit_note("boot watchdog started the protection engine");
+            }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
 
     let outcome = match tokio::runtime::Builder::new_current_thread()
         .enable_all()

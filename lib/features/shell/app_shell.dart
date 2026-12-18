@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/notify/alert_card_tile.dart';
 import 'package:mics_app/core/notify/notification_center.dart';
+import 'package:mics_app/core/update/update_watcher.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/app_text.dart';
@@ -53,6 +54,8 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   bool _sidebarCollapsed = false;
 
   bool _paletteOpen = false;
+  bool _compactWindow = false;
+  Size? _preCompactSize;
 
   /// True while the notification centre's panel is open. Opened by the header
   /// bell, closed by Escape, a click on its scrim, or the shell's own
@@ -129,6 +132,47 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   @override
   Widget build(BuildContext context) {
     final rtl = ref.watch(rtlProvider);
+    ref.listen(updateWatcherProvider, (prev, offer) {
+      if (offer == null || !mounted) return;
+      final arabic = rtl;
+      final notes = offer.notes(arabic);
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(ctx.tr('update.available')
+              .replaceAll('{version}', offer.latest)),
+          content: Column(mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(ctx.tr('update.prompt')),
+            const SizedBox(height: 8),
+            Text(ctx.tr('update.current')
+                .replaceAll('{version}', offer.current)),
+            if (notes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(ctx.tr('update.whatsNew')),
+              const SizedBox(height: 4),
+              Text(notes),
+            ],
+          ]),
+          actions: [
+            TextButton(
+              onPressed: () {
+                ref.read(updateWatcherProvider.notifier).later();
+                Navigator.of(ctx).pop();
+              },
+              child: Text(ctx.tr('update.later')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await ref.read(updateWatcherProvider.notifier).installNow();
+              },
+              child: Text(ctx.tr('update.installNow')),
+            ),
+          ],
+        ),
+      );
+    });
     // `rtlProvider` follows the language, so watching it is also what rebuilds
     // the chrome when the operator switches language.
     final loc = GoRouterState.of(context).uri.path;
@@ -244,10 +288,12 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
             SizedBox(width: AppSpace.lg),
             _TrafficLight(color: _dotClose, onTap: () => windowManager.close()),
             SizedBox(width: AppSpace.md),
-            _TrafficLight(
-                color: _dotMinimize, onTap: () => windowManager.minimize()),
+            // Yellow: collapse to the small compact menu/window.
+            _TrafficLight(color: _dotMinimize, onTap: _toggleCompact),
             SizedBox(width: AppSpace.md),
-            _TrafficLight(color: _dotMaximize, onTap: _toggleMaximize),
+            // Green: minimize to the taskbar.
+            _TrafficLight(
+                color: _dotMaximize, onTap: () => windowManager.minimize()),
             SizedBox(width: AppSpace.lg),
             _BrandMark(),
             SizedBox(width: AppSpace.md),
@@ -417,6 +463,25 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
       if (!_collapsedGroups.remove(id)) _collapsedGroups.add(id);
     });
     _remember(ShellPrefs.saveCollapsedGroups(_collapsedGroups));
+  }
+
+  Future<void> _toggleCompact() async {
+    try {
+      if (_compactWindow) {
+        _compactWindow = false;
+        setState(() => _sidebarCollapsed = false);
+        await windowManager.setMinimumSize(const Size(1100, 700));
+        if (_preCompactSize != null) {
+          await windowManager.setSize(_preCompactSize!);
+        }
+      } else {
+        _preCompactSize = await windowManager.getSize();
+        _compactWindow = true;
+        setState(() => _sidebarCollapsed = true);
+        await windowManager.setMinimumSize(const Size(760, 560));
+        await windowManager.setSize(const Size(900, 640));
+      }
+    } catch (_) {}
   }
 
   Future<void> _toggleMaximize() async {

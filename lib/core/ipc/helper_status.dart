@@ -18,6 +18,8 @@ class HelperStatus {
     required this.elevated,
     required this.version,
     required this.pipe,
+    this.startType = 'unknown',
+    this.bootEngine = false,
   });
 
   final String service;
@@ -35,6 +37,8 @@ class HelperStatus {
   final bool elevated;
   final String? version;
   final String pipe;
+  final String startType;
+  final bool bootEngine;
 
   /// Everything privileged works right now.
   bool get usable => reachable && elevated;
@@ -48,6 +52,8 @@ class HelperStatus {
         elevated: j['elevated'] as bool? ?? false,
         version: j['version'] as String?,
         pipe: j['pipe'] as String? ?? '',
+        startType: j['start_type'] as String? ?? 'unknown',
+        bootEngine: j['boot_engine'] as bool? ?? false,
       );
 
   static const empty = HelperStatus(

@@ -29,6 +29,7 @@ SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "nsDialogs.nsh"
 
 !ifndef VERSION
   !define VERSION "0.0.0"
@@ -94,16 +95,154 @@ ShowUninstDetails show
 !endif
 
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_FUNCTION LaunchAppUnelevated
-!define MUI_FINISHPAGE_RUN_TEXT "Open ${APP_NAME}"
-!insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_DIRECTORY
+Var DarkMode
+Var BgColor
+Var FgColor
+Var CardColor
+Var SideBmp
+Var DesktopShortcut
+Var StartWindows
+Var OpenAfter
+Var DirText
+Var DesktopCheck
+Var StartCheck
+Var OpenCheck
+Page custom WelcomePage WelcomeLeave
+Page custom OptionsPage OptionsLeave
 !insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_PAGE_FINISH
+Page custom FinishPage FinishLeave
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+
+Function ThemeInit
+  ReadRegDWORD $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" "AppsUseLightTheme"
+  ${If} $0 == 0
+    StrCpy $DarkMode 1
+    StrCpy $BgColor 0x0A0E14
+    StrCpy $FgColor 0xF8FAFC
+    StrCpy $CardColor 0x151E2E
+    StrCpy $SideBmp "$PLUGINSDIR\side-dark.bmp"
+  ${Else}
+    StrCpy $DarkMode 0
+    StrCpy $BgColor 0xFCFAF6
+    StrCpy $FgColor 0x142332
+    StrCpy $CardColor 0xF2EEE6
+    StrCpy $SideBmp "$PLUGINSDIR\side-light.bmp"
+  ${EndIf}
+FunctionEnd
+
+Function SidePanel
+  ${NSD_CreateBitmap} 0 0 164 314 ""
+  Pop $0
+  ${NSD_SetImage} $0 $SideBmp $1
+FunctionEnd
+
+Function WelcomePage
+  Call ThemeInit
+  nsDialogs::Create 1018
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  Call SidePanel
+  ${NSD_CreateLabel} 190 30 280 40 "Welcome to MICS"
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  CreateFont $1 "Segoe UI" 20 700
+  SendMessage $0 ${WM_SETFONT} $1 1
+  ${NSD_CreateLabel} 190 95 280 34 "Machine Intel Cyber Security"
+  Pop $0
+  SetCtlColors $0 $FgColor $CardColor
+  ${NSD_CreateLabel} 190 140 280 34 "by KullWorks"
+  Pop $0
+  SetCtlColors $0 $FgColor $CardColor
+  ${NSD_CreateLabel} 190 195 280 60 "Protection starts at boot. The engine and helper run as a Windows service with automatic restart."
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:Next"
+  nsDialogs::Show
+FunctionEnd
+Function WelcomeLeave
+FunctionEnd
+
+Function OptionsPage
+  Call ThemeInit
+  nsDialogs::Create 1018
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  Call SidePanel
+  ${NSD_CreateLabel} 190 25 280 40 "Choose options"
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  CreateFont $1 "Segoe UI" 20 700
+  SendMessage $0 ${WM_SETFONT} $1 1
+  ${NSD_CreateLabel} 190 85 280 20 "Install location"
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  ${NSD_CreateText} 190 110 280 24 "$INSTDIR"
+  Pop $DirText
+  ${NSD_CreateCheckbox} 190 155 280 24 "Desktop shortcut"
+  Pop $DesktopCheck
+  SetCtlColors $DesktopCheck $FgColor $CardColor
+  ${NSD_SetState} $DesktopCheck $DesktopShortcut
+  ${NSD_CreateCheckbox} 190 195 280 24 "Open MICS when I sign in"
+  Pop $StartCheck
+  SetCtlColors $StartCheck $FgColor $CardColor
+  ${NSD_SetState} $StartCheck $StartWindows
+  ${NSD_CreateLabel} 190 235 280 50 "Engine + helper: Windows service, automatic at boot, restart on failure."
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:Install"
+  nsDialogs::Show
+FunctionEnd
+Function OptionsLeave
+  ${NSD_GetText} $DirText $INSTDIR
+  ${NSD_GetState} $DesktopCheck $DesktopShortcut
+  ${NSD_GetState} $StartCheck $StartWindows
+!ifndef TESTUSER
+  StrLen $0 "$PROGRAMFILES64"
+  StrCpy $1 $INSTDIR $0
+  ${If} $1 != "$PROGRAMFILES64"
+    StrLen $0 "$PROGRAMFILES"
+    StrCpy $1 $INSTDIR $0
+    ${If} $1 != "$PROGRAMFILES"
+      MessageBox MB_ICONSTOP "Install location must be under Program Files."
+      Abort
+    ${EndIf}
+  ${EndIf}
+!endif
+FunctionEnd
+
+Function FinishPage
+  Call ThemeInit
+  nsDialogs::Create 1018
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  Call SidePanel
+  ${NSD_CreateLabel} 190 40 280 40 "MICS is ready"
+  Pop $0
+  SetCtlColors $0 $FgColor $BgColor
+  CreateFont $1 "Segoe UI" 20 700
+  SendMessage $0 ${WM_SETFONT} $1 1
+  ${NSD_CreateLabel} 190 100 280 60 "Machine Intel Cyber Security by KullWorks is installed and protecting this PC from boot."
+  Pop $0
+  SetCtlColors $0 $FgColor $CardColor
+  ${NSD_CreateCheckbox} 190 180 280 24 "Open MICS"
+  Pop $OpenCheck
+  SetCtlColors $OpenCheck $FgColor $CardColor
+  ${NSD_SetState} $OpenCheck ${BST_CHECKED}
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:Finish"
+  nsDialogs::Show
+FunctionEnd
+Function FinishLeave
+  ${NSD_GetState} $OpenCheck $OpenAfter
+  ${If} $OpenAfter == ${BST_CHECKED}
+    Call LaunchAppUnelevated
+  ${EndIf}
+FunctionEnd
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
@@ -168,6 +307,11 @@ Function .onInit
   ; the package folder itself must stay byte-for-byte the one the release gate
   ; checked, so nothing of ours is written into $INSTDIR from here.
   InitPluginsDir
+  StrCpy $DesktopShortcut 1
+  StrCpy $StartWindows 0
+  SetOutPath "$PLUGINSDIR"
+  File /oname=side-dark.bmp "assets\side-dark.bmp"
+  File /oname=side-light.bmp "assets\side-light.bmp"
 !ifndef TESTUSER
   ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
   ${If} $0 != ""
@@ -202,7 +346,14 @@ Section "MICS" SecMain
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
   CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
   CreateShortcut "$SMPROGRAMS\${APP_NAME}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\uninstall.exe"
-  CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  ${If} $DesktopShortcut == 1
+    CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  ${EndIf}
+  ${If} $StartWindows == 1
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MICS" '"$INSTDIR\${APP_EXE}"'
+  ${Else}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MICS"
+  ${EndIf}
 
   ; The other half of the toast identity: the Shell files a shortcut - and a card
   ; raised under the same id - by System.AppUserModel.ID, which is a property on
@@ -379,6 +530,7 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MICS"
   DeleteRegKey HKCU "${AUMID_KEY}"
   ; The Explorer verbs this installer wrote, and only those: the three keys
   ; named above, under HKCU\Software\Classes (D-041). A verb another product

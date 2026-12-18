@@ -159,11 +159,13 @@ final layerPostureProvider =
         LayerPostureNotifier.new);
 
 /// Engine connection state surfaced in the top bar.
-final engineStateProvider = StreamProvider<EngineState>((ref) {
+final engineStateProvider = StreamProvider<EngineState>((ref) async* {
   final ipc = ref.watch(engineIpcProvider);
-  // Kick off the first connection attempt eagerly.
   ipc.ensureRunning();
-  return ipc.statusStream;
+  // Replay current state: broadcast stream alone left late watchers
+  // (header, Quick Control) showing stopped/down forever.
+  yield ipc.state;
+  yield* ipc.statusStream;
 });
 
 /// The interface table, and the rate the last two reads of it imply.

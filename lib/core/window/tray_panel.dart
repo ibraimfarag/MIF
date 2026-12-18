@@ -14,7 +14,8 @@
 // screens do and is live without any syncing. What this file owns is
 // that window and the panel drawn in it.
 import 'dart:async';
-import 'dart:io' show Platform, exit;
+import 'dart:convert';
+import 'dart:io' show Platform, Process, exit;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -33,8 +34,6 @@ import 'package:mics_app/features/incidents/screens/incidents_screen.dart';
 import 'package:mics_app/features/network/screens/network_monitor_screen.dart';
 import 'package:mics_app/features/scanner/screens/scanner_screen.dart';
 import 'package:mics_app/widgets/widgets.dart';
-import 'package:screen_retriever/screen_retriever.dart';
-import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// Which tray surface the window is showing instead of the app.
@@ -79,25 +78,19 @@ enum TrayCloseAction {
 /// Every window call is best-effort: a platform where `window_manager` is not
 /// answering (a test, a stripped build) must leave the panel's *content* usable
 /// rather than throw out of a tray click.
+const String quickControlWindowArg = '--quick-control-window';
+
 class TrayPanelController extends Notifier<TrayPanelState> {
+  /// Set only in the guest process: actions go back to the main app,
+  /// which owns the app window, the engine and quitting.
+  static void Function(String action, [String? route])? guestAction;
+  Process? _guest;
   /// The panel's shape, in logical pixels: wide enough for a two-word action and
   /// its switch, short enough to sit above the tray without covering the desktop.
   static const Size panelSize = Size(392, 624);
   static const Size panelMinimumSize = Size(360, 560);
 
-  /// What the app window was before the panel borrowed it (D-040): the panel is
-  /// the same window, so the app's size and place have to come back untouched.
   static const Size appMinimumSize = Size(1100, 700);
-  Size? _appSize;
-  Offset? _appPosition;
-
-  /// What the app window was doing before a surface borrowed it: on
-  /// screen, minimized, or parked hidden in the tray. Closing the
-  /// surface puts it back that way — the bug this fixes is a menu
-  /// opened over a visible app whose close then hid the app entirely,
-  /// so reaching for the tray made MI CS disappear.
-  bool _appWasVisible = false;
-  bool _appWasMinimized = false;
 
   /// Whether the surface has held the focus since it went up.
   ///
@@ -113,14 +106,6 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// Whether a blur arriving at this moment is the user's doing.
   bool get surfaceHadFocus => _surfaceHadFocus;
 
-  /// How long a platform lookup may take before a surface is placed without it.
-  ///
-  /// Both lookups behind [_anchor] go over a plugin channel, and a channel that
-  /// never answers parks its caller for good — which in a click on the tray icon
-  /// means a menu that never opens. Answering calls take microseconds, so this
-  /// budget is only ever reached when there is no answer coming, and then the
-  /// documented fallback is the right result (D-072).
-  static const Duration _lookupBudget = Duration(milliseconds: 150);
 
   @override
   TrayPanelState build() => const TrayPanelState();
@@ -130,79 +115,40 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// The surface is named first, so the resize is never what makes the
   /// app's own UI appear at panel size.
   Future<void> open() async {
-    if (state.surface == TraySurface.panel) return;
-    if (!state.open) await _rememberAppWindow();
-    _surfaceHadFocus = false;
-    state = const TrayPanelState(surface: TraySurface.panel);
-    await _applySurface(panelSize, panelMinimumSize);
+    if (guestAction != null || state.surface == TraySurface.panel) return;
+    // Quick Control is its own guest window: the app window is never
+    // resized, moved or hidden to show it, so an open app stays open.
+    try {
+      final guest = await Process.start(
+          Platform.resolvedExecutable, const [quickControlWindowArg]);
+      _guest = guest;
+      state = const TrayPanelState(surface: TraySurface.panel);
+      guest.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+        try {
+          final m = jsonDecode(line) as Map<String, dynamic>;
+          switch (m['action']) {
+            case 'route': showApp(); appRouter.go(m['route'] as String? ?? '/'); break;
+            case 'open': showApp(); break;
+            case 'quit': quit(); break;
+            case 'restart': ref.read(engineIpcProvider).restartNow(); break;
+            case 'close': close(); break;
+          }
+        } catch (_) {}
+      }, onError: (_) {});
+      guest.stderr.drain<void>().ignore();
+      unawaited(guest.exitCode.then((_) {
+        if (identical(_guest, guest)) { _guest = null; state = const TrayPanelState(); }
+      }));
+    } catch (_) { state = const TrayPanelState(); }
   }
 
   /// A click on the icon: Quick Control up, or away if it already is.
   Future<void> toggle() => state.open ? close() : open();
 
-  /// What the app window was before a tray surface borrowed it, so it can be put
-  /// back exactly: the surfaces are the same window, not a second one.
-  Future<void> _rememberAppWindow() async {
-    _appWasMinimized = await _safe(() => windowManager.isMinimized()) ?? false;
-    _appWasVisible = !_appWasMinimized &&
-        (await _safe(() => windowManager.isVisible()) ?? false);
-    // A minimized window reports its minimized rect, which is not a shape to put
-    // the app back into: bring it back first, so what is remembered is the size
-    // the app actually returns to rather than a 160x28 stub.
-    if (_appWasMinimized) {
-      await _safe(() => windowManager.restore());
-    }
-    _appSize = await _safe(() => windowManager.getSize());
-    _appPosition = await _safe(() => windowManager.getPosition());
-  }
-
-  /// Shapes the borrowed window into [size] and puts it over the tray icon.
-  ///
-  /// The surface's content is already in the tree when this runs, which is the
-  /// order that matters: the resize must never be what makes the app's own UI
-  /// appear at the surface's size.
-  Future<void> _applySurface(Size size, Size minimum) async {
-    await _safe(() => windowManager.setMinimumSize(minimum));
-    await _safe(() => windowManager.setResizable(false));
-    await _safe(() => windowManager.setAlwaysOnTop(true));
-    await _safe(() => windowManager.setSkipTaskbar(true));
-    await _safe(() => windowManager.setSize(size));
-    await _safe(() => windowManager.show());
-    await _safe(() => windowManager.focus());
-    // `show` restores a minimized window to the shape it was minimized in, which
-    // throws the surface size away and leaves the app's own window over the tray
-    // (the live bug: a 1440x860 window where the menu should be). Asking again
-    // after the restore is what makes the surface the size it says it is; a
-    // hidden window never saw the wrong shape, so this second call costs it
-    // nothing.
-    await _safe(() => windowManager.setSize(size));
-    final anchor = await _anchor(size);
-    await _safe(() => windowManager.setPosition(anchor));
-  }
-
-  /// Puts a tray surface away, and the window back to the app's shape,
-  /// place and state: an app that was on screen comes back on screen
-  /// (without stealing the focus the click that closed the surface just
-  /// gave somewhere else), a minimized app goes back to minimized, and
-  /// only an app parked in the tray stays hidden.
   Future<void> close() async {
-    if (!state.open) return;
-    _surfaceHadFocus = false;
+    if (guestAction != null) { guestAction!('close'); return; }
+    _guest?.kill(); _guest = null;
     state = const TrayPanelState();
-    await _restoreAppWindow();
-    switch (closeActionFor(
-      wasVisible: _appWasVisible,
-      wasMinimized: _appWasMinimized,
-    )) {
-      case TrayCloseAction.showApp:
-        await _safe(() => windowManager.show(inactive: true));
-      case TrayCloseAction.minimizeApp:
-        await _safe(() => windowManager.minimize());
-      case TrayCloseAction.hideApp:
-        await _safe(() => windowManager.hide());
-    }
-    _appWasVisible = false;
-    _appWasMinimized = false;
   }
 
   /// What closing a surface does to the app window, from what the app
@@ -220,10 +166,9 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// The tray's "Open app" — Quick Control's button — which is
   /// the same window, back in the app's shape.
   Future<void> showApp() async {
-    _appWasVisible = false;
-    _appWasMinimized = false;
+    if (guestAction != null) { guestAction!('open'); return; }
+    _guest?.kill(); _guest = null;
     state = const TrayPanelState();
-    await _restoreAppWindow();
     await _safe(() => windowManager.show());
     await _safe(() => windowManager.focus());
   }
@@ -253,6 +198,8 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// if that stop timed out or threw — a quit that stops half way is an app
   /// still running with nothing on screen.
   Future<void> quit() async {
+    if (guestAction != null) { guestAction!('quit'); return; }
+    _guest?.kill(); _guest = null;
     await _safe(() => ref.read(engineIpcProvider).stopOwnEngine());
     await _safe(() => windowManager.destroy());
   }
@@ -279,57 +226,6 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   Future<void> endHandedOver() async {
     await _safe(() => ref.read(engineIpcProvider).stopOwnEngine());
     exit(0);
-  }
-
-  Future<void> _restoreAppWindow() async {
-
-    await _safe(() => windowManager.setSkipTaskbar(false));
-    await _safe(() => windowManager.setAlwaysOnTop(false));
-    await _safe(() => windowManager.setResizable(true));
-    await _safe(() => windowManager.setMinimumSize(appMinimumSize));
-    final size = _appSize;
-    final position = _appPosition;
-    _appSize = null;
-    _appPosition = null;
-    if (size != null) await _safe(() => windowManager.setSize(size));
-    if (position != null) {
-      await _safe(() => windowManager.setPosition(position));
-    }
-  }
-
-  /// Where a surface of [size] sits: above the tray icon itself when the
-  /// platform can say where that icon is, and above the work area's bottom-right
-  /// corner when it cannot — which is where Windows puts its own tray flyouts, so
-  /// the fallback is the place a user already looks. Clamped to the work area
-  /// either way, so a taskbar on the left or the top cannot push it off the
-  /// screen.
-  Future<Offset> _anchor(Size size) async {
-    Rect? workArea;
-    try {
-      // `screen_retriever` reports logical pixels, the same units
-      // `window_manager` positions in — and the same ones `tray_manager`'s
-      // `getBounds` divides its device pixels down to. That division uses the
-      // *window's* device pixel ratio, so the two agree only while the window
-      // sits on the primary display: on a mixed-DPI layout, or with the
-      // notification area on a second taskbar, the icon's rect is off by the
-      // ratio and what keeps the surface on screen is the clamp below.
-      final display = await screenRetriever.getPrimaryDisplay().timeout(
-        _lookupBudget,
-      );
-      final origin = display.visiblePosition ?? Offset.zero;
-      final area = display.visibleSize ?? display.size;
-      workArea = Rect.fromLTWH(origin.dx, origin.dy, area.width, area.height);
-    } catch (_) {
-      // No display metrics: the tray icon's own rect is still enough to be
-      // right on the common single-monitor layout.
-    }
-    Rect? icon;
-    try {
-      icon = await trayManager.getBounds().timeout(_lookupBudget);
-    } catch (_) {
-      icon = null;
-    }
-    return anchorWithin(size, icon: icon, workArea: workArea);
   }
 
   /// The placement itself, with whatever the platform answered already in hand:
@@ -392,19 +288,7 @@ class TrayPanelHost extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final surface = ref.watch(trayPanelProvider).surface;
-    if (surface == TraySurface.closed) return child;
-    // The panel sits beside the router rather than inside it (D-040),
-    // which puts it outside the Navigator — and outside the Overlay it
-    // carries. Anything that floats (Tooltip today) asserts without one,
-    // so the panel brings its own.
-    return Overlay(
-      initialEntries: [
-        OverlayEntry(builder: (_) => const TrayPanel()),
-      ],
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => child;
 }
 
 /// The tray's Quick Control panel (D-074): what a click on the icon
@@ -455,6 +339,10 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
       AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken;
 
   Future<void> _openRoute(String route) async {
+    if (TrayPanelController.guestAction != null) {
+      TrayPanelController.guestAction!('route', route);
+      return;
+    }
     await ref.read(trayPanelProvider.notifier).showApp();
     appRouter.go(route);
   }
@@ -581,8 +469,9 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     key: const ValueKey('quick-engine-restart'),
-                    onPressed: () =>
-                        ref.read(engineIpcProvider).restartNow(),
+                    onPressed: () => TrayPanelController.guestAction != null
+                        ? TrayPanelController.guestAction!('restart')
+                        : ref.read(engineIpcProvider).restartNow(),
                     icon: const Icon(Icons.restart_alt, size: AppIconSize.sm),
                     label: Text(context.tr('shell.engine.restart')),
                     style: FilledButton.styleFrom(
@@ -785,10 +674,11 @@ class _ActionTile extends StatelessWidget {
           onTap: onTap,
           child: Container(
             height: 64,
-            alignment: AlignmentDirectional.centerStart,
+            alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
             child: Text(
               label,
+              textAlign: TextAlign.center,
               style: context.textTheme.titleSmall,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

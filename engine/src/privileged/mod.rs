@@ -68,6 +68,8 @@ pub struct HelperStatus {
     pub version: Option<String>,
     pub elevated: bool,
     pub pipe: String,
+    pub start_type: String,
+    pub boot_engine: bool,
 }
 
 pub fn status() -> HelperStatus {
@@ -84,6 +86,8 @@ pub fn status() -> HelperStatus {
         version: probe.as_ref().map(|p| p.version.clone()),
         elevated: probe.as_ref().map(|p| p.elevated).unwrap_or(false),
         pipe: ops::pipe_name(),
+        boot_engine: state.start_type == "auto",
+        start_type: state.start_type,
     }
 }
 

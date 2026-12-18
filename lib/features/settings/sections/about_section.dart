@@ -39,6 +39,8 @@ class AboutSection extends ConsumerWidget {
                 'GPL-3.0-or-later · no telemetry · offline-first',
               ),
               AppSpace.gapXs,
+              AppText.caption('Built by the KullWorks team'),
+              AppSpace.gapXs,
               AppText.caption('© 2026 KullWorks. All rights reserved.'),
             ],
           ),

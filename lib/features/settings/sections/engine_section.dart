@@ -234,6 +234,11 @@ class HelperCardState extends ConsumerState<HelperCard> {
         ),
         AppSpace.gapSm,
         AppText.caption(context.tr('helper.hint'), color: AppColors.muted),
+        AppSpace.gapXs,
+        AppText.caption(
+          'Service: ${status.state} · Start: ${status.startType == 'auto' ? 'Automatic (boot, before login)' : status.startType} · Engine watchdog: ${status.bootEngine ? 'on' : 'off'}',
+          color: AppColors.muted,
+        ),
         AppSpace.gapMd,
         Wrap(
           spacing: AppSpace.md,

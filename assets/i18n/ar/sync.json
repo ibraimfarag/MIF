@@ -14,5 +14,9 @@
   "update.installed": "التحديث جاهز — سيعيد MICS التشغيل",
   "update.notes": "ملاحظات الإصدار",
   "update.upToDate": "أنت على أحدث إصدار",
-  "update.checking": "جارٍ التحقق من التحديثات..."
+  "update.checking": "جارٍ التحقق من التحديثات...",
+  "update.installNow": "ثبّت الآن",
+  "update.later": "لاحقًا",
+  "update.prompt": "يوجد إصدار أحدث من MICS. تثبّته الآن؟",
+  "update.whatsNew": "الجديد في هذا الإصدار"
 }

@@ -48,6 +48,11 @@ class AlertCardsNotifier extends Notifier<List<AlertCard>> {
 
   /// The card the user closed. Compared by identity: two identical alerts are
   /// two cards, and closing one must not close the other.
+  void addLocal(AlertCard card) {
+    if (state.any((o) => o.kind == card.kind && o.title == card.title)) return;
+    state = [card, ...state].take(alertCardLimit).toList();
+  }
+
   void dismiss(AlertCard card) {
     state = [
       for (final open in state)

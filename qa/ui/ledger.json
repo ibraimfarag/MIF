@@ -136,7 +136,6 @@
       "OutlinedButton(Cancel)"
     ],
     "shell": [
-      "FilledButton(Restart engine)",
       "GestureDetector(Canaries)",
       "GestureDetector(DETECTION)",
       "GestureDetector(Dashboard)",
@@ -166,7 +165,6 @@
     ],
     "surfaces.trayPanel": [
       "FilledButton(Open app)",
-      "FilledButton(Restart engine)",
       "IconButton(Close the panel)",
       "InkWell(Full audit)",
       "InkWell(Incidents)",

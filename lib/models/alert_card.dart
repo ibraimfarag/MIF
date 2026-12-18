@@ -78,6 +78,7 @@ class AlertCard {
         // The filtering layer losing an object (D-044): the layer itself is what
         // was removed, so the card wears the firewall's own shield, not a bug.
         'firewall' => Icons.security,
+        'update' => Icons.system_update_alt,
         _ => Icons.notifications_none,
       };
 
@@ -94,6 +95,7 @@ class AlertCard {
         // The connection list is where a block is written and where the engine's
         // filtering status is read, so that is where a removed layer is acted on.
         'firewall' => '/network',
+        'update' => '/settings',
         _ => '/guard',
       };
 }

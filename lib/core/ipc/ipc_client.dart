@@ -27,6 +27,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'pipe_client.dart';
 
 class EngineIpc {
+  /// Guest windows (Quick Control) attach only: an engine they spawned
+  /// would die with the short-lived guest, so starting is main's job.
+  static bool attachOnly = false;
   PipeConnection? _pipe;
   int _nextId = 1;
   final Map<int, Completer<dynamic>> _pending = {};
@@ -201,6 +204,7 @@ class EngineIpc {
       return true;
     }
 
+    if (attachOnly) { _setState(EngineState.reconnecting); _scheduleRestart(); return false; }
     // 2) Start it detached — detached so that a crash of *this* process does not
     //    kill protection mid-operation; tying it to us is the parent watch's job
     //    (D-039), which is deliberate and reports itself. The single-instance
@@ -406,7 +410,13 @@ class EngineIpc {
     _restartTimer?.cancel();
     _restartBackoffSeconds = 1;
     _stopping = false;
-    if (_pipe != null) return true;
+    if (_pipe != null) {
+      try {
+        final res = await request('ping', null, const Duration(seconds: 3));
+        if (res == 'pong') { _setState(EngineState.running); return true; }
+      } catch (_) {}
+      _handleDisconnect('restart probe failed');
+    }
     _setState(EngineState.reconnecting);
     return ensureRunning();
   }
