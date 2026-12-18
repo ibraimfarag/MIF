@@ -694,6 +694,14 @@ mod tests {
         assert!(validate_hosts("# BEGIN MICS-IDS\ncmd /c whoami\n").is_err());
         assert!(validate_hosts("# BEGIN MICS-IDS\n0.0.0.0 bad host/path\n").is_err());
         assert!(validate_hosts(&format!("# BEGIN MICS-IDS\n{}\n", "0.0.0.0 a.b\n".repeat(400_000))).is_err());
+        // Inside the managed section only a null-address block entry may live:
+        // a real address there is a redirect the helper must never write as
+        // SYSTEM, and a second section is a place to hide one.
+        assert!(validate_hosts("# BEGIN MICS-IDS\n1.2.3.4 bank.example\n# END MICS-IDS\n").is_err());
+        assert!(validate_hosts("# BEGIN MICS-IDS\n0.0.0.0 ok.example extra.example\n# END MICS-IDS\n").is_err());
+        assert!(validate_hosts("# BEGIN MICS-IDS\n0.0.0.0 ok.example\n").is_err());
+        assert!(validate_hosts("# BEGIN MICS-IDS\n0.0.0.0 ok.example\n# END MICS-IDS\n# BEGIN MICS-IDS\n0.0.0.0 x.example\n# END MICS-IDS\n").is_err());
+        assert!(validate_hosts("127.0.0.1 localhost\n# BEGIN MICS-IDS\n::1 blocked.example\n# END MICS-IDS\n").is_ok());
 
         // A BOM the file already carried is an encoding marker, not line 1. This
         // machine's hosts file starts with one, and every IDS write was refused

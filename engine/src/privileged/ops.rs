@@ -212,6 +212,14 @@ pub fn validate_hosts(content: &str) -> Result<()> {
     if !content.contains(HOSTS_MARKER) {
         bail!("hosts document does not contain the MI CS marker");
     }
+    // Exactly one managed section, opened and closed in order. A second
+    // marker pair would let a caller hide entries in a section the IDS code
+    // never rewrites, so the document is refused instead of interpreted.
+    let begins = content.matches(HOSTS_MARKER).count();
+    let ends = content.matches("# END MICS-IDS").count();
+    if begins != 1 || ends != 1 {
+        bail!("hosts document must carry exactly one MI CS section");
+    }
     // A hosts file that already begins with a UTF-8 BOM puts U+FEFF at the head of
     // line 1, and `str::trim` does not remove it (Rust does not class it as
     // whitespace) — measured 2026-11-01: every write of an otherwise valid document
@@ -219,7 +227,25 @@ pub fn validate_hosts(content: &str) -> Result<()> {
     // whose hosts file carries a BOM. The BOM is the file's encoding marker, not an
     // entry: skip it here and keep writing the document byte for byte.
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let mut in_managed = false;
+    let mut managed_closed = false;
     for (index, line) in content.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with(HOSTS_MARKER) {
+            if in_managed || managed_closed {
+                bail!("hosts line {} reopens the MI CS section", index + 1);
+            }
+            in_managed = true;
+            continue;
+        }
+        if trimmed.starts_with("# END MICS-IDS") {
+            if !in_managed {
+                bail!("hosts line {} closes a section that is not open", index + 1);
+            }
+            in_managed = false;
+            managed_closed = true;
+            continue;
+        }
         // A hosts entry may carry a trailing comment (`127.0.0.1 host # note`).
         let line = match line.split_once('#') {
             Some((before, _)) => before.trim(),
@@ -228,7 +254,19 @@ pub fn validate_hosts(content: &str) -> Result<()> {
         if line.is_empty() {
             continue;
         }
-        if !is_hosts_entry(line) {
+        if in_managed {
+            // Inside our section only a block entry may live: the null
+            // addresses and one valid hostname. Anything else — above all a
+            // real address redirecting a name — is not a document the IDS
+            // code path built, whatever the caller claims.
+            if !is_managed_block_entry(line) {
+                bail!(
+                    "hosts line {} is not a managed block entry: {:?}",
+                    index + 1,
+                    line
+                );
+            }
+        } else if !is_hosts_entry(line) {
             bail!(
                 "hosts line {} is not an address/host pair: {:?}",
                 index + 1,
@@ -236,7 +274,19 @@ pub fn validate_hosts(content: &str) -> Result<()> {
             );
         }
     }
+    if in_managed || !managed_closed {
+        bail!("hosts document does not close the MI CS section");
+    }
     Ok(())
+}
+
+/// `0.0.0.0 name` (or `::1 name`): the only shape the IDS writer emits.
+fn is_managed_block_entry(line: &str) -> bool {
+    let mut parts = line.split_whitespace();
+    let (Some(address), Some(host), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    matches!(address, "0.0.0.0" | "::1") && crate::ids::valid_hostname(host)
 }
 
 fn is_hosts_entry(line: &str) -> bool {

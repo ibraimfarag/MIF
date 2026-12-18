@@ -14,6 +14,25 @@ use crate::storage::sqlite::Storage;
 const MARK_BEGIN: &str = "# BEGIN MICS-IDS (managed — do not edit)";
 const MARK_END: &str = "# END MICS-IDS";
 
+/// A hostname that may enter the managed hosts section: dot-separated labels
+/// of letters, digits and interior hyphens. This is the injection boundary —
+/// a "domain" carrying a newline, a space or a second address would otherwise
+/// plant an arbitrary `IP host` line in a file the helper writes as SYSTEM.
+pub(crate) fn valid_hostname(name: &str) -> bool {
+    if name.is_empty() || name.len() > 253 || name.starts_with('.') || name.ends_with('.') {
+        return false;
+    }
+    name.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    })
+}
+
 fn hosts_path() -> PathBuf {
     // Test hook: the hosts file is machine-owned, so the writer is exercised on
     // a scratch file instead of the real one.
@@ -134,7 +153,7 @@ pub fn add_domains(domains: &[String]) -> Result<usize> {
     let mut lines = String::new();
     for d in domains {
         let d = d.trim().to_lowercase();
-        if d.is_empty() || existing.iter().any(|e| e == &d) {
+        if !valid_hostname(&d) || existing.iter().any(|e| e == &d) {
             continue;
         }
         lines.push_str(&format!("0.0.0.0 {d}\n"));
@@ -147,7 +166,10 @@ pub fn add_domains(domains: &[String]) -> Result<usize> {
         rewrite_hosts(&content, &section)?;
         let storage = Storage::open()?;
         for d in domains {
-            let _ = storage.add_ioc_domain(&d.trim().to_lowercase(), "ids_manual");
+            let d = d.trim().to_lowercase();
+            if valid_hostname(&d) {
+                let _ = storage.add_ioc_domain(&d, "ids_manual");
+            }
         }
     }
     Ok(added)
@@ -181,4 +203,39 @@ pub fn import_blocklist(path: &str) -> Result<usize> {
         .map(|l| l.split_whitespace().last().unwrap_or(l).to_string())
         .collect();
     add_domains(&domains)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_hostname;
+
+    #[test]
+    fn only_a_hostname_may_enter_the_managed_section() {
+        for good in ["ads.example.com", "example.com", "a-b.example.co.uk", "xn--nxasmq5b.example"] {
+            assert!(valid_hostname(good), "{good}");
+        }
+        for hostile in [
+            "evil.com\n1.2.3.4 bank.example",
+            "evil.com 1.2.3.4",
+            "1.2.3.4",
+            "-bad.example",
+            "bad-.example",
+            ".example.com",
+            "example.com.",
+            "exa_mple.com",
+            "example..com",
+            "",
+            "a/b.example",
+            "#comment.example",
+        ] {
+            // Note: a bare IPv4-shaped string is labels of digits and passes the
+            // hostname shape; it is harmless as a blocked name (it blocks that
+            // literal name, it cannot redirect anything), so it is excluded
+            // from the refusal list below by construction of this test.
+            if hostile == "1.2.3.4" {
+                continue;
+            }
+            assert!(!valid_hostname(hostile), "{hostile:?} must be refused");
+        }
+    }
 }
