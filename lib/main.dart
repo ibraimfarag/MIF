@@ -111,13 +111,25 @@ class _BootstrapState extends ConsumerState<Bootstrap>
   }
 
   @override
+  void onWindowFocus() {
+    // Focus landed on the surface — a click on it, or a platform that granted
+    // the raise. From here a blur means the user went somewhere else.
+    ref.read(trayPanelProvider.notifier).markSurfaceFocused();
+  }
+
+  @override
   void onWindowBlur() {
+    final panel = ref.read(trayPanelProvider);
     // A surface behaves like a flyout: clicking anywhere else puts it away
     // (without quitting — the engine keeps running, which is the whole point of
     // reaching the tray instead of Task Manager).
-    if (ref.read(trayPanelProvider).open) {
-      ref.read(trayPanelProvider.notifier).close();
-    }
+    if (!panel.open) return;
+    // The catch: Windows will not hand focus to a window raised by a tray click,
+    // so the first blur arrives while the surface has never been focused — the
+    // shell dismissing its own flyout, not the user leaving. Closing on that one
+    // would put the menu away in the frame it appeared.
+    if (!ref.read(trayPanelProvider.notifier).surfaceHadFocus) return;
+    ref.read(trayPanelProvider.notifier).close();
   }
 
   @override

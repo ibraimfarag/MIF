@@ -156,6 +156,13 @@ Future<void> _refreshQuietly(WidgetRef ref) async {
 /// tray: [readTrayMenuState] falls back to what is known, and every window call
 /// on the controller is best-effort.
 Future<void> openTrayMenu(WidgetRef ref) async {
+  // A second click on the icon puts the menu away. The surface cannot rely on a
+  // blur for this: Windows does not hand focus to a window raised from a tray
+  // click, so the shell never takes focus back the way a flyout would notice.
+  if (ref.read(trayPanelProvider).menu) {
+    await ref.read(trayPanelProvider.notifier).close();
+    return;
+  }
   final reading = await readTrayMenuState(ref);
   ref.read(trayMenuProvider.notifier).put(reading);
   await ref.read(trayPanelProvider.notifier).openMenu();

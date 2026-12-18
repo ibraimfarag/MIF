@@ -88,9 +88,18 @@ void main() {
           reason: 'a Windows path leaked into the report');
       expect(text.contains(r'\\'), isFalse,
           reason: 'a UNC path leaked into the report');
-      for (final secret in [user, profile]) {
-        if (secret.length < 4) continue;
-        expect(text.toLowerCase().contains(secret.toLowerCase()), isFalse,
+      // The account name is matched as a whole word: run as SYSTEM, a plain
+      // substring search finds "system" inside the report's own `system-ui`
+      // font stack and calls that a leak (measured 2026-12-18).
+      if (user.length >= 4) {
+        expect(
+            RegExp(r'(?<![A-Za-z0-9_-])' + RegExp.escape(user) + r'(?![A-Za-z0-9_-])', caseSensitive: false)
+                .hasMatch(text),
+            isFalse,
+            reason: 'the report names a machine-specific value');
+      }
+      if (profile.length >= 4) {
+        expect(text.toLowerCase().contains(profile.toLowerCase()), isFalse,
             reason: 'the report names a machine-specific value');
       }
       expect(RegExp(r'[^\x00-\x7F]').hasMatch(text), isFalse,

@@ -387,11 +387,15 @@ class _SentryPainter extends CustomPainter {
       ..moveTo(left.dx, left.dy)
       ..quadraticBezierTo(10, 17.5, right.dx, right.dy);
     canvas.drawPath(lid, _ink(tone, loss, _inkStrong));
-    // The pupil, breathing in size and ink around the radius it was drawn at.
+    // The pupil, breathing in size and ink around the radius it was drawn at. The
+    // breath is a whole lap long, so its peak has to be worth watching for: a
+    // hair's change reads as a still drawing until the hand takes the ring and
+    // drives it fast, which is why the amplitude is what it is rather than a
+    // subtlety nobody sees (D-071).
     final double breath = breathAt(phase, running: running);
     canvas.drawCircle(
       const Offset(10, 11),
-      2.2 + 0.6 * breath,
+      2.2 + 1.0 * breath,
       _dot(tone, loss, math.min(_inkStrong + 0.1 * breath, 1)),
     );
   }
@@ -507,18 +511,20 @@ class _BeaconPainter extends CustomPainter {
       _ink(tone, loss, _inkFaint),
     );
     // The lamp, and the two rings it throws — breathing outward in radius and
-    // ink around the sizes they were drawn at.
+    // ink around the sizes they were drawn at. A lap-long breath at 20 px is only
+    // a pixel of radius at its peak, so the throw is given the width it needs to
+    // read as a wave rather than a still pair of arcs (D-071).
     canvas.drawCircle(lamp, 1.8, _dot(tone, loss, _inkStrong));
     final double breath = breathAt(phase, running: running);
     canvas.drawArc(
-      Rect.fromCircle(center: lamp, radius: 4.5 + 1.2 * breath),
+      Rect.fromCircle(center: lamp, radius: 4.5 + 1.7 * breath),
       _fromDegrees(195),
       _fromDegrees(150),
       false,
       _ink(tone, loss, math.min(_inkMid + 0.25 * breath, 1)),
     );
     canvas.drawArc(
-      Rect.fromCircle(center: lamp, radius: 7.5 + 1.4 * breath),
+      Rect.fromCircle(center: lamp, radius: 7.5 + 1.9 * breath),
       _fromDegrees(205),
       _fromDegrees(130),
       false,

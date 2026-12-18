@@ -106,9 +106,10 @@ List<Offset> _places(WidgetTester tester) => <Offset>[
 
 /// The lap running: [AppAura.looping] is the ring's clock and is not a listenable,
 /// so a test turns it on and rebuilds it in — the harness's own pattern for it.
-Future<void> _lapRunning(WidgetTester tester, {Widget? child}) async {
+Future<void> _lapRunning(WidgetTester tester,
+    {Widget? child, Locale locale = const Locale('en')}) async {
   AppAura.looping = true;
-  await tester.pumpWidget(harness(child ?? _orbit()));
+  await tester.pumpWidget(harness(child ?? _orbit(), locale: locale));
   await tester.pump();
 }
 
@@ -121,6 +122,50 @@ Widget _noMotion(Widget child) => Builder(
       ),
     );
 
+double _phaseAt(WidgetTester tester, int i) => tester
+    .widget<AppLayerDepthScope>(
+      find
+          .descendant(of: _slot(i), matching: find.byType(AppLayerDepthScope))
+          .first,
+    )
+    .phase;
+
+/// A hand on the hero: [steps] equal sweeps of [sweep] degrees clockwise from the
+/// [from] mark, [arm] pixels out from the centre, [pace] milliseconds apart so the
+/// release carries a velocity the ring can ride. Returns the gesture, still down.
+///
+/// The frames are pumped with no time on them, so the ambient lap does not move
+/// while the hand does: whatever the phase reads afterwards is the hand's.
+Future<TestGesture> _handDrag(
+  WidgetTester tester, {
+  required Offset centre,
+  required double arm,
+  required double from,
+  required double sweep,
+  int steps = 4,
+  int pace = 40,
+}) async {
+  Offset at(double degrees) {
+    final double radians = degrees * math.pi / 180;
+    return centre + Offset(arm * math.cos(radians), arm * math.sin(radians));
+  }
+
+  final TestGesture hand = await tester.startGesture(
+    at(from),
+    kind: PointerDeviceKind.mouse,
+  );
+  for (int step = 1; step <= steps; step++) {
+    await hand.moveTo(
+      at(from + sweep * step / steps),
+      timeStamp: Duration(milliseconds: pace * step),
+    );
+    await tester.pump();
+  }
+  return hand;
+}
+
+/// One lifecycle word from the platform, delivered the way the framework delivers
+/// it, so the binding's own subscription is what the widget hears.
 /// One lifecycle word from the platform, delivered the way the framework delivers
 /// it, so the binding's own subscription is what the widget hears.
 Future<void> _lifecycle(WidgetTester tester, String state) async {
@@ -515,36 +560,240 @@ void main() {
         reason: 'the lap did not come back when the app did');
   });
 
-  testWidgets('a pointer on the ring holds the lap, and leaving it releases it',
-      (WidgetTester tester) async {
+  testWidgets('a pointer resting on the hero does not stop the lap', (
+    WidgetTester tester,
+  ) async {
     await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
     await _lapRunning(tester);
     await tester.pump(AppOrbit.revolution * 0.25);
     final List<Offset> running = _places(tester);
 
-    // A plate sliding out from under a cursor that is reaching for it is the one
-    // thing a track of live plates must never do, so a pointer on the ring holds it.
-    final TestGesture pointer =
-        await tester.createGesture(kind: PointerDeviceKind.mouse);
-    // The pointer goes in the test itself: leaving the block is the point of it. `_still`
-    // is a no-op, so it only bites if the lap is still running here.
+    // The hold a resting pointer used to put on the track is what made the five
+    // cards read as frozen (D-071): the cursor sits on the hero nearly all the
+    // time, so the phase stood still and every icon drawn off it stood still with
+    // it. Parked on a card — where a reader's pointer actually lives — the ring
+    // keeps the lap.
+    final TestGesture pointer = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
     await pointer.addPointer(location: Offset.zero);
     await pointer.moveTo(_node(tester, 2).center);
     await tester.pump(AppOrbit.revolution * 0.5);
-    expect(_places(tester), running, reason: 'the lap moved under the pointer');
+    expect(
+      _places(tester),
+      isNot(equals(running)),
+      reason: 'the lap froze under a pointer resting on the hero',
+    );
 
-    // Off the ring, the track is the reader's again — and then the cursor goes too,
-    // which is the reader walking away rather than resting on the edge of the box.
     await pointer.removePointer();
-    // Leaving is a gate, not a phase: the lap resumes from where it was held, so one
-    // stride is what shows the places moved off the set the pointer had frozen. Without
-    // a pump the clock has not advanced and the set is necessarily the same one.
-    await tester.pump(const Duration(milliseconds: 40));
-    await tester.pump(AppOrbit.revolution * 0.25);
-    expect(_places(tester), isNot(equals(running)),
-        reason: 'the lap did not come back when the pointer left');
   });
 
+  testWidgets('a drag turns the ring by the sweep the hand made', (
+    WidgetTester tester,
+  ) async {
+    await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
+    await _lapRunning(tester);
+    final Offset centre = _ring(tester).center;
+    final double arm = _ring(tester).width / 2 * 0.6;
+
+    // Nothing has elapsed, so the ambient lap has not advanced a hair: whatever
+    // the phase reads after the sweep is the hand's own, and a half turn of the
+    // hand is half a turn of the ring.
+    final TestGesture hand = await _handDrag(
+      tester,
+      centre: centre,
+      arm: arm,
+      from: 0,
+      sweep: 180,
+    );
+    final double turned = _phaseAt(tester, 2);
+    expect(
+      turned,
+      greaterThan(0.4),
+      reason: 'a half turn of the hand turned the ring $turned',
+    );
+    expect(
+      turned,
+      lessThanOrEqualTo(0.5),
+      reason: 'the ring turned further than the hand swept',
+    );
+
+    // Held, the ring follows the hand: a further quarter turn, still with no
+    // time on the clock, is exactly a further quarter turn.
+    await hand.moveTo(
+      centre + Offset(0, -arm),
+      timeStamp: const Duration(milliseconds: 200),
+    );
+    await tester.pump();
+    expect(
+      _phaseAt(tester, 2),
+      closeTo(turned + 0.25, 0.02),
+      reason: 'the ring did not follow the hand it was held by',
+    );
+    await hand.up(timeStamp: const Duration(milliseconds: 240));
+    await tester.pump();
+  });
+
+  testWidgets('a release carries the ring on, decays into the lap, and stops '
+      'for nothing', (WidgetTester tester) async {
+    await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
+    await _lapRunning(tester);
+    final Offset centre = _ring(tester).center;
+    final double arm = _ring(tester).width / 2 * 0.6;
+
+    final TestGesture hand = await _handDrag(
+      tester,
+      centre: centre,
+      arm: arm,
+      from: 0,
+      sweep: 180,
+    );
+    await hand.up(timeStamp: const Duration(milliseconds: 200));
+    // The ticker that carries the release takes its start time on the first
+    // frame, so the window this reads from is the frame after that.
+    await tester.pump();
+    double last = _phaseAt(tester, 2);
+
+    // Three windows of the same length: the ring's own rate has to fall across
+    // them and has to stay above nothing. That is the release decaying into the
+    // ambient lap rather than into a stop.
+    final List<double> rates = <double>[];
+    for (int i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      final double now = _phaseAt(tester, 2);
+      rates.add(((now - last) % 1) / 0.2);
+      last = now;
+    }
+    const double ambient = 1 / 120;
+    expect(
+      rates[0],
+      greaterThan(10 * ambient),
+      reason: 'the release died on the hand instead of carrying the speed',
+    );
+    expect(
+      rates[0],
+      greaterThan(rates[1]),
+      reason: 'the release did not slow down',
+    );
+    expect(
+      rates[1],
+      greaterThan(rates[2]),
+      reason: 'the release did not keep slowing down',
+    );
+    expect(rates[2], greaterThan(0), reason: 'the ring came to a dead stop');
+  });
+
+  testWidgets('a still ring stands in the pose the icons were drawn in', (
+    WidgetTester tester,
+  ) async {
+    // No loop, no hand: phase 0, which is the pose the five tiles were drawn in
+    // and the frame the visual gate captures. It is what makes the ring's motion
+    // the *only* thing that moves an icon, and why a still plate is still.
+    await pumpHarness(tester, _orbit(), surface: const Size(1250, 700));
+    for (int i = 0; i < 5; i++) {
+      expect(
+        _phaseAt(tester, i),
+        0,
+        reason: 'place $i stands off the rest pose',
+      );
+    }
+    expect(_node(tester, 2).center.dy, greaterThan(_ring(tester).center.dy));
+  });
+
+  testWidgets('reduced motion leaves both the lap and the hand inert', (
+    WidgetTester tester,
+  ) async {
+    await pumpHarness(
+      tester,
+      _noMotion(_orbit()),
+      surface: const Size(1250, 700),
+    );
+    final Offset centre = _ring(tester).center;
+    final double arm = _ring(tester).width / 2 * 0.6;
+    final List<Offset> before = _places(tester);
+
+    // A turn the reader did not ask for is the loop the setting exists to stop,
+    // so the handle is not even mounted while the lap is held.
+    final TestGesture hand = await _handDrag(
+      tester,
+      centre: centre,
+      arm: arm,
+      from: 0,
+      sweep: 180,
+    );
+    await hand.up();
+    await tester.pump(AppOrbit.revolution * 0.5);
+    expect(
+      _places(tester),
+      before,
+      reason: 'the ring turned under a reader who asked for no motion',
+    );
+    expect(_phaseAt(tester, 2), 0);
+  });
+
+  testWidgets('RTL: the ring turns the way the hand pulls, not the way the '
+      'layers read', (WidgetTester tester) async {
+    double swept(WidgetTester tester) {
+      final Offset c = _ring(tester).center;
+      final Offset p = _node(tester, 3).center;
+      return math.atan2(p.dy - c.dy, p.dx - c.dx);
+    }
+
+    // The same clockwise hand, once in each direction of writing. The layout
+    // negates the lap in RTL so the ring turns the reader's way; the hand is
+    // negated with it, which is what puts the plates where the pull went.
+    final List<double> turns = <double>[];
+    for (final Locale locale in <Locale>[
+      const Locale('en'),
+      const Locale('ar'),
+    ]) {
+      // A fresh ring per direction: the hand's turns are state, and a second run
+      // that inherited them would be measuring the first one.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpHarness(
+        tester,
+        _orbit(),
+        surface: const Size(1250, 700),
+        locale: locale,
+      );
+      await _lapRunning(tester, locale: locale);
+      final Offset centre = _ring(tester).center;
+      final double arm = _ring(tester).width / 2 * 0.6;
+      final double was = swept(tester);
+      final TestGesture hand = await _handDrag(
+        tester,
+        centre: centre,
+        arm: arm,
+        from: 0,
+        sweep: 90,
+      );
+      // The reading is an angle, so the sweep is taken the short way round: the
+      // place's own angle crosses ±π on the way and a raw subtraction would call
+      // a quarter turn seven eighths of one the other way.
+      final double change = swept(tester) - was;
+      turns.add((change + math.pi) % (2 * math.pi) - math.pi);
+      await hand.up();
+      await tester.pump();
+    }
+
+    for (final double turn in turns) {
+      expect(
+        turn,
+        greaterThan(0),
+        reason: 'a clockwise hand turned the ring back on itself',
+      );
+      expect(
+        turn,
+        lessThan(math.pi),
+        reason: 'a quarter turn of the hand turned the ring more than half',
+      );
+    }
+    expect(
+      turns[0],
+      closeTo(turns[1], 0.35),
+      reason: 'the two writing directions turned the ring differently',
+    );
+  });
 
   group('the icon tiles the two-line cards carry (D-069)', () {
     testWidgets('every card carries its layer\'s drawn icon, and nothing is '
@@ -599,3 +848,4 @@ void main() {
     }
   });
 }
+

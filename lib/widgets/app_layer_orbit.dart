@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
@@ -99,6 +100,21 @@ const double _wireHeadInk = 0.5;
 /// The layer id used when the orbit lays its children out. Node `i` uses `i`.
 const int _ringId = -1;
 
+/// 2π — one whole turn, in the units both a hand's angle and a lap's phase use.
+const double _turn = 2 * math.pi;
+
+/// 0.04 — the friction a release is spent against, read the way
+/// [FrictionSimulation] reads it: the hand's own speed is multiplied by this
+/// once a second, so a flick coasts for about a second and a bit before the
+/// ambient lap is the only motion left. Steeper than a scroll's fling on
+/// purpose — a ring that kept coasting would read as a wheel come loose.
+const double _spinDrag = 0.04;
+
+/// 0.05 turns a second — under this a release is a stop, not a spin. The ring
+/// keeps its ambient lap rather than creeping on for a few more degrees nobody
+/// asked for.
+const double _momentumFloor = 0.05;
+
 /// **The shield in the middle of its five layers, and not beside them.**
 ///
 /// The block's other arrangements are lists: the shield on the leading side with
@@ -117,10 +133,20 @@ const int _ringId = -1;
 ///
 /// This replaces an earlier decision to keep the ring still, which was made on the
 /// grounds that a moving ring is a second thing asking for attention beside the
-/// shield. What makes it safe is the speed and the yielding: a lap takes two
-/// minutes, and the track holds still whenever the pointer or the focus is on it,
-/// so the reader's own hand never ends up chasing a plate. The light is still the
-/// shield's — D-062 is untouched: the plates move, but no light follows anything.
+/// shield. What makes it safe is the speed: a lap takes two minutes, about fifteen
+/// pixels a second, so the plates are found where the last pass left them.
+///
+/// **The pointer no longer stops it, and the hand can turn it.** The track used to
+/// hold still whenever a cursor sat on it, on the theory that a plate sliding out
+/// from under a reaching hand was the one thing a ring of live plates must not do.
+/// Measured live, that hold was the whole reason the cards read as frozen: the
+/// pointer rests on the hero almost all the time, so the phase stood still and the
+/// five icons drawn off it stood still with it (D-071). The hold is gone. The ring
+/// is grabbable instead: a drag on the track turns it by the angle the hand sweeps,
+/// and a release carries that speed on while it decays back into the ambient lap. A
+/// plate under the hand is not slid away from — it is in the hand. The light is
+/// still the shield's, D-062 untouched: the plates move, but no light follows
+/// anything.
 ///
 /// The ring is also where the depth comes from. A plate on the far half is drawn
 /// smaller, fainter and *behind* the shield, so the five read as a ring in space
@@ -183,7 +209,7 @@ class AppLayerOrbit extends StatefulWidget {
 }
 
 class _AppLayerOrbitState extends State<AppLayerOrbit>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   /// One lap. It rides the hero's own loop: [AppAura.looping] is the gate, so a
   /// suite or a capture that has to settle gets a still ring at phase 0.
   late final AnimationController _lap = AnimationController(
@@ -191,13 +217,28 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
     duration: AppOrbit.revolution,
   );
 
+  /// The turns the hand has added to the lap, in whole and partial turns. Held
+  /// beside the lap rather than folded into it because the two are one phase —
+  /// `lap + spin` — and neither must ever be able to reset or stop the other.
+  late final ValueNotifier<double> _spin = ValueNotifier<double>(0);
+
+  /// The turns a release carried on after the hand let go, off the release pose.
+  /// They decay into the ambient lap over about a second; the ring never stops.
+  late final AnimationController _momentum =
+      AnimationController.unbounded(vsync: this);
+
+  /// One clock for the frame: the lap, the hand and the release, so a drag and a
+  /// coast each rebuild the ring without anyone calling `setState`.
+  late final Listenable _clock =
+      Listenable.merge(<Listenable>[_lap, _spin, _momentum]);
+
+  /// Where the hand last touched the track, in the block's own coordinates, or
+  /// null when no drag is in flight. The angle from this point to the next is the
+  /// turn the hand made.
+  Offset? _grabbedAt;
+
   /// Whether the controller is running, so the gates can be idempotent.
   bool _lapping = false;
-
-  /// The pointer is on the track: the lap holds still under the reader's hand, so a
-  /// plate never slides out from under a cursor that is reaching for it. The
-  /// shield's own light is not reachable and does not hold.
-  bool _reader = false;
 
   /// The app is in front. A backgrounded app keeps its tickers unless something
   /// stops them, and a lap that ran on in the background would come back to a
@@ -230,13 +271,17 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
     final bool foreground = _isForeground(state);
     if (foreground == _foreground) return;
     _foreground = foreground;
-    _syncLap();
+    // A rebuild, not only a `_syncLap`: the hand's handle is mounted on whether
+    // the lap runs, so a backgrounded ring has to take it down with the clock.
+    setState(_syncLap);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lap.dispose();
+    _momentum.dispose();
+    _spin.dispose();
     super.dispose();
   }
 
@@ -247,23 +292,76 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
 
   /// Start or stop the lap to match the gates. Stopping leaves the phase where it
   /// is: the ring keeps the composition the reader was looking at rather than
-  /// snapping back to phase 0 under their eyes.
+  /// snapping back to phase 0 under their eyes. The pointer is not one of the
+  /// gates any more — a track that froze under the cursor is what read as a still
+  /// drawing (D-071).
   void _syncLap() {
     if (!mounted) return;
-    final bool run = AppAura.looping && !_still && _foreground && !_reader;
+    final bool run = AppAura.looping && !_still && _foreground;
     if (run == _lapping) return;
     _lapping = run;
     if (run) {
       _lap.repeat();
     } else {
       _lap.stop();
+      // A release still in flight is the hand, not the lap: a gate that stops the
+      // ambient clock stops it too, and the phase holds where both left it.
+      _momentum.stop();
     }
   }
 
-  void _setReader(bool reader) {
-    if (reader == _reader) return;
-    setState(() => _reader = reader);
-    _syncLap();
+  /// Take the ring where the hand lands. Any coast still in flight is folded into
+  /// the committed turns first, so a second grab keeps the speed it interrupts.
+  void _onGrab(DragStartDetails details, Offset centre, Rect track) {
+    _grabbedAt = track.topLeft + details.localPosition;
+    _spin.value += _momentum.value;
+    _momentum.stop();
+    _momentum.value = 0;
+  }
+
+  /// Turn the ring by the angle the hand swept about the centre since the last
+  /// frame. The sweep is taken the short way round, so a pointer crossing the axis
+  /// continues instead of jumping a whole turn.
+  void _onTurn(DragUpdateDetails details, Offset centre, Rect track, bool rtl) {
+    final Offset at = track.topLeft + details.localPosition;
+    final Offset? was = _grabbedAt;
+    _grabbedAt = at;
+    if (was == null) return;
+    // The layout negates the lap in RTL so the ring turns the reader's way. The
+    // hand is negated here for the same reason, then travels that same path — so
+    // the plates follow the direction of the pull, not of the writing.
+    final double swept = _shortest(_angleOf(at, centre) - _angleOf(was, centre));
+    _spin.value += (rtl ? -swept : swept) / _turn;
+  }
+
+  /// Let the ring carry the hand's speed on. The velocity is the hand's own, taken
+  /// about the centre: only its tangential part turns the ring, and the arm from
+  /// the centre to the release point is the lever that converts it to turns. A
+  /// release on the axis has no lever and carries nothing.
+  void _onRelease(DragEndDetails details, Offset centre, bool rtl) {
+    final Offset? at = _grabbedAt;
+    _grabbedAt = null;
+    if (at == null) return;
+    final Offset arm = at - centre;
+    final double reach = arm.distanceSquared;
+    if (reach < 1) return;
+    final Offset v = details.velocity.pixelsPerSecond;
+    // The 2-D cross product's z: positive is a rising screen angle, which is the
+    // direction a clockwise hand turns the plates in.
+    double speed = (arm.dx * v.dy - arm.dy * v.dx) / reach / _turn;
+    if (rtl) speed = -speed;
+    if (speed.abs() < _momentumFloor) return;
+    _momentum.value = 0;
+    _momentum.animateWith(FrictionSimulation(_spinDrag, 0, speed));
+  }
+
+  static double _angleOf(Offset point, Offset centre) =>
+      math.atan2(point.dy - centre.dy, point.dx - centre.dx);
+
+  /// [radians] folded into (-π, π]: the short way round.
+  static double _shortest(double radians) {
+    final double turns = radians / _turn;
+    return (turns - (turns + 0.5).floorToDouble()) * _turn;
   }
 
   /// The plates, built once per arrangement and reused for every frame of the lap:
@@ -335,10 +433,7 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
       _plates = null;
     }
     final Widget ring = widget.ring;
-    return MouseRegion(
-      onEnter: (_) => _setReader(true),
-      onExit: (_) => _setReader(false),
-      child: LayoutBuilder(
+    return LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double widest = constraints.maxWidth;
           // The plate's own line, at the reader's text scale: the estimate the floor
@@ -434,13 +529,29 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
           final List<Color> tones = <Color>[
             for (final AppStratum stratum in ordered) _toneOf(stratum),
           ];
+          // The hand's handle on the ring (D-071): the track's own little ellipse,
+          // laid *under* the plates, so a plate's tap, chip or button is hit first
+          // and a drag can only ever start on the track itself. Opaque on purpose —
+          // the rest of the block stays the page's to scroll, and a ring with its
+          // ambient clock stopped (reduced motion, no ticker, backgrounded) mounts
+          // no handle at all, so the drag is inert there.
+          final Rect track = Rect.fromCenter(
+            center: centre,
+            width: rx * 2,
+            height: ry * 2,
+          );
           return SizedBox(
             height: height,
             child: AnimatedBuilder(
-              animation: _lap,
+              animation: _clock,
               child: ring,
               builder: (BuildContext context, Widget? shield) {
-                final double phase = _lap.value;
+                // The lap and the hand are one phase: whichever advanced, the ring
+                // is further round than it was, and neither can rewind or stop the
+                // other. Phase 0 is the pose the icons were drawn in, which is why
+                // a still capture still finds the rest pose.
+                final double phase =
+                    (_lap.value + _spin.value + _momentum.value) % 1;
                 // RTL takes the same composition round the other way: the ring turns
                 // the way its reader reads, as the places themselves already do.
                 final double lap = rtl ? -phase : phase;
@@ -512,13 +623,30 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                         ],
                       ),
                     ),
+                    // The hand sits over everything the ring carries, and is
+                    // translucent about it: a pull that starts on a plate turns the
+                    // ring like a pull on the empty track, while the plate's own tap
+                    // still reaches it — the pan loses the arena to a tap that never
+                    // moved, and a tap is what the plates are for.
+                    if (_lapping)
+                      Positioned.fromRect(
+                        rect: track,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onPanStart: (DragStartDetails d) =>
+                              _onGrab(d, centre, track),
+                          onPanUpdate: (DragUpdateDetails d) =>
+                              _onTurn(d, centre, track, rtl),
+                          onPanEnd: (DragEndDetails d) =>
+                              _onRelease(d, centre, rtl),
+                        ),
+                      ),
                   ],
                 );
               },
             ),
           );
         },
-      ),
     );
   }
 

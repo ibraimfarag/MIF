@@ -233,9 +233,12 @@ class AppAura {
 /// and the frame at phase 1 is the frame at phase 0.
 ///
 /// It is not a new kind of motion in the hero. D-062 stands: no light follows a
-/// pointer, and nothing here does either. The lap is *where the plates stand*, and
-/// it yields rather than follows — the track holds still while the pointer or the
-/// focus is on it, so a plate never slides out from under the hand reaching for it.
+/// pointer, and nothing here does either. The lap is *where the plates stand*. It
+/// used to yield to a resting pointer — the track held still while the cursor was
+/// on it — and that hold is what made the five cards read as frozen, because the
+/// pointer rests on the hero nearly all the time (D-071). It simply runs now, and
+/// the hand that wants the ring can take it: a drag turns it and a release carries
+/// its speed on.
 class AppOrbit {
   const AppOrbit._();
 

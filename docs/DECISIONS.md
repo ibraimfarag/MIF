@@ -4147,6 +4147,57 @@ moves — no lap, no clock — and that is the honest reading, not a defect.
 element per icon, or rates printed in bytes anywhere a live reading is compared
 against the task manager.
 
+## D-071 — The ring no longer yields to the pointer; the hand can turn it
+
+**Status:** accepted (2026-11-30 — the follow-on D-070's own honest limit predicted:
+the three lap-breathing icons were a slow life noticed across minutes, and measured
+live they read as frozen, because the pointer rests on the hero nearly all the time
+and D-065's yield held the lap still under it — so the phase stood still and the five
+icons drawn off it stood still with it).
+
+**Decision — the yield is gone, the hand replaces it.** The track no longer holds
+still for a resting pointer or focus. What made the yield feel necessary — a plate
+sliding out from under a reaching hand — is answered by making the ring grabbable
+instead: a drag on the track turns it by the angle the hand sweeps about the centre
+(the short way round, negated in RTL so the plates follow the pull, not the writing),
+and a release carries the hand's tangential speed on against a friction of 0.04,
+decaying back into the ambient lap in about a second; under 0.05 turns a second a
+release is a stop, not a spin. The lap and the hand are one phase — `lap + spin +
+momentum` — held beside each other so neither can reset or stop the other, and a
+second grab folds any coast still in flight into the committed turns before taking
+over. The handle is translucent and sits over the ring, so a pull that starts on a
+plate turns the ring while the plate's own tap still reaches it (the pan loses the
+arena to a tap that never moved); when the ambient clock is stopped — reduced
+motion, tickers off, backgrounded — no handle is mounted and the drag is inert, and
+a gate that stops the lap stops a coast with it.
+
+**Decision — the breath is worth watching for.** A lap-long breath at 20 px was a
+hair's change: the sentry's pupil now breathes 1.0 px of radius instead of 0.6, and
+the beacon's rings throw 1.7/1.9 px instead of 1.2/1.4, so the peak of the breath
+reads as motion at rest instead of only while the hand drives the ring fast. Phase 0
+is still exactly the pose the icons were drawn and approved in.
+
+**Supersedes.** D-065's yielding clause (the lap holds while the pointer or focus is
+on it). D-065's one-loop clock and D-062 stand: no light follows a pointer, the
+plates move and the shield's light does not. D-070's gating stands: a stopped
+layer's icon holds the rest pose.
+
+**Evidence so far.** The orbit suite pins the new contract: a pointer resting on the
+hero does not stop the lap; a drag turns the ring by the sweep the hand made; a
+release carries on, decays into the lap and stops being a spin; a still ring stands
+in the drawn pose; reduced motion leaves both the lap and the hand inert; and in RTL
+the ring turns the way the hand pulls. The old pointer-holds-the-lap test is replaced
+by these, not kept beside them.
+
+**Honest limits.** A plate under a resting cursor now drifts at the lap's own speed
+(~15 px/s) — that is the trade this decision makes, and the grab is the answer to it,
+not a hold. The momentum is a feel, not a measurement: 0.04 friction and the 0.05
+floor are chosen so a flick coasts about a second, and nothing in the suite can say
+whether that reads right to a hand; only using it can.
+
+**Does not commit us to:** a second perpetual ticker, scroll-wheel turning, or the
+ring remembering its phase across restarts.
+
 ## D-072 — The tray menu is drawn by the app, and neither click leaves Dart
 
 **Status:** accepted (2026-11-28 — the owner asked that a right click and a left
@@ -4196,6 +4247,25 @@ thing `shell.tray.panel` did from the native menu.
 measured against a built screen; the menu's 340×430 is derived from six rows and
 has not been read off a screen yet, so its column is scrollable rather than
 clipped — an estimate that is 20 px short should look plain, not broken.
+
+*The surface keeps its own focus, and a blur that arrives before it has ever been
+focused is not the user leaving.* Windows does not hand focus to a window raised
+by a tray click, so the surface comes up unfocused and the shell's own dismissal
+blur reaches the app while the click that opened it is still settling — closing
+on it would put the menu away inside the frame it appeared. `_surfaceHadFocus` is
+set by `onWindowFocus` and cleared on every open, so a blur only closes once
+focus has actually been on the surface: a click on it, or a platform that granted
+the raise. Because that first click cannot focus anything, the tray icon is also
+a toggle — a second click closes the surface the first one opened (measured
+2026-11-30; without both halves the harness watched the menu appear and vanish in
+the same frame).
+
+*Each surface brings its own `Overlay`.* The surfaces sit beside the router's
+Navigator rather than inside it (the same D-040 swap), which puts them outside
+the Overlay that navigator carries, and anything that floats asserts without one.
+`TrayPanelHost` wraps a surface in an Overlay of its own — found 2026-11-30 when
+the menu's close-button tooltip threw `No Overlay widget found` and its subtree
+laid out with a 99 710 px overflow.
 
 **Supersedes.** D-040's "the native menu stays on the right click as the fallback"
 and D-064's reading of the menu as an `AppendMenuW` surface — both were decided

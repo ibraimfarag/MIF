@@ -96,6 +96,20 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   Size? _appSize;
   Offset? _appPosition;
 
+  /// Whether the surface has held the focus since it went up.
+  ///
+  /// Windows does not give focus to a window a tray click raises, so the first
+  /// blur arrives while the surface has never been focused — before the click
+  /// that opened it has even settled. A blur only means "the user went
+  /// elsewhere" once focus has actually been here (D-072).
+  bool _surfaceHadFocus = false;
+
+  /// Records that focus is on the surface now.
+  void markSurfaceFocused() => _surfaceHadFocus = true;
+
+  /// Whether a blur arriving at this moment is the user's doing.
+  bool get surfaceHadFocus => _surfaceHadFocus;
+
   /// How long a platform lookup may take before a surface is placed without it.
   ///
   /// Both lookups behind [_anchor] go over a plugin channel, and a channel that
@@ -117,6 +131,7 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   Future<void> open() async {
     if (state.surface == TraySurface.panel) return;
     if (!state.open) await _rememberAppWindow();
+    _surfaceHadFocus = false;
     state = const TrayPanelState(surface: TraySurface.panel);
     await _applySurface(panelSize, panelMinimumSize);
   }
@@ -128,6 +143,7 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   Future<void> openMenu() async {
     if (state.surface == TraySurface.menu) return;
     if (!state.open) await _rememberAppWindow();
+    _surfaceHadFocus = false;
     state = const TrayPanelState(surface: TraySurface.menu);
     await _applySurface(menuSize, menuMinimumSize);
   }
@@ -135,6 +151,12 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// What the app window was before a tray surface borrowed it, so it can be put
   /// back exactly: the surfaces are the same window, not a second one.
   Future<void> _rememberAppWindow() async {
+    // A minimized window reports its minimized rect, which is not a shape to put
+    // the app back into: bring it back first, so what is remembered is the size
+    // the app actually returns to rather than a 160x28 stub.
+    await _safe(() async {
+      if (await windowManager.isMinimized()) await windowManager.restore();
+    });
     _appSize = await _safe(() => windowManager.getSize());
     _appPosition = await _safe(() => windowManager.getPosition());
   }
@@ -150,15 +172,23 @@ class TrayPanelController extends Notifier<TrayPanelState> {
     await _safe(() => windowManager.setAlwaysOnTop(true));
     await _safe(() => windowManager.setSkipTaskbar(true));
     await _safe(() => windowManager.setSize(size));
-    final anchor = await _anchor(size);
-    await _safe(() => windowManager.setPosition(anchor));
     await _safe(() => windowManager.show());
     await _safe(() => windowManager.focus());
+    // `show` restores a minimized window to the shape it was minimized in, which
+    // throws the surface size away and leaves the app's own window over the tray
+    // (the live bug: a 1440x860 window where the menu should be). Asking again
+    // after the restore is what makes the surface the size it says it is; a
+    // hidden window never saw the wrong shape, so this second call costs it
+    // nothing.
+    await _safe(() => windowManager.setSize(size));
+    final anchor = await _anchor(size);
+    await _safe(() => windowManager.setPosition(anchor));
   }
 
   /// Puts a tray surface away, and the window back to the app's shape and place.
   Future<void> close() async {
     if (!state.open) return;
+    _surfaceHadFocus = false;
     state = const TrayPanelState();
     await _restoreAppWindow();
     await _safe(() => windowManager.hide());
@@ -253,6 +283,7 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   }
 
   Future<void> _restoreAppWindow() async {
+
     await _safe(() => windowManager.setSkipTaskbar(false));
     await _safe(() => windowManager.setAlwaysOnTop(false));
     await _safe(() => windowManager.setResizable(true));
@@ -370,11 +401,23 @@ class TrayPanelHost extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return switch (ref.watch(trayPanelProvider).surface) {
-      TraySurface.closed => child,
-      TraySurface.menu => menu,
-      TraySurface.panel => const TrayPanel(),
-    };
+    final surface = ref.watch(trayPanelProvider).surface;
+    if (surface == TraySurface.closed) return child;
+    // The surfaces sit beside the router rather than inside it (D-040), which
+    // puts them outside the Navigator — and outside the Overlay it carries.
+    // Anything that floats (Tooltip today, menus next) asserts without one, so
+    // each surface brings its own.
+    return Overlay(
+      initialEntries: [
+        OverlayEntry(
+          builder: (_) => switch (surface) {
+            TraySurface.menu => menu,
+            TraySurface.panel => const TrayPanel(),
+            TraySurface.closed => const SizedBox.shrink(),
+          },
+        ),
+      ],
+    );
   }
 }
 

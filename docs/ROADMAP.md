@@ -13,6 +13,8 @@ stated where it is real.
 
 ## Where we are
 
+**Update 2026-12-18.** The 2026-11-30 pending tree (D-071 grabbable ring, D-072 tray-surface focus/overlay) landed as one commit after `pipeline.ps1 -Tier fast` passed 5/5 (459 Flutter + 223 engine tests) and the functional probes passed (canary 20/20 on re-run; opsec's SYSTEM-account false positive measured and explained in the Done log). A deep security review the same day found 4 High items (helper caller identity, Low-integrity pipe methods, hosts injection, quarantine path traversal) — those are the next rows to close before any new release is published; the table below is otherwise as it was.
+
 `main`, **2026-11-10**. Everything
 that needed neither elevation nor money is implemented **and** measured: the nine small
 steps of §0.5 are closed (dead

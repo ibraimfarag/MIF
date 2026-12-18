@@ -1681,6 +1681,33 @@ publish click in row 1 was made on 2026-11-10), and engineering that is free
 
 ### Done log (append only)
 
+- **The ring is grabbable, the tray surface keeps its focus, and the pending tree lands — 2026-12-18**
+  - **What was pending.** Eight modified files from 2026-11-30 (D-071/D-072 work) sat uncommitted
+    on top of `2d80b56`, with the D-071 decision entry itself missing — the code cited a decision
+    the register did not carry. That entry is written now, from the code's own measurements.
+  - **D-071.** The lap no longer yields to a resting pointer (that hold is what made the five
+    icons read as frozen); the ring is grabbable instead — a drag turns it by the swept angle, a
+    release coasts against friction back into the ambient lap, RTL follows the pull. The sentry
+    pupil and beacon rings breathe wider so the peak reads at rest.
+  - **D-072, finished.** A blur before the surface has ever held focus is not the user leaving
+    (`_surfaceHadFocus`), the tray icon toggles its own menu, each surface brings its own
+    `Overlay`, and a minimized window is restored before its shape is remembered and re-sized
+    after `show`, so the menu is the size it says it is.
+  - **Two false alarms, measured.** `qa_report_test`'s "names no machine" failed only when run
+    as the SYSTEM account: a substring search finds "system" inside the report's own `system-ui`
+    font stack. The account name is now matched as a standalone token (not flanked by
+    `[A-Za-z0-9_-]`), and the same account name explains `verify-opsec`'s identical false
+    positive on the plugin DLLs — with a normal account name both pass. `.devrun/` (agent
+    scratch, screenshots and probe logs) joins `.gitignore` beside `.claude/` and `.zcode/`.
+  - **What was measured.** `scripts\pipeline.ps1 -Tier fast`: **PASS 5/5, 98.6 s** — analyze
+    clean, **459 Flutter tests**, **223 engine tests**, clippy `-D warnings` clean, signer
+    identity 18 checks. Functional probes the same day: rules 35, handoff 16, helper, pipe ACL,
+    lifecycle 19, connections 24, scan schedule 18, low-integrity 6, single-instance 4 — all
+    PASS; canary 20/20 on re-run after a first-run atime-probe flake (engine=False, pwsh=True,
+    then both True); opsec PASS under a non-SYSTEM account name.
+  - **Commit.** This one. The tree was 30 commits ahead of `origin/main` before it; nothing was
+    pushed or published.
+
 - **The plate's depth moves to its ground, the satellite gets a rig, and the score's art keeps its own white — 2026-11-27**
   - **What was asked, in the owner's words.** The plates on the ring should keep their text and their
     bar at full strength — depth should read as distance, not as a smudge — the thing on the track
