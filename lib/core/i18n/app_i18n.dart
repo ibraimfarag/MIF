@@ -240,6 +240,16 @@ bool packLoaded(Map<String, Map<String, String>> tables, String code) =>
 /// Mirrors `engine/src/settings.rs`. The engine owns the document
 /// (`%PROGRAMDATA%\MICS\settings.json`); this class is the UI's typed view of
 /// exactly the same fields, so the two can never drift.
+/// Dashboard hero shape, chosen in Settings → Appearance. Both shapes
+/// render in dark and light; the theme picks the artwork.
+enum HeroStyle {
+  plain,
+  islands;
+
+  static HeroStyle fromString(String value) =>
+      value == 'plain' ? HeroStyle.plain : HeroStyle.islands;
+}
+
 class AppSettings {
   final AppLang lang;
 
@@ -290,6 +300,7 @@ class AppSettings {
   /// engine is what touches the registry; this flag is its memory of what it
   /// registered, so a folder that moved can refresh the stale path at next start.
   final bool explorerMenu;
+  final HeroStyle heroStyle;
 
   const AppSettings({
     this.lang = AppLang.ar,
@@ -313,6 +324,7 @@ class AppSettings {
     this.scanTarget = '',
     this.canaryPaths = const [],
     this.explorerMenu = false,
+    this.heroStyle = HeroStyle.islands,
   }) : _storedTagOverride = storedLangTag;
 
   static String themeToString(ThemeMode mode) => switch (mode) {
@@ -353,6 +365,7 @@ class AppSettings {
             .map((e) => e.toString())
             .toList(),
         explorerMenu: j['explorer_menu'] as bool? ?? false,
+        heroStyle: HeroStyle.fromString((j['hero_style'] as String?) ?? ''),
       );
   }
 
@@ -381,6 +394,7 @@ class AppSettings {
         'scan_target': scanTarget,
         'canary_paths': canaryPaths,
         'explorer_menu': explorerMenu,
+        'hero_style': heroStyle.name,
       };
 
   /// Environment for the case where *this app* has to start the engine.
@@ -489,6 +503,9 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
 
   Future<void> setThemeMode(ThemeMode mode) =>
       patch({'theme': AppSettings.themeToString(mode)});
+
+  Future<void> setHeroStyle(HeroStyle style) =>
+      patch({'hero_style': style.name});
 
   Future<void> setDnd(bool enabled) => patch({'dnd': enabled});
 

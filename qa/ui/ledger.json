@@ -109,6 +109,7 @@
       "OutlinedButton(Send a test notification)",
       "OutlinedButton(Sync now)",
       "SegmentedButton<ThemeMode>(Dark)",
+        "SegmentedButton<HeroStyle>(Floating islands)",
       "TextField(Auth-Key)",
       "TextField(Empty = engine defaults in Documents and Desktop)",
       "TextField(Empty = your profile folder)",

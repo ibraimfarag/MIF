@@ -98,6 +98,10 @@ pub struct Settings {
     /// reads the registry on its own, and `explorer.menu.set` is what both
     /// writes the keys and updates this value together.
     pub explorer_menu: bool,
+    /// Dashboard hero shape: `plain` (3D models on platforms) or `islands`
+    /// (the same models on floating islands). Both render in dark and
+    /// light; the theme decides the artwork, this decides the shape.
+    pub hero_style: String,
 }
 
 impl Default for Settings {
@@ -123,6 +127,7 @@ impl Default for Settings {
             scan_target: String::new(),
             canary_paths: Vec::new(),
             explorer_menu: false,
+            hero_style: "islands".into(),
         }
     }
 }
@@ -236,6 +241,13 @@ impl Settings {
                     self.canary_paths = paths;
                 }
                 "explorer_menu" => self.explorer_menu = boolean(value, key)?,
+                "hero_style" => {
+                    let v = string(value, key)?;
+                    if v != "plain" && v != "islands" {
+                        bail!("hero_style must be \"plain\" or \"islands\"");
+                    }
+                    self.hero_style = v;
+                }
                 other => bail!("unknown setting: {other}"),
             }
         }

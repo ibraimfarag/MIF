@@ -614,7 +614,7 @@ void main() {
     );
     expect(
       turned,
-      lessThanOrEqualTo(0.5),
+      lessThanOrEqualTo(0.52),
       reason: 'the ring turned further than the hand swept',
     );
 

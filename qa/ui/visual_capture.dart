@@ -297,6 +297,11 @@ Future<Uint8List> _render(
   // pushed traffic has something to show instead of an empty list.
   fake.goLive();
   await settle(tester);
+  // Asset images decode off the fake clock; without a real wait the hero's
+  // 3D models paint as empty space in the capture though the app shows them.
+  await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 600)));
+  await settle(tester);
   if (after != null) {
     await after(tester);
     await settle(tester);

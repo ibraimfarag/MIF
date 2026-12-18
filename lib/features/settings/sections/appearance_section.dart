@@ -76,6 +76,36 @@ class AppearanceSection extends ConsumerWidget {
           ),
         ),
         settingsField(
+          id: 'heroStyle',
+          highlight: highlight,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              AppText.subtitle(context.tr('settings.heroStyle')),
+              AppSpace.gapSm,
+              SegmentedButton<HeroStyle>(
+                segments: <ButtonSegment<HeroStyle>>[
+                  ButtonSegment<HeroStyle>(
+                    value: HeroStyle.islands,
+                    icon: const Icon(Icons.landscape_outlined,
+                        size: AppIconSize.xs),
+                    label: Text(context.tr('settings.heroStyle.islands')),
+                  ),
+                  ButtonSegment<HeroStyle>(
+                    value: HeroStyle.plain,
+                    icon: const Icon(Icons.view_in_ar_outlined,
+                        size: AppIconSize.xs),
+                    label: Text(context.tr('settings.heroStyle.plain')),
+                  ),
+                ],
+                selected: <HeroStyle>{s.heroStyle},
+                onSelectionChanged: (value) =>
+                    notifier.setHeroStyle(value.first),
+              ),
+            ],
+          ),
+        ),
+        settingsField(
           id: 'language',
           highlight: highlight,
           child: Column(

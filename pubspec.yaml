@@ -74,6 +74,7 @@ flutter:
     - assets/i18n/ar/
     - assets/i18n/en/
     - assets/sounds/
+    - assets/models/
     - assets/icons/mics.ico
 
   fonts:

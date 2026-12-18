@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
@@ -52,6 +53,11 @@ const double _orbitFlatten = 0.42;
 /// before it is used; a card that grows for any other reason — a state word that
 /// wraps, a new reading — is the thing to re-measure here.
 const double _nodeLineHeight = 72;
+
+/// The 3D model standing over each plate: a complete model per layer
+/// (satellite, radar station, sentry robot, file scanner, brain), in the
+/// shape Settings chose and the theme's artwork.
+const double _modelHeight = 132;
 
 /// How far the ellipse's semi-axes may reach, as a multiple of the shield's
 /// radius. Past this the nodes drift out into the card's margins and the shield
@@ -167,6 +173,7 @@ class AppLayerOrbit extends StatefulWidget {
     required this.ring,
     required this.strata,
     this.ringSize = AppSpace.giant * 5,
+    this.heroStyle = HeroStyle.islands,
   }) : assert(
          strata.length == _angles.length,
          'the orbit is the five layers, L1–L5',
@@ -181,6 +188,9 @@ class AppLayerOrbit extends StatefulWidget {
   /// The shield's side, in pixels. The ellipse is built out from it, so the block
   /// and the orbit agree about how much room the centre takes.
   final double ringSize;
+
+  /// Which 3D shape stands over each plate, from Settings.
+  final HeroStyle heroStyle;
 
   /// How much of its run wire [i] has drawn out at [phase]: 1 out at its plate,
   /// down to `1 - [AppOrbit.wireRetract]` at the far end of the swing.
@@ -369,6 +379,7 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
   /// what keeps its element — and its laid-out text — alive across a revolution.
   List<Widget>? _plates;
   List<AppStratum>? _platesFrom;
+  String? _platesArt;
 
   /// Whether two handed-over lists carry the same layers.
   ///
@@ -428,8 +439,12 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
         : widget.strata;
     // A caller is free to hand over a fresh list of the same layers; the plates are
     // only rebuilt when the arrangement it is drawn from is a different one.
-    if (!_sameLayers(_platesFrom, widget.strata)) {
+    final HeroStyle heroStyle = widget.heroStyle;
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final String artKey = '${heroStyle.name}-${dark ? 'dark' : 'light'}';
+    if (!_sameLayers(_platesFrom, widget.strata) || _platesArt != artKey) {
       _platesFrom = widget.strata;
+      _platesArt = artKey;
       _plates = null;
     }
     final Widget ring = widget.ring;
@@ -442,8 +457,9 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
           // figure beside it, and a slot fixed at [_nodeWidth] is what overflows on a
           // large-text reader.
           final double nodeLine = MediaQuery.textScalerOf(context)
-              .scale(_nodeLineHeight);
-          final double reader = nodeLine / _nodeLineHeight;
+              .scale(_nodeLineHeight) + _modelHeight;
+          final double reader =
+              (nodeLine - _modelHeight) / _nodeLineHeight;
           final double nodeWidth = _nodeWidth * reader;
           final double reach = math.min(
             (widest - nodeWidth) / 2 - AppSpace.xxl,
@@ -523,7 +539,23 @@ class _AppLayerOrbitState extends State<AppLayerOrbit>
                 // mini-panel the stacked block mounts, and nothing mounted above
                 // it — the identity a layer carries is drawn *in* its card now,
                 // by the icon tile in its own header.
-                child: AppStratumPlate(stratum: ordered[i]),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Image.asset(
+                      'assets/models/${heroStyle.name}-'
+                      '${dark ? 'dark' : 'light'}-'
+                      '${ordered[i].id?.toLowerCase() ?? 'l1'}.png',
+                      height: _modelHeight,
+                      fit: BoxFit.contain,
+                      // A missing artwork must not blank the hero: the
+                      // plate under it still tells the whole story.
+                      errorBuilder: (context, error, stack) =>
+                          const SizedBox(height: _modelHeight),
+                    ),
+                    AppStratumPlate(stratum: ordered[i]),
+                  ],
+                ),
               ),
           ];
           final List<Color> tones = <Color>[

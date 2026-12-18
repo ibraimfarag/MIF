@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
 import 'app_layer_card.dart';
@@ -59,7 +61,7 @@ const double _heroRingSize = AppSpace.giant * 5;
 /// This widget draws and arranges; it does not decide. [score] and every
 /// stratum's `health` are computed by the caller from live subsystem state, so
 /// the ring and the plates can only ever tell one story.
-class AppPostureBlock extends StatelessWidget {
+class AppPostureBlock extends ConsumerWidget {
   const AppPostureBlock({
     super.key,
     required this.score,
@@ -108,7 +110,7 @@ class AppPostureBlock extends StatelessWidget {
   final double spacing;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final Widget ring = AppScoreRing(
       score: score,
       captionKey: captionKey,
@@ -144,6 +146,9 @@ class AppPostureBlock extends StatelessWidget {
             ring: ring,
             strata: strata,
             ringSize: ringSize,
+            heroStyle:
+                ref.watch(settingsProvider).value?.heroStyle ??
+                    HeroStyle.islands,
           );
         } else {
           final Widget cards = _cards(context, strata);
