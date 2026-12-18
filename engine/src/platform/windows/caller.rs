@@ -233,6 +233,16 @@ pub fn identify(pipe: HANDLE) -> Result<Caller> {
     describe(pid)
 }
 
+/// Server pid alone: opening a LocalSystem process is denied to a
+/// Medium client, so identity can fall back to matching this pid
+/// against the service's registered pid.
+pub fn server_pid(pipe: HANDLE) -> Result<u32> {
+    let mut pid = 0u32;
+    unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) }
+        .context("read the server's process id from the pipe")?;
+    Ok(pid)
+}
+
 /// Identifies the process on the server end of `pipe` - the mirror of
 /// [`identify`], so a client can refuse a squatter that created the pipe
 /// name first and is impersonating the engine or the helper.

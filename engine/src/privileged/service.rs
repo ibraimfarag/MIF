@@ -231,6 +231,15 @@ pub fn query() -> HelperState {
     }
 }
 
+/// Pid of the running service process, from `sc queryex`.
+pub fn pid() -> Option<u32> {
+    let text = run_sc(&["queryex".into(), SERVICE_NAME.into()]).ok()?;
+    text.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("PID")?;
+        rest.split_once(':')?.1.trim().parse().ok()
+    })
+}
+
 /// Creates (or re-creates) the service and starts it. Must run elevated — it is
 /// the body of `install-helper`, which the engine launches once with a UAC
 /// prompt on behalf of the user.

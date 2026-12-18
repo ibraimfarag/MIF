@@ -127,9 +127,25 @@ fn exchange(request: &str) -> Result<Value> {
                 {
                     use std::os::windows::io::AsRawHandle;
                     let handle = windows::Win32::Foundation::HANDLE(pipe.as_raw_handle());
-                    let server = crate::platform::windows::caller::identify_server(handle)
-                        .context("identify the privileged helper")?;
                     let own = std::env::current_exe().unwrap_or_default();
+                    let server = match crate::platform::windows::caller::identify_server(handle) {
+                        Ok(server) => server,
+                        Err(e) => {
+                            // A Medium client cannot open the LocalSystem
+                            // helper process. The pipe server pid matching
+                            // the SCM-registered service pid is the proof.
+                            let pid = crate::platform::windows::caller::server_pid(handle)
+                                .context("identify the privileged helper")?;
+                            if service::pid() == Some(pid) {
+                                crate::platform::windows::caller::Caller {
+                                    pid, image: own.clone(), sid: None,
+                                    is_administrator: false, integrity: None,
+                                }
+                            } else {
+                                return Err(e).context("identify the privileged helper");
+                            }
+                        }
+                    };
                     if server.image != own
                         && !crate::platform::windows::caller::engine_identity_ok(&server.image)
                     {
