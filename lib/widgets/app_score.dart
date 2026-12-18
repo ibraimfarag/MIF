@@ -432,6 +432,14 @@ class _ShieldDialPainter extends CustomPainter {
         ..restore();
     }
 
+    // Echo pulses: the shield's own sharp outline, grown out from its edge
+    // and fading as it widens — the owner's chosen shape around the logo,
+    // no rounded ring and no plain circle. Four pulses ride the hero loop
+    // evenly phased, ease-out so each leaves the edge gently and slows as
+    // it spreads; at phase 0 they sit at fixed spreads, so the still frame
+    // (reduced motion, capture) shows the same echo caught mid-breath.
+    _paintEcho(canvas, size, isDark);
+
     // The face is the owner's art itself: every piece in the colour the logo file
     // gives it, in document order, clipped to the silhouette. The art's own seams
     // are the plate joints, so nothing here draws lines between them. On a dark
@@ -632,6 +640,49 @@ class _ShieldDialPainter extends CustomPainter {
       tail: tail > 0 ? outline.extractPath(head - tail, head) : null,
       tip: outline.getTangentForOffset(head)?.position,
     );
+  }
+
+  /// The echo: copies of the shield outline itself, scaled about the
+  /// centre from just past the edge to about a third wider, thick-stroked
+  /// with a soft glow under each, in the logo's teal-blue. Sharp corners
+  /// throughout — the path is the brand silhouette, unrounded.
+  void _paintEcho(Canvas canvas, Size size, bool isDark) {
+    final Path silhouette = _shieldPath(size, strokeWidth);
+    final Offset centre = Offset(size.width / 2, size.height / 2);
+    const Color ink = Color(0xFF40C8DC);
+    final double width = math.max(3.0, strokeWidth * 0.3);
+    for (int i = 0; i < 4; i++) {
+      final double life = (phase + i / 4) % 1.0;
+      final double eased = 1 - (1 - life) * (1 - life);
+      final double grow = 1.02 + eased * 0.28;
+      final double alpha =
+          (isDark ? 0.8 : 0.65) * math.pow(1 - life, 1.5).toDouble();
+      if (alpha <= 0.01) continue;
+      final Matrix4 m = Matrix4.diagonal3Values(grow, grow, 1)
+        ..setTranslationRaw(
+          centre.dx * (1 - grow),
+          centre.dy * (1 - grow),
+          0,
+        );
+      final Path pulse = silhouette.transform(m.storage);
+      canvas.drawPath(
+        pulse,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * 2.2
+          ..strokeJoin = StrokeJoin.miter
+          ..color = ink.withValues(alpha: alpha * 0.35)
+          ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 6),
+      );
+      canvas.drawPath(
+        pulse,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..strokeJoin = StrokeJoin.miter
+          ..color = ink.withValues(alpha: alpha),
+      );
+    }
   }
 
   /// The scan: one turn of a soft wedge around the shield, clipped to the ring
@@ -892,3 +943,4 @@ class _Comet {
   final Path? tail;
   final Offset? tip;
 }
+
