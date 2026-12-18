@@ -105,7 +105,7 @@ void main() {
       find.descendant(of: find.byType(AppTable), matching: find.byType(Container)).first,
     );
     final BoxDecoration decoration = body.decoration! as BoxDecoration;
-    expect(decoration.border, Border.fromBorderSide(BorderSide.none));
+    expect(decoration.border, isNull);
   });
 
   testWidgets('and the outline takes the header rule with it', (
@@ -123,11 +123,10 @@ void main() {
     final Container header = tester.widget<Container>(
       find.descendant(of: find.byType(AppTable), matching: find.byType(Container)).at(1),
     );
-    expect((header.decoration! as BoxDecoration).border,
-        Border(bottom: BorderSide.none));
+    expect((header.decoration! as BoxDecoration).border, isNull);
   });
 
-  testWidgets('a table standing on the page keeps its header rule', (
+  testWidgets('a table standing on the page has no header rule either', (
     WidgetTester tester,
   ) async {
     await pumpHarness(tester, AppTable(columns: _columns, rows: _rows()));
@@ -136,7 +135,7 @@ void main() {
       find.descendant(of: find.byType(AppTable), matching: find.byType(Container)).at(1),
     );
     final BoxDecoration decoration = header.decoration! as BoxDecoration;
-    expect(decoration.border, Border(bottom: BorderSide(color: AppColors.border)));
+    expect(decoration.border, isNull);
   });
 
   testWidgets('AppListRow is the dense item, not a table', (
@@ -159,3 +158,4 @@ void main() {
     expect(taps, 1);
   });
 }
+

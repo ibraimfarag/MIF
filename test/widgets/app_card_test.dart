@@ -56,7 +56,7 @@ void main() {
     expect(shape.side, BorderSide.none);
   });
 
-  testWidgets('a card with its own colour keeps that edge in dark mode', (
+  testWidgets('a card with its own colour tints its ground, no edge', (
     WidgetTester tester,
   ) async {
     await pumpHarness(
@@ -66,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final shape = _ground(tester).shape! as RoundedRectangleBorder;
-    expect(shape.side.color, AppColors.red);
+    expect(shape.side, BorderSide.none);
   });
 
   testWidgets('the three variants pick the three grounds', (
@@ -146,3 +146,4 @@ void main() {
     expect(find.text('See all'), findsOneWidget);
   });
 }
+

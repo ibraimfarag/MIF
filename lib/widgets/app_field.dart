@@ -138,11 +138,10 @@ class _AppSelectState<T> extends State<AppSelect<T>> {
     final box = Container(
       padding: AppSpace.cardTight,
       decoration: BoxDecoration(
-        color: theme.fillColor ?? AppColors.surface,
+        color: _focus.hasFocus
+            ? AppColors.accentWash
+            : (theme.fillColor ?? AppColors.surfaceRaised),
         borderRadius: border?.borderRadius ?? AppRadius.borderMd,
-        border: Border.fromBorderSide(
-          border?.borderSide ?? BorderSide(color: AppColors.border),
-        ),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
@@ -377,3 +376,4 @@ class AppSliderRow extends StatelessWidget {
     );
   }
 }
+

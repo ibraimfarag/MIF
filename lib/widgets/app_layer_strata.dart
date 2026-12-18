@@ -237,20 +237,6 @@ class AppStratumPlateState extends State<AppStratumPlate> {
                             )!
                           : null),
                 borderRadius: BorderRadius.circular(AppRadius.lg),
-                border: widget.framed
-                    ? Border.all(
-                        // A highlight the reader raised themselves stays at its
-                        // own ink, pointer and keyboard alike; the edge at rest
-                        // dissolves into the ground it is standing on.
-                        color: _lit
-                            ? tone.withValues(alpha: 0.45)
-                            : Color.lerp(
-                                AppColors.border.withValues(alpha: 0.22),
-                                AppColors.surface,
-                                groundLoss,
-                              )!,
-                      )
-                    : null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -376,3 +362,4 @@ class AppStratumPlateState extends State<AppStratumPlate> {
     );
   }
 }
+

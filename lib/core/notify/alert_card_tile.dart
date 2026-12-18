@@ -79,7 +79,7 @@ class AlertCardTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: AppRadius.borderXxl,
-        side: BorderSide(color: AppColors.border.withValues(alpha: 0.45)),
+        side: BorderSide.none,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,10 +118,6 @@ class AlertCardTile extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: color,
                             shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.surfaceRaised,
-                              width: 2,
-                            ),
                           ),
                         ),
                       ),
@@ -225,10 +221,7 @@ class AlertCardTile extends StatelessWidget {
                                 onPressed: onDismiss,
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.muted,
-                                  side: BorderSide(
-                                    color: AppColors.border
-                                        .withValues(alpha: 0.65),
-                                  ),
+                                  side: BorderSide.none,
                                   shape: const RoundedRectangleBorder(
                                     borderRadius: AppRadius.borderLg,
                                   ),
@@ -336,3 +329,6 @@ class _BrandLogoPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BrandLogoPainter oldDelegate) => false;
 }
+
+
+

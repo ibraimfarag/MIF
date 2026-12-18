@@ -125,9 +125,6 @@ class _SettingsFieldState extends State<SettingsField> {
       decoration: BoxDecoration(
         color: widget.highlighted ? AppColors.accentWash : Colors.transparent,
         borderRadius: AppRadius.borderMd,
-        border: Border.all(
-          color: widget.highlighted ? AppColors.cyan : Colors.transparent,
-        ),
       ),
       child: widget.child,
     );
@@ -159,3 +156,4 @@ void showSettingsSnack(
     backgroundColor: error ? AppColors.red.withValues(alpha: 0.85) : null,
   ));
 }
+

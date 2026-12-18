@@ -311,7 +311,7 @@ void main() {
           reason: 'node $i kept a 1x slot and overflowed its line');
     }
     expect(tester.getSize(find.byType(AppStratumPlate).at(0)).height,
-        greaterThan(47),
+        greaterThan(45),
         reason: 'the plates went up with the reader as well as out');
   });
 
@@ -848,4 +848,5 @@ void main() {
     }
   });
 }
+
 

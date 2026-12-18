@@ -518,9 +518,6 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
         child: Container(
           decoration: BoxDecoration(
             color: AppColors.surfaceRaised,
-            border: Border.all(
-              color: AppColors.border.withValues(alpha: 0.45),
-            ),
             borderRadius: AppRadius.borderXxl,
           ),
           padding: const EdgeInsets.all(AppSpace.xxl),
@@ -688,7 +685,8 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                             ref.read(trayPanelProvider.notifier).quit(),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.red,
-                          side: BorderSide(color: AppColors.red),
+                          side: BorderSide.none,
+                          backgroundColor: AppColors.errorWash,
                           shape: const RoundedRectangleBorder(
                             borderRadius: AppRadius.borderLg,
                           ),
@@ -831,3 +829,4 @@ class _SwitchRow extends StatelessWidget {
     );
   }
 }
+

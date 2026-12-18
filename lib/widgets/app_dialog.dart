@@ -55,7 +55,7 @@ class AppDialog extends StatelessWidget {
       constraints: constraints,
       shape: RoundedRectangleBorder(
         borderRadius: AppRadius.borderXl,
-        side: BorderSide(color: AppColors.border),
+        side: BorderSide.none,
       ),
       titlePadding: const EdgeInsets.fromLTRB(
           AppSpace.xxl, AppSpace.xxl, AppSpace.xxl, AppSpace.md),

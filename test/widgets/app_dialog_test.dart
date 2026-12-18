@@ -18,7 +18,7 @@ Widget _opener(Future<Object?> Function(BuildContext context) open) {
 }
 
 void main() {
-  testWidgets('a dialog is a raised, rounded, bordered floating surface', (
+  testWidgets('a dialog is a raised, rounded, borderless floating surface', (
     WidgetTester tester,
   ) async {
     await pumpHarness(
@@ -40,7 +40,7 @@ void main() {
     expect(dialog.elevation, 0);
     final shape = dialog.shape! as RoundedRectangleBorder;
     expect(shape.borderRadius, AppRadius.borderXl);
-    expect(shape.side.color, AppColors.border);
+    expect(shape.side, BorderSide.none);
     expect(find.text('Delete this host?'), findsOneWidget);
     expect(find.text('The history goes with it.'), findsOneWidget);
   });
@@ -126,3 +126,4 @@ void main() {
     expect(await answer, 'git.internal');
   });
 }
+

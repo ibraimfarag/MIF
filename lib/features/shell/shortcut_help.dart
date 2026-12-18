@@ -44,7 +44,6 @@ Future<void> showShortcutHelp(BuildContext context) {
                       decoration: BoxDecoration(
                         color: AppColors.surfaceSunken,
                         borderRadius: AppRadius.borderSm,
-                        border: Border.all(color: AppColors.border),
                       ),
                       child: AppText.micro(shortcut.keys,
                           color: AppColors.text, textAlign: TextAlign.center),
@@ -68,3 +67,4 @@ const double _helpWidth = 460;
 
 /// Wide enough for `Ctrl+1…9` without wrapping.
 const double _helpKeysWidth = 112;
+

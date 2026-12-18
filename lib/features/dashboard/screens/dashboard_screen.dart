@@ -478,9 +478,7 @@ class _WhatNowState extends State<_WhatNow> {
                             setState(() => _detailsOpen = !_detailsOpen),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.muted,
-                          side: BorderSide(
-                            color: AppColors.border.withValues(alpha: 0.65),
-                          ),
+                          side: BorderSide.none,
                           shape: const RoundedRectangleBorder(
                             borderRadius: AppRadius.borderLg,
                           ),
@@ -711,4 +709,5 @@ String _statusKey(String status) => switch (status) {
       'Secure' => 'common.secure',
       _ => 'common.unknown',
     };
+
 

@@ -19,7 +19,7 @@ class AppDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Divider(height: 1, thickness: 1, color: AppColors.border);
+    return const SizedBox(height: 1);
   }
 }
 
@@ -161,3 +161,4 @@ class AppKvList extends StatelessWidget {
     );
   }
 }
+

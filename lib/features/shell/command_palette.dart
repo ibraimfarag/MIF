@@ -251,7 +251,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: AppRadius.borderXl,
-                    side: BorderSide(color: AppColors.border),
+                    side: BorderSide.none,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -355,3 +355,4 @@ class _PaletteRow extends StatelessWidget {
     );
   }
 }
+

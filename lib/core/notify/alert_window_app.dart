@@ -119,6 +119,7 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
         await windowManager.setResizable(false);
         await windowManager.setAlwaysOnTop(true);
         await windowManager.setSkipTaskbar(true);
+        await windowManager.setBackgroundColor(Colors.transparent);
         // Deliberately no show(): the window appears when the first
         // stack arrives, already sized and placed, never as an empty
         // panel looking for something to say.
@@ -192,11 +193,16 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
     final size = Size(alertWindowWidth, box.size.height);
     final workArea = await _readWorkArea();
     if (!mounted || _cards.isEmpty) return;
-    final target = alertWindowOffset(size: size, workArea: workArea, rtl: _rtl);
+    final capped = Size(
+      size.width,
+      size.height.clamp(80, workArea.height - alertWindowMargin * 2),
+    );
+    final target =
+        alertWindowOffset(size: capped, workArea: workArea, rtl: _rtl);
     final appearing = !_shown;
-    if (_placedSize != size) {
-      _placedSize = size;
-      await _safe(() => windowManager.setSize(size));
+    if (_placedSize != capped) {
+      _placedSize = capped;
+      await _safe(() => windowManager.setSize(capped));
     }
     if (appearing) {
       _shown = true;
@@ -272,7 +278,7 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
       home: Directionality(
         textDirection: _rtl ? TextDirection.rtl : TextDirection.ltr,
         child: Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: Colors.transparent,
           body: Focus(
             autofocus: true,
             onKeyEvent: (node, event) {
@@ -284,11 +290,15 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
               }
               return KeyEventResult.ignored;
             },
-            child: SingleChildScrollView(
-              child: Container(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: OverflowBox(
+                maxHeight: double.infinity,
+                alignment: Alignment.bottomCenter,
+                child: Container(
                 key: _stackKey,
                 width: alertWindowWidth,
-                color: AppColors.background,
+                color: Colors.transparent,
                 padding: const EdgeInsets.all(AppSpace.md),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -307,6 +317,7 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
                     ],
                   ],
                 ),
+                ),
               ),
             ),
           ),
@@ -315,3 +326,4 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
     );
   }
 }
+

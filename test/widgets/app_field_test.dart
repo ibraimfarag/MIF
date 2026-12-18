@@ -36,7 +36,7 @@ void main() {
     expect(find.text('Port is out of range'), findsOneWidget);
   });
 
-  testWidgets('AppSelect paints the theme ground and its border', (
+  testWidgets('AppSelect paints the theme ground with no border', (
     WidgetTester tester,
   ) async {
     String? picked = 'a';
@@ -62,8 +62,7 @@ void main() {
     final decoration = box.decoration! as BoxDecoration;
     final theme = AppTheme.darkTheme.inputDecorationTheme;
     expect(decoration.color, theme.fillColor);
-    expect(decoration.border!.top.color,
-        (theme.enabledBorder! as OutlineInputBorder).borderSide.color);
+    expect(decoration.border, isNull);
   });
 
   testWidgets('AppSwitchRow carries the label and toggles', (
@@ -135,3 +134,4 @@ void main() {
     expect(seen, isNotEmpty);
   });
 }
+

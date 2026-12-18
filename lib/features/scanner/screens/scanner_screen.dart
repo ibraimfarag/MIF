@@ -730,7 +730,7 @@ class _QuarantineRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return AppCard(
       tight: true,
-      borderColor: entry.restored ? AppColors.border : AppColors.red,
+      borderColor: entry.restored ? null : AppColors.red,
       child: Column(
         children: <Widget>[
           Row(
@@ -809,7 +809,7 @@ class _QuarantineTab extends ConsumerWidget {
 
 /// One scan preset on the tile ground: the place, and whether pointing the
 /// scan there is a quick look or the deep whole-drive pass. The selected
-/// card wears a teal ring; tapping only fills the folder field.
+/// card wears a teal wash; tapping only fills the folder field.
 class _PresetCard extends StatelessWidget {
   const _PresetCard({
     required this.titleKey,
@@ -827,13 +827,13 @@ class _PresetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Material(
-        color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+        color: selected
+            ? AppColors.accentWash
+            : (AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken),
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.borderXxl,
-          side: selected
-              ? BorderSide(color: AppColors.cyan, width: 2)
-              : BorderSide.none,
+          side: BorderSide.none,
         ),
         child: InkWell(
           onTap: onTap,
@@ -858,3 +858,4 @@ class _PresetCard extends StatelessWidget {
     );
   }
 }
+

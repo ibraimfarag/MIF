@@ -66,6 +66,8 @@ class _AppCardState extends State<AppCard> {
 
   Color get _ground {
     if (widget.selected) return AppColors.accentWash;
+    final own = widget.borderColor;
+    if (own != null) return Color.alphaBlend(own.withValues(alpha: 0.08), _base);
     if (_hovered && widget.onTap != null) return AppColors.surfaceRaised;
     return _base;
   }
@@ -75,12 +77,7 @@ class _AppCardState extends State<AppCard> {
   /// decides ([AppColors.cardEdge]), which is off in both modes: the ground alone
   /// separates the card from the page, and an outline around every block is what a
   /// screen of outlined blocks looks like.
-  BorderSide get _edge {
-    final own = widget.borderColor;
-    if (own != null) return BorderSide(color: own);
-    if (!AppColors.cardEdge) return BorderSide.none;
-    return BorderSide(color: AppColors.border);
-  }
+  BorderSide get _edge => BorderSide.none;
 
   @override
   Widget build(BuildContext context) {
@@ -159,3 +156,4 @@ class AppCardHeader extends StatelessWidget {
     );
   }
 }
+

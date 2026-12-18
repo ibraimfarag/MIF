@@ -87,10 +87,10 @@ void main() {
 
         final focused =
             theme.inputDecorationTheme.focusedBorder! as OutlineInputBorder;
-        expect(focused.borderSide.color, AppColors.focusRing,
-            reason: 'focus is a ring in its own token, never the accent hue');
+        expect(focused.borderSide, BorderSide.none,
+            reason: 'no border in any state; the fill carries the field');
 
-        expect(theme.dividerTheme.color, AppColors.border);
+        expect(theme.dividerTheme.color, Colors.transparent);
         expect(theme.dialogTheme.backgroundColor, AppColors.surfaceRaised);
         expect(theme.popupMenuTheme.color, AppColors.surfaceRaised);
       });

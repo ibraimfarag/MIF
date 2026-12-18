@@ -4,7 +4,7 @@
 // stays in `app_shell.dart`, because those read OS colours and plugin channels
 // rather than the product palette. This file is the part that is ours: the live
 // posture score, the status dot, and the buttons that open the command palette,
-// the notification centre, the theme, the language and the sidebar.
+// the notification centre and the theme.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,25 +22,17 @@ import 'package:mics_app/widgets/app_text.dart';
 class ShellHeaderControls extends ConsumerWidget {
   const ShellHeaderControls({
     super.key,
-    required this.sidebarCollapsed,
     required this.onOpenPalette,
     required this.onOpenNotifications,
-    required this.onToggleSidebar,
   });
-
-  /// Whether the sidebar is folded, so the toggle points the right way.
-  final bool sidebarCollapsed;
 
   final VoidCallback onOpenPalette;
   final VoidCallback onOpenNotifications;
-  final VoidCallback onToggleSidebar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider).value;
-    final lang = settings?.lang ?? AppLang.ar;
     final dark = (settings?.themeMode ?? ThemeMode.dark) == ThemeMode.dark;
-    final next = lang == AppLang.ar ? AppLang.en : AppLang.ar;
     // Arrivals since the centre was last opened — the badge's whole story.
     final unread = ref.watch(notificationCentreProvider).unread;
 
@@ -63,11 +55,6 @@ class ShellHeaderControls extends ConsumerWidget {
           badge: unread,
         ),
         _HeaderButton(
-          icon: sidebarCollapsed ? Icons.menu : Icons.menu_open,
-          tooltip: context.tr('shell.sidebar.toggle'),
-          onTap: onToggleSidebar,
-        ),
-        _HeaderButton(
           icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
           tooltip: context.tr('shell.theme'),
           onTap: () {
@@ -76,12 +63,6 @@ class ShellHeaderControls extends ConsumerWidget {
             ref.read(settingsProvider.notifier).setThemeMode(
                 current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
           },
-        ),
-        _HeaderButton(
-          icon: Icons.translate,
-          // The language name is data, not copy: it is the same in every pack.
-          tooltip: next.nativeName,
-          onTap: () => ref.read(settingsProvider.notifier).setLang(next),
         ),
         SizedBox(width: AppSpace.sm),
       ],
@@ -271,3 +252,4 @@ class _Badge extends StatelessWidget {
     );
   }
 }
+

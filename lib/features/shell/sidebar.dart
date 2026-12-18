@@ -10,7 +10,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
-import 'package:mics_app/core/notify/alert_card_tile.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/app_text.dart';
@@ -57,49 +56,8 @@ class AppSidebar extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
         children: <Widget>[
-          if (!collapsed) ...<Widget>[
-            // The real logo on its white tile (sidebar-dark / sidebar-light).
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                  AppSpace.lg, AppSpace.sm, AppSpace.md, AppSpace.lg),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 38,
-                    height: 38,
-                    padding: const EdgeInsets.all(AppSpace.sm),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: AppRadius.borderLg,
-                    ),
-                    child: const BrandLogo(size: Size(26, 26)),
-                  ),
-                  AppSpace.gapHMd,
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        AppText.label('MI CS', color: AppColors.textStrong),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
           for (final (index, group) in navGroups.indexed) ...<Widget>[
-            if (index > 0 && collapsed)
-              // With no labels to group by, the sections are told apart by a
-              // hairline instead of a heading — quiet, not [AppColors.border] at
-              // full strength, which reads as a bright seam in dark mode.
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.md, vertical: AppSpace.sm),
-                child: Container(
-                  height: 1,
-                  color: AppColors.border.withValues(alpha: 0.22),
-                ),
-              ),
+            if (index > 0 && collapsed) const SizedBox(height: AppSpace.md),
             if (!collapsed) _GroupHeader(
               labelKey: group.labelKey,
               collapsed: collapsedGroups.contains(group.id),
@@ -245,3 +203,4 @@ class _SidebarItemState extends State<_SidebarItem> {
     return widget.collapsed ? Tooltip(message: label, child: row) : row;
   }
 }
+

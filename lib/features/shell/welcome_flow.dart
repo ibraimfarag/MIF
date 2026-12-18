@@ -139,7 +139,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: AppRadius.borderXl,
-                    side: BorderSide(color: AppColors.border),
+                    side: BorderSide.none,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.xxl),
@@ -226,3 +226,4 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
     );
   }
 }
+

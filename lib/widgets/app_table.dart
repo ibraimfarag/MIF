@@ -145,13 +145,10 @@ class AppTable extends StatelessWidget {
     // A caller that said "no outline" said it is not the boundary here, so the
     // header is separated by its ground alone. A caller that gave an edge, or gave
     // none, is standing on the page and keeps the rule under its header.
-    final bool rule = edge == null || edge!.style != BorderStyle.none;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.borderLg,
-        border: Border.fromBorderSide(
-            edge ?? BorderSide(color: AppColors.border)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -159,7 +156,7 @@ class AppTable extends StatelessWidget {
         children: <Widget>[
           _TableHeader(
             columns: columns,
-            rule: rule ? BorderSide(color: AppColors.border) : null,
+            rule: null,
           ),
           if (rows.isEmpty)
             Padding(
@@ -204,7 +201,7 @@ class _TableHeader extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surfaceRaised,
-        border: Border(bottom: rule ?? BorderSide.none),
+        
       ),
       padding: AppSpace.cardTight,
       child: Row(
@@ -364,3 +361,5 @@ class _AppListRowState extends State<AppListRow> {
     );
   }
 }
+
+

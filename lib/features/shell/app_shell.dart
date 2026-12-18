@@ -154,7 +154,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         child: Scaffold(
           body: Stack(
             children: <Widget>[
-              Positioned.fill(child: _chrome(context, loc, collapsed)),
+              Positioned.fill(child: _chrome(context, loc, collapsed, compact)),
               // The in-app alert cards (D-024) sit in the bottom corner: `end` is
               // the right in LTR and the left in RTL, and it comes from the
               // Directionality above — which is `rtlProvider`, never a language
@@ -196,7 +196,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     );
   }
 
-  Widget _chrome(BuildContext context, String loc, bool collapsed) {
+  Widget _chrome(BuildContext context, String loc, bool collapsed, bool compact) {
     return Container(
       color: AppColors.background,
       child: Column(
@@ -205,12 +205,29 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
           Expanded(
             child: Row(
               children: <Widget>[
-                AppSidebar(
-                  activeRoute: loc,
-                  collapsed: collapsed,
-                  collapsedGroups: _collapsedGroups,
-                  onNavigate: _go,
-                  onToggleGroup: _toggleGroup,
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    AppSidebar(
+                      activeRoute: loc,
+                      collapsed: collapsed,
+                      collapsedGroups: _collapsedGroups,
+                      onNavigate: _go,
+                      onToggleGroup: _toggleGroup,
+                    ),
+                    if (!compact)
+                      PositionedDirectional(
+                        end: -14,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: _SidebarEdgeTab(
+                            collapsed: collapsed,
+                            onTap: _toggleSidebar,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 // No rule between the rail and the page: the rail is
                 // [AppColors.surface] on a [AppColors.background] page, and the
@@ -261,10 +278,8 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
             ),
             const Spacer(),
             ShellHeaderControls(
-              sidebarCollapsed: _sidebarCollapsed,
               onOpenPalette: _openPalette,
               onOpenNotifications: _openNotifications,
-              onToggleSidebar: _toggleSidebar,
             ),
           ],
         ),
@@ -521,10 +536,6 @@ class _TrafficLightState extends State<_TrafficLight> {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: _hover ? widget.color : widget.color.withValues(alpha: 0.55),
-            border: Border.all(
-              color: AppColors.border.withValues(alpha: 0.6),
-              width: 0.5,
-            ),
           ),
           child: _hover
               ? Icon(
@@ -615,6 +626,48 @@ class _AlertCardTile extends ConsumerWidget {
       ),
       onOpen: () => context.go(card.route),
       onDismiss: () => ref.read(alertCardsProvider.notifier).dismiss(card),
+    );
+  }
+}
+
+
+
+
+/// The arrow tab on the sidebar's edge: pointing at the edge it collapses
+/// the rail, pointing back into the page it expands it again. Direction
+/// follows the reading direction, so RTL and LTR both point the way the
+/// sidebar will move.
+class _SidebarEdgeTab extends StatelessWidget {
+  const _SidebarEdgeTab({required this.collapsed, required this.onTap});
+
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final icon = collapsed
+        ? (rtl ? Icons.chevron_left : Icons.chevron_right)
+        : (rtl ? Icons.chevron_right : Icons.chevron_left);
+    return Material(
+      color: AppColors.surfaceRaised,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderPill,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        child: Tooltip(
+          message: context.tr('shell.sidebar.toggle'),
+          child: SizedBox(
+            width: 28,
+            height: 56,
+            child: Icon(icon, size: AppIconSize.md, color: AppColors.muted),
+          ),
+        ),
+      ),
     );
   }
 }

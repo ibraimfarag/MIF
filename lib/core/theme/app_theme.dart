@@ -193,9 +193,9 @@ class AppTheme {
         // `#FB5F7B` is 3.0:1, the page colour is 6.47:1 (measured in
         // `test/dark_contrast_audit_test.dart`).
         onError: dark ? const Color(0xFF0A0E14) : Colors.white,
-        outline: AppColors.border,
+        outline: Colors.transparent,
       ),
-      dividerColor: AppColors.border,
+      dividerColor: Colors.transparent,
       fontFamily: 'Cairo',
     );
     return base.copyWith(
@@ -217,7 +217,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.borderLg,
-          side: BorderSide(color: AppColors.border),
+          side: BorderSide.none,
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -232,8 +232,8 @@ class AppTheme {
         unselectedIconTheme: IconThemeData(color: AppColors.muted),
       ),
       dividerTheme: DividerThemeData(
-        color: AppColors.border,
-        thickness: 1,
+        color: Colors.transparent,
+        thickness: 0,
       ),
       listTileTheme: ListTileThemeData(
         iconColor: AppColors.muted,
@@ -253,21 +253,33 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: AppColors.surfaceRaised,
         hintStyle: TextStyle(color: AppColors.muted, fontSize: AppTypography.body),
         enabledBorder: OutlineInputBorder(
           borderRadius: AppRadius.borderMd,
-          borderSide: BorderSide(color: AppColors.border),
+          borderSide: BorderSide.none,
         ),
         border: OutlineInputBorder(
           borderRadius: AppRadius.borderMd,
-          borderSide: BorderSide(color: AppColors.border),
+          borderSide: BorderSide.none,
         ),
-        // The keyboard's position is always visible, so focus is a ring the eye
-        // can find, not a 1 px hue shift.
+        // No border in any state: the raised fill separates the field, and
+        // focus is carried by the cursor and the field's own fill change.
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.borderMd,
-          borderSide: BorderSide(color: AppColors.focusRing, width: 1.5),
+          borderSide: BorderSide.none,
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: AppRadius.borderMd,
+          borderSide: BorderSide.none,
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.borderMd,
+          borderSide: BorderSide.none,
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.borderMd,
+          borderSide: BorderSide.none,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -327,7 +339,7 @@ class AppTheme {
         decoration: BoxDecoration(
           color: AppColors.surfaceRaised,
           borderRadius: AppRadius.borderSm,
-          border: Border.all(color: AppColors.border),
+          
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -336,7 +348,7 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.borderXl,
-          side: BorderSide(color: AppColors.border),
+          side: BorderSide.none,
         ),
         titleTextStyle: TextStyle(
           fontSize: AppTypography.title,
@@ -355,7 +367,7 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.borderLg,
-          side: BorderSide(color: AppColors.border),
+          side: BorderSide.none,
         ),
         textStyle: TextStyle(fontSize: AppTypography.body, color: AppColors.text),
       ),
@@ -373,13 +385,22 @@ class AppTheme {
             states.contains(WidgetState.selected)
                 ? AppColors.cyan
                 : AppColors.surfaceSunken),
-        trackOutlineColor: WidgetStatePropertyAll(AppColors.border),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       progressIndicatorTheme:
           ProgressIndicatorThemeData(color: AppColors.cyan),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          backgroundColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? AppColors.accentWash
+                  : AppColors.surfaceRaised),
+        ),
+      ),
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: AppColors.surface,
-        side: BorderSide(color: AppColors.border),
+        side: BorderSide.none,
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderPill),
         labelStyle: TextStyle(
           fontSize: AppTypography.caption,
@@ -396,3 +417,5 @@ class AppTheme {
       fontSize: size,
       color: color ?? AppColors.text);
 }
+
+
