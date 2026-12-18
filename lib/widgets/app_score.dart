@@ -380,6 +380,14 @@ class _ShieldDialPainter extends CustomPainter {
 
     final bool isDark = AppColors.background.computeLuminance() < 0.5;
 
+    // Echo pulses first, as background: the shield's own sharp outline,
+    // set well back from the segmented ruler and the score's lit run so
+    // the boxes and the band colour stay the foreground reading. Four
+    // pulses ride the hero loop evenly phased, ease-out, fading as they
+    // widen; at phase 0 they sit at fixed spreads, so the still frame
+    // (reduced motion, capture) shows the same echo caught mid-breath.
+    _paintEcho(canvas, size, isDark);
+
     // The halo: the shield's own silhouette, grown out past its edge and blurred,
     // painted before everything else and never inside the silhouette. Before, so the
     // light reads as the ground the shield sits in rather than as a ring drawn over
@@ -431,14 +439,6 @@ class _ShieldDialPainter extends CustomPainter {
         )
         ..restore();
     }
-
-    // Echo pulses: the shield's own sharp outline, grown out from its edge
-    // and fading as it widens — the owner's chosen shape around the logo,
-    // no rounded ring and no plain circle. Four pulses ride the hero loop
-    // evenly phased, ease-out so each leaves the edge gently and slows as
-    // it spreads; at phase 0 they sit at fixed spreads, so the still frame
-    // (reduced motion, capture) shows the same echo caught mid-breath.
-    _paintEcho(canvas, size, isDark);
 
     // The face is the owner's art itself: every piece in the colour the logo file
     // gives it, in document order, clipped to the silhouette. The art's own seams
@@ -643,7 +643,7 @@ class _ShieldDialPainter extends CustomPainter {
   }
 
   /// The echo: copies of the shield outline itself, scaled about the
-  /// centre from just past the edge to about a third wider, thick-stroked
+  /// centre from clear of the ruler to about half again as wide, thick-stroked
   /// with a soft glow under each, in the logo's teal-blue. Sharp corners
   /// throughout — the path is the brand silhouette, unrounded.
   void _paintEcho(Canvas canvas, Size size, bool isDark) {
@@ -654,9 +654,11 @@ class _ShieldDialPainter extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       final double life = (phase + i / 4) % 1.0;
       final double eased = 1 - (1 - life) * (1 - life);
-      final double grow = 1.02 + eased * 0.28;
+      final double grow = 1.14 + eased * 0.34;
       final double alpha =
-          (isDark ? 0.8 : 0.65) * math.pow(1 - life, 1.5).toDouble();
+          (isDark ? 0.55 : 0.45) *
+              math.pow(1 - life, 1.5).toDouble() *
+              (life < 0.15 ? life / 0.15 : 1.0);
       if (alpha <= 0.01) continue;
       final Matrix4 m = Matrix4.diagonal3Values(grow, grow, 1)
         ..setTranslationRaw(
@@ -943,4 +945,5 @@ class _Comet {
   final Path? tail;
   final Offset? tip;
 }
+
 
