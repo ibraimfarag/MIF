@@ -15,6 +15,6 @@
     "reports.copyNoAudit":  "شغّل فحصًا أولًا",
     "reports.copy":  "نسخ",
     "reports.copied":  "نُسخ الملخص إلى الحافظة.",
-    "reports.summaryScore":  "نتيجة MI CS: {score}/100",
+    "reports.summaryScore":  "نتيجة MICS: {score}/100",
     "reports.summaryTop":  "أهم الملاحظات:"
 }

@@ -575,6 +575,25 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                   ),
                 ],
               ),
+              if (engine != EngineState.running) ...<Widget>[
+                AppSpace.gapLg,
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    key: const ValueKey('quick-engine-restart'),
+                    onPressed: () =>
+                        ref.read(engineIpcProvider).restartNow(),
+                    icon: const Icon(Icons.restart_alt, size: AppIconSize.sm),
+                    label: Text(context.tr('shell.engine.restart')),
+                    style: FilledButton.styleFrom(
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadius.borderLg,
+                      ),
+                      minimumSize: const Size(0, 44),
+                    ),
+                  ),
+                ),
+              ],
               AppSpace.gapXxl,
               _SectionLabel(context.tr('shell.quick.actions')),
               AppSpace.gapMd,

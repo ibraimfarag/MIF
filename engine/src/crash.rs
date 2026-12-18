@@ -269,7 +269,7 @@ fn timestamp() -> String {
 /// The human half: what a user can read and paste into a message.
 fn render(report: &Report) -> String {
     let mut out = String::new();
-    out.push_str(&format!("MI CS bug report {}\n", report.bug_id));
+    out.push_str(&format!("MICS bug report {}\n", report.bug_id));
     out.push_str(&format!("kind      : {}\n", report.kind));
     out.push_str(&format!(
         "when      : {} (first seen){} \n",
@@ -658,7 +658,7 @@ mod tests {
 
         let text = std::fs::read_to_string(reports_dir(&root).join(format!("{id}.txt")))
             .unwrap();
-        assert!(text.starts_with(&format!("MI CS bug report {id}")), "{text}");
+        assert!(text.starts_with(&format!("MICS bug report {id}")), "{text}");
         assert!(text.contains("attempt to subtract with overflow"), "{text}");
         assert!(text.contains("a.rs:9"), "{text}");
     }

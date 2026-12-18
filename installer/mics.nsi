@@ -1,4 +1,4 @@
-; MI CS — Windows installer (NSIS 3.x)
+; MICS — Windows installer (NSIS 3.x)
 ;
 ; Steps 1-2 of ب3: install the files, one Start-Menu entry, a desktop icon, the
 ; AUMID the toast identity needs — both halves of it: the registry key, and the
@@ -49,13 +49,13 @@ SetCompressor /SOLID lzma
   !error "SCRIPTDIR must point at the repo's scripts folder (pass /DSCRIPTDIR=...)"
 !endif
 
-!define APP_NAME "MI CS"
+!define APP_NAME "MICS"
 !define APP_EXE "mics_app.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MICS"
 !define AUMID_KEY "Software\Classes\AppUserModelId\MICS"
 !define AUMID "MICS"
 
-; The Explorer verb (D-041): "Scan with MI CS" on a file, on a folder, and on the
+; The Explorer verb (D-041): "Scan with MICS" on a file, on a folder, and on the
 ; empty space inside a folder. Explorer reads the per-user class store first, and
 ; HKCU is written for the account that ran the installer (UAC keeps that user),
 ; exactly like the toast AUMID above - so even the per-machine build needs no
@@ -110,7 +110,7 @@ VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "MI CS"
+VIAddVersionKey "LegalCopyright" "(c) 2026 KullWorks"
 
 ; Remember where it went, so an upgrade installs over the same copy instead of
 ; asking again and leaving a second one behind.
@@ -176,7 +176,7 @@ Function .onInit
 !endif
 FunctionEnd
 
-Section "MI CS" SecMain
+Section "MICS" SecMain
   SetShellVarContext ${SHELL_CONTEXT}
   SetOutPath "$INSTDIR"
 
@@ -237,7 +237,7 @@ Section "MI CS" SecMain
   WriteRegStr HKCU "${AUMID_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "${AUMID_KEY}" "IconUri" "$INSTDIR\${APP_EXE}"
 
-  ; "Scan with MI CS" in Explorer's context menu (D-041). Three verbs, because
+  ; "Scan with MICS" in Explorer's context menu (D-041). Three verbs, because
   ; Windows splits the menu by what was clicked: `*` is a file, `Directory` is a
   ; folder, and `Directory\Background` is the empty space inside one (where
   ; Explorer substitutes %V, the folder, for the %1 a selection gives). The
@@ -265,7 +265,7 @@ Section "MI CS" SecMain
   !else
     WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${APP_NAME} ${VERSION}"
     WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
-    WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "MI CS"
+    WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "KullWorks"
     WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
     WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST_KEY}" "Architecture" "${MICS_ARCH}"
@@ -287,13 +287,13 @@ Section "MI CS" SecMain
   ; still gives the user a working app (it asks once, later, the way a portable
   ; copy does) and aborting would take the product away over it.
   !ifndef TESTUSER
-    DetailPrint "Installing the privileged helper (this is the only prompt MI CS needs)..."
+    DetailPrint "Installing the privileged helper (this is the only prompt MICS needs)..."
     nsExec::ExecToLog '"$INSTDIR\mics-engine.exe" install-helper'
     Pop $2
     ${If} $2 == "0"
       DetailPrint "The privileged helper is installed and running: no later action will ask for administrator rights."
     ${Else}
-      DetailPrint "WARNING: the privileged helper was not installed (exit $2) - MI CS will ask once the first time you use a fix that needs administrator rights, and Settings -> Engine can install or repair it."
+      DetailPrint "WARNING: the privileged helper was not installed (exit $2) - MICS will ask once the first time you use a fix that needs administrator rights, and Settings -> Engine can install or repair it."
     ${EndIf}
   !endif
 
@@ -347,7 +347,7 @@ Section "Uninstall"
       ; forever (measured - the refusal dialog stayed open under /S and the exit
       ; code never arrived), and the error level is the answer a caller asked for.
       ${IfNot} ${Silent}
-        MessageBox MB_OK|MB_ICONSTOP "MI CS could not remove its privileged helper, so nothing has been removed.$\r$\n$\r$\nOpen MI CS, go to Settings -> Engine and remove the helper, then run this uninstaller again."
+        MessageBox MB_OK|MB_ICONSTOP "MICS could not remove its privileged helper, so nothing has been removed.$\r$\n$\r$\nOpen MICS, go to Settings -> Engine and remove the helper, then run this uninstaller again."
       ${EndIf}
       Abort
     ${EndIf}
@@ -355,7 +355,7 @@ Section "Uninstall"
     DetailPrint "uninstall refused: the helper check did not answer definitively (exit $0)"
     SetErrorLevel 5
     ${IfNot} ${Silent}
-      MessageBox MB_OK|MB_ICONSTOP "MI CS could not confirm that no privileged helper points at this copy, so nothing has been removed.$\r$\n$\r$\nIf MI CS is installed, open it, go to Settings -> Engine and remove the helper, then run this uninstaller again. If this is a portable copy that never installed the helper, run the uninstaller again from an account where Windows PowerShell works."
+      MessageBox MB_OK|MB_ICONSTOP "MICS could not confirm that no privileged helper points at this copy, so nothing has been removed.$\r$\n$\r$\nIf MICS is installed, open it, go to Settings -> Engine and remove the helper, then run this uninstaller again. If this is a portable copy that never installed the helper, run the uninstaller again from an account where Windows PowerShell works."
     ${EndIf}
     Abort
   ${EndIf}

@@ -121,7 +121,7 @@
       "TextField(Empty = your profile folder)",
       "TextField(Find a setting)",
       "TextField(NVD API 2.0 key)",
-      "TextField(empty = MI CS' own release feed)",
+      "TextField(empty = MICS' own release feed)",
       "TextField(https://.../hashes.csv)",
       "_InkFeatures/Slider",
       "_InkFeatures/Switch",
@@ -133,6 +133,7 @@
       "OutlinedButton(Cancel)"
     ],
     "shell": [
+      "FilledButton(Restart engine)",
       "GestureDetector(Canaries)",
       "GestureDetector(DETECTION)",
       "GestureDetector(Dashboard)",
@@ -161,6 +162,7 @@
     ],
     "surfaces.trayPanel": [
       "FilledButton(Open app)",
+      "FilledButton(Restart engine)",
       "IconButton(Close the panel)",
       "InkWell(Full audit)",
       "InkWell(Incidents)",

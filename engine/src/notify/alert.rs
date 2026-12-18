@@ -306,7 +306,7 @@ pub fn guard_event(ev: &crate::guard::GuardEvent) {
     let canary_read = ev.r#type == "canary_read";
     let canary_changed = ev.r#type == "canary_triggered";
     // Our own filtering layer losing an object is not "suspicious activity" by
-    // some process: it is MI CS' protection being dismantled (D-044), so it gets
+    // some process: it is MICS' protection being dismantled (D-044), so it gets
     // its own card instead of the generic guard one.
     let tamper = ev.r#type == "wfp_tamper";
     let (kind, title_key, body_key) = if canary_read {
@@ -393,8 +393,8 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "guard.suspicious.body",
-        "رصد MI CS برنامجًا يتصرّف بطريقة مشبوهة. افتح MI CS لمراجعة ما حدث.",
-        "MI CS detected a program behaving suspiciously. Open MI CS to review what happened.",
+        "رصد MICS برنامجًا يتصرّف بطريقة مشبوهة. افتح MICS لمراجعة ما حدث.",
+        "MICS detected a program behaving suspiciously. Open MICS to review what happened.",
     ),
     (
         "guard.wfp.title",
@@ -403,8 +403,8 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "guard.wfp.body",
-        "أزال برنامجٌ ما جزءًا من حماية MI CS، وقد لا تُحجب الاتصالات الضارة الآن. افتح MI CS لمراجعة الحماية.",
-        "Something removed part of MI CS protection, so harmful connections may no longer be blocked. Open MI CS to review your protection.",
+        "أزال برنامجٌ ما جزءًا من حماية MICS، وقد لا تُحجب الاتصالات الضارة الآن. افتح MICS لمراجعة الحماية.",
+        "Something removed part of MICS protection, so harmful connections may no longer be blocked. Open MICS to review your protection.",
     ),
     (
         "guard.canary.title",
@@ -413,8 +413,8 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "guard.canary.body",
-        "غيّر برنامجٌ ما ملفًا وضعه MI CS لاكتشاف البرامج الضارة، أو أعاد تسميته أو حذفه. قد يعني هذا أن برنامجًا ضارًا يعمل على جهازك.",
-        "A program changed, renamed, or deleted a decoy file MI CS placed to detect malware. This may mean harmful software is running on your computer.",
+        "غيّر برنامجٌ ما ملفًا وضعه MICS لاكتشاف البرامج الضارة، أو أعاد تسميته أو حذفه. قد يعني هذا أن برنامجًا ضارًا يعمل على جهازك.",
+        "A program changed, renamed, or deleted a decoy file MICS placed to detect malware. This may mean harmful software is running on your computer.",
     ),
     (
         "guard.canaryRead.title",
@@ -423,30 +423,30 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "guard.canaryRead.body",
-        "فتح برنامجٌ ما ملفًا وضعه MI CS لاكتشاف البرامج الضارة وقرأه، دون أن يغيّره. افتح MI CS لمراجعة ما حدث.",
-        "A program opened and read a decoy file MI CS placed to detect malware, without changing it. Open MI CS to review what happened.",
+        "فتح برنامجٌ ما ملفًا وضعه MICS لاكتشاف البرامج الضارة وقرأه، دون أن يغيّره. افتح MICS لمراجعة ما حدث.",
+        "A program opened and read a decoy file MICS placed to detect malware, without changing it. Open MICS to review what happened.",
     ),
-    ("guard.action.open", "افتح MI CS", "Open MI CS"),
+    ("guard.action.open", "افتح MICS", "Open MICS"),
     (
         "scan.threat.title",
-        "تنبيه: وجد MI CS ملفًا ضارًا",
-        "Alert: MI CS found a harmful file",
+        "تنبيه: وجد MICS ملفًا ضارًا",
+        "Alert: MICS found a harmful file",
     ),
     (
         "scan.threat.body",
-        "وجد MI CS ملفًا يطابق برامج ضارة معروفة. اعزله حتى لا يعمل على جهازك.",
-        "MI CS found a file that matches known malware. Quarantine it so it cannot run on your computer.",
+        "وجد MICS ملفًا يطابق برامج ضارة معروفة. اعزله حتى لا يعمل على جهازك.",
+        "MICS found a file that matches known malware. Quarantine it so it cannot run on your computer.",
     ),
     ("scan.threat.action", "اعزل الملف", "Quarantine the file"),
     (
         "scan.summary.title",
-        "تنبيه: وجد MI CS ملفات ضارة ({n})",
-        "Alert: MI CS found {n} harmful files",
+        "تنبيه: وجد MICS ملفات ضارة ({n})",
+        "Alert: MICS found {n} harmful files",
     ),
     (
         "scan.summary.body",
-        "افتح MI CS لمراجعة هذه الملفات وعزلها.",
-        "Open MI CS to review these files and quarantine them.",
+        "افتح MICS لمراجعة هذه الملفات وعزلها.",
+        "Open MICS to review these files and quarantine them.",
     ),
     (
         "scan.quarantined.title",
@@ -455,8 +455,8 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "scan.quarantined.body",
-        "نقل MI CS هذه الملفات إلى الحجر، فلا تستطيع العمل على جهازك. يمكنك استعادتها في أي وقت من MI CS.",
-        "MI CS moved these files to quarantine, so they cannot run on your computer. You can restore them at any time in MI CS.",
+        "نقل MICS هذه الملفات إلى الحجر، فلا تستطيع العمل على جهازك. يمكنك استعادتها في أي وقت من MICS.",
+        "MICS moved these files to quarantine, so they cannot run on your computer. You can restore them at any time in MICS.",
     ),
     (
         "protect.blocked.title",
@@ -465,33 +465,33 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "protect.defaultDeny.body",
-        "حجب MI CS الاتصالات الصادرة من جهازك، إلا الاتصالات التي تسمح بها قواعدك.",
-        "MI CS is now blocking outgoing connections from your computer, except those your rules allow.",
+        "حجب MICS الاتصالات الصادرة من جهازك، إلا الاتصالات التي تسمح بها قواعدك.",
+        "MICS is now blocking outgoing connections from your computer, except those your rules allow.",
     ),
     (
         "protect.country.body",
-        "حجب MI CS الاتصالات مع الدولة التي اخترتها.",
-        "MI CS is now blocking connections with the country you chose.",
+        "حجب MICS الاتصالات مع الدولة التي اخترتها.",
+        "MICS is now blocking connections with the country you chose.",
     ),
     (
         "protect.domainsAdded.body",
-        "أضاف MI CS {n} من أسماء المواقع إلى قائمة الحجب.",
-        "MI CS added {n} website names to the block list.",
+        "أضاف MICS {n} من أسماء المواقع إلى قائمة الحجب.",
+        "MICS added {n} website names to the block list.",
     ),
     (
         "protect.domainsImported.body",
-        "استورد MI CS {n} من أسماء المواقع إلى قائمة الحجب.",
-        "MI CS imported {n} website names into the block list.",
+        "استورد MICS {n} من أسماء المواقع إلى قائمة الحجب.",
+        "MICS imported {n} website names into the block list.",
     ),
     (
         "crash.card.title",
-        "تنبيه: توقّف MI CS عن العمل وسجّل تقريرًا",
-        "Alert: MI CS stopped working and saved a report",
+        "تنبيه: توقّف MICS عن العمل وسجّل تقريرًا",
+        "Alert: MICS stopped working and saved a report",
     ),
     (
         "crash.card.body",
-        "حدثت مشكلة في MI CS، فحفظ البرنامج تقريرًا عنها على جهازك. افتح MI CS لعرض التقرير.",
-        "MI CS ran into a problem and saved a report about it on your computer. Open MI CS to view the report.",
+        "حدثت مشكلة في MICS، فحفظ البرنامج تقريرًا عنها على جهازك. افتح MICS لعرض التقرير.",
+        "MICS ran into a problem and saved a report about it on your computer. Open MICS to view the report.",
     ),
     (
         "integrity.title",
@@ -500,8 +500,8 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "integrity.body",
-        "اكتشف MI CS أن ملفًا تغيّر عن النسخة المنشورة. أعد تنزيل البرنامج من المصدر الرسمي.",
-        "MI CS found that a file has changed from the published version. Download the program again from the official source.",
+        "اكتشف MICS أن ملفًا تغيّر عن النسخة المنشورة. أعد تنزيل البرنامج من المصدر الرسمي.",
+        "MICS found that a file has changed from the published version. Download the program again from the official source.",
     ),
     (
         "integrity.moreFiles",
@@ -510,8 +510,8 @@ const COPY: &[(&str, &str, &str)] = &[
     ),
     (
         "test.title",
-        "إشعار تجريبي من MI CS",
-        "MI CS test notification",
+        "إشعار تجريبي من MICS",
+        "MICS test notification",
     ),
     (
         "test.body",
@@ -528,7 +528,7 @@ pub fn text(key: &str) -> &'static str {
     COPY.iter()
         .find(|(k, ..)| *k == key)
         .map(|(_, ar, en)| copy_for(&lang, ar, en))
-        .unwrap_or("MI CS")
+        .unwrap_or("MICS")
 }
 
 /// Which of the two copies a stored tag selects.
@@ -746,7 +746,7 @@ mod tests {
             .expect("integrity body");
         assert_eq!(
             body.1,
-            "اكتشف MI CS أن ملفًا تغيّر عن النسخة المنشورة. أعد تنزيل البرنامج من المصدر الرسمي."
+            "اكتشف MICS أن ملفًا تغيّر عن النسخة المنشورة. أعد تنزيل البرنامج من المصدر الرسمي."
         );
     }
 

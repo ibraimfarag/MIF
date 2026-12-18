@@ -171,7 +171,7 @@ void main() {
   /// the reason it is not translated. Anything else in Latin script fails.
   const latinAllowed = <String>{
     // The product, its platform, and the file manager it writes to.
-    'MI', 'CS', 'MICS', 'Windows', 'Explorer', 'Microsoft', 'Defender',
+    'MICS', 'KullWorks', 'Windows', 'Explorer', 'Microsoft', 'Defender',
     // Windows features, protocols and settings the copy names as Windows does,
     // because the user has to find the same words in the system UI.
     'UAC', 'RDP', 'SMBv1', 'LOLBin', 'DPAPI', 'NTLM', 'DLL', 'EXE',

@@ -11,7 +11,7 @@
   "update.current": "إصدارك الحالي {version}",
   "update.download": "نزّل وثبّت",
   "update.failed": "تعذّر التحديث",
-  "update.installed": "التحديث جاهز — سيعيد MI CS التشغيل",
+  "update.installed": "التحديث جاهز — سيعيد MICS التشغيل",
   "update.notes": "ملاحظات الإصدار",
   "update.upToDate": "أنت على أحدث إصدار",
   "update.checking": "جارٍ التحقق من التحديثات..."

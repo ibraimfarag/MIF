@@ -1,4 +1,4 @@
-﻿{
+{
     "reports.exportFailed":  "Export failed",
     "reports.exportNow":  "Export now",
     "reports.intro":  "Export the live audit score, all findings, startup entries and incident kill-chains as a Markdown report.",
@@ -15,6 +15,6 @@
     "reports.copyNoAudit":  "Run an audit first",
     "reports.copy":  "Copy",
     "reports.copied":  "Summary copied to the clipboard.",
-    "reports.summaryScore":  "MI CS score: {score}/100",
+    "reports.summaryScore":  "MICS score: {score}/100",
     "reports.summaryTop":  "Top findings:"
 }

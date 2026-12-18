@@ -35,10 +35,20 @@ class ShellHeaderControls extends ConsumerWidget {
     final dark = (settings?.themeMode ?? ThemeMode.dark) == ThemeMode.dark;
     // Arrivals since the centre was last opened — the badge's whole story.
     final unread = ref.watch(notificationCentreProvider).unread;
+    final engine = ref.watch(engineStateProvider).value ?? EngineState.stopped;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        if (engine != EngineState.running) ...<Widget>[
+          FilledButton.icon(
+            key: const ValueKey('header-engine-restart'),
+            onPressed: () => ref.read(engineIpcProvider).restartNow(),
+            icon: const Icon(Icons.restart_alt, size: AppIconSize.sm),
+            label: Text(context.tr('shell.engine.restart')),
+          ),
+          SizedBox(width: AppSpace.lg),
+        ],
         const _ShellScoreChip(),
         SizedBox(width: AppSpace.lg),
         const _StatusDot(),

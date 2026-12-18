@@ -31,13 +31,15 @@ class AboutSection extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              AppText.body('MI CS — Mourad Ibrahim Cyber Security'),
+              AppText.body('MICS — Machine Intel Cyber Security'),
               AppSpace.gapXs,
               AppText.caption(context.tr('app.tagline')),
               AppSpace.gapXs,
               AppText.caption(
                 'GPL-3.0-or-later · no telemetry · offline-first',
               ),
+              AppSpace.gapXs,
+              AppText.caption('© 2026 KullWorks. All rights reserved.'),
             ],
           ),
         ),

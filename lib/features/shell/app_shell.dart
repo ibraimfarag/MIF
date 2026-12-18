@@ -255,7 +255,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                AppText.label('MI CS', color: AppColors.textStrong),
+                AppText.label('MICS', color: AppColors.textStrong),
                 AppText.micro(context.tr('app.tagline'),
                     color: AppColors.muted),
               ],

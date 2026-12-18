@@ -399,6 +399,18 @@ class EngineIpc {
     }
   }
 
+  /// The user's own restart: cancel any armed backoff and try now.
+  /// When the engine is down this starts it; the state stream reports
+  /// the result, so both restart buttons (header, Quick Control) share it.
+  Future<bool> restartNow() async {
+    _restartTimer?.cancel();
+    _restartBackoffSeconds = 1;
+    _stopping = false;
+    if (_pipe != null) return true;
+    _setState(EngineState.reconnecting);
+    return ensureRunning();
+  }
+
   void _scheduleRestart() {
     _restartTimer?.cancel();
     _restartTimer = Timer(Duration(seconds: _restartBackoffSeconds), () async {

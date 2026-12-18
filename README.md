@@ -1,8 +1,12 @@
-# 🛡️ MI CS — Mourad Ibrahim Cyber Security
+# 🛡️ MICS — Machine Intel Cyber Security
 
 **Smart. Transparent. Open-source defense.** · **حماية ذكية، شفافة، ومفتوحة المصدر**
 
-MI CS is a free, open-source cybersecurity command center for Windows: a
+**MICS — Machine Intel Cyber Security** (ماشين إنتل للأمن السيبراني), by KullWorks.
+
+© 2026 KullWorks. All rights reserved. Licensed under GPL-3.0-or-later.
+
+MICS is a free, open-source cybersecurity command center for Windows: a
 multi-layer defense wall, malware scanner, real-time process monitor,
 vulnerability scanner and hardening center — with an interface that prioritises,
 explains, and suggests the next action instead of dumping raw data.
@@ -33,7 +37,7 @@ explains, and suggests the next action instead of dumping raw data.
 > open-source project with no budget, so the trust story is also what a reader can check
 > without trusting anybody: the manifest inside the engine, the hashes beside the
 > archive, and a build they can reproduce (see
-> [What MI CS does not do](#what-mi-cs-does-not-do), D-035 and D-036). The release wiring
+> [What MICS does not do](#what-mi-cs-does-not-do), D-035 and D-036). The release wiring
 > already accepts a certificate the day one exists — donated, or from a free route —
 > with no code change (D-034). The
 > ARM64 engine builds, and GitHub's `windows-11-arm` runner runs its tests natively;
@@ -81,7 +85,7 @@ delivered to strangers by a robot):
 
 The portable package also holds to its own manifest: pointed at the unpacked download,
 `scripts\verify-manifest.ps1` reports `PASS - all 67 listed file(s) hash as the signed manifest
-says`, and the engine inside it is signed by `CN=MI CS Code Signing, O=Mourad Ibrahim (MI CS)`
+says`, and the engine inside it is signed by `CN=MI CS Code Signing, O=KullWorks (MICS)`
 (thumbprint `E04CE197…531C3CF5`, issued 2026-11-04). The **installer carries no signature at
 all** — `Get-AuthenticodeSignature` says `NotSigned`, which is why the *SHA256SUMS* line, not a
 publisher name, is what to check on the file you actually run; signing the installer is part of
@@ -114,21 +118,21 @@ log. The run-anyway, hash-check and `Unblock-File` steps are in
 [Troubleshooting](#troubleshooting). GitHub also marks such a build as an unsigned binary on
 the release page; that label is the same missing certificate, not a missing file.
 
-## What MI CS does
+## What MICS does
 
 | Area | What you actually get |
 |---|---|
 | **System audit** | Real checks: Defender status, firewall profiles, RDP, SMBv1, UAC + secure desktop, local administrators, startup entries, non-Microsoft scheduled tasks, hosts file, remote-access tools. Returns a 0–100 score with the highest-impact finding first and a one-click fix where one exists. |
-| **Malware scanner** | Triage-ordered scan (location × extension × size × age): SHA-256 against a local IOC cache first, then YARA rules. Runs as a **durable job** — if the engine restarts mid-scan it resumes at the exact next file, and the UI shows live progress. A **scheduled scan** is one switch away (Settings → Protection): off by default, then every 6/12/24/72/168 hours over the folder you name (empty = your profile folder). It needs the engine running, and the engine's life is the app's (D-039) — so a scheduled scan fires while MI CS is open, or after the window is closed if you turned on *Keep running in the background* (Settings → Protection) or an engine autostart entry owns it — and it is **report-only**: nobody chose a file while it ran, so it records, alerts and leaves the file for you to act on. |
+| **Malware scanner** | Triage-ordered scan (location × extension × size × age): SHA-256 against a local IOC cache first, then YARA rules. Runs as a **durable job** — if the engine restarts mid-scan it resumes at the exact next file, and the UI shows live progress. A **scheduled scan** is one switch away (Settings → Protection): off by default, then every 6/12/24/72/168 hours over the folder you name (empty = your profile folder). It needs the engine running, and the engine's life is the app's (D-039) — so a scheduled scan fires while MICS is open, or after the window is closed if you turned on *Keep running in the background* (Settings → Protection) or an engine autostart entry owns it — and it is **report-only**: nobody chose a file while it ran, so it records, alerts and leaves the file for you to act on. |
 | **Quarantine** | Detections are encrypted with AES-256-GCM; the master key is protected with DPAPI. Files can be restored or deleted from the app. |
 | **Process guard (L3)** | Watches process creation against Sigma-like JSON rules (`rules/guard/*.json`, hot-reloaded). Alerts, optional kill-tree response, canary (decoy) files that raise a CRITICAL alert when touched, an incident correlator that groups related events into one kill-chain timeline, and a noise learner that offers to mute what you keep dismissing. |
-| **Network monitor** | Live TCP/UDP connections with owning process, plus a firewall manager: default-deny outbound toggle and every rule MI CS creates is prefixed `MICS-`. Country blocking works from a locally synced CIDR list. |
+| **Network monitor** | Live TCP/UDP connections with owning process, plus a firewall manager: default-deny outbound toggle and every rule MICS creates is prefixed `MICS-`. Country blocking works from a locally synced CIDR list. |
 | **IDS (L2, minimal)** | Domain blocklist enforced through a managed section of the hosts file, so every application on the machine is blocked from those domains. |
 | **Vulnerability scanner** | Matches installed software against the NVD database (API 2.0), with an offline cache and honest "from cache" labelling. Runs as a cancellable job with live progress, and flags CVEs that CISA lists as **exploited in the wild** (KEV badge with the remediation date). |
 | **Intelligence** | One card per intel source (DNS blocklist, CISA KEV, file hashes, country lists, NVD) with its own state, count, next attempt and last error, plus what the machine actually holds. Sources that need a URL or key say so instead of silently staying empty. |
 | **Hardening center** | Five one-click fixes (Defender PUA protection, SMBv1 off, RDP off, UAC + secure desktop, Defender quick scan). Every change takes a snapshot first and can be rolled back. |
 | **Reports** | One-click Markdown security report (score, findings, startup entries, incident kill-chains) written to `Documents\MICS-Reports\`. |
-| **Notifications** | A desktop card above the taskbar for **every** security event: a file the scanner catches (with a working **Quarantine** button), a suspicious process, a canary touch, or a protection action (default-deny, country block, hosts blocklist update). Cards fire while MI CS is running — with *Keep running in the background* on, that includes the window being closed — speak the app language (AR/EN), and follow one policy: CRITICAL/HIGH/MEDIUM become cards, LOW stays in the app, do-not-disturb keeps only CRITICAL, and a switch turns cards off entirely. In-house notification sounds with volume and mute are separate. |
+| **Notifications** | A desktop card above the taskbar for **every** security event: a file the scanner catches (with a working **Quarantine** button), a suspicious process, a canary touch, or a protection action (default-deny, country block, hosts blocklist update). Cards fire while MICS is running — with *Keep running in the background* on, that includes the window being closed — speak the app language (AR/EN), and follow one policy: CRITICAL/HIGH/MEDIUM become cards, LOW stays in the app, do-not-disturb keeps only CRITICAL, and a switch turns cards off entirely. In-house notification sounds with volume and mute are separate. |
 | **Privileged helper** | Admin work (firewall, hosts file, hardening) goes through one LocalSystem service installed with a **single** UAC prompt instead of one per action. The operation set is closed and documented (`docs/PRIVILEGED-OPS.md`), every call is audited before and after it runs, and an unelevated helper refuses instead of half-applying. |
 | **Is this copy the published one?** | The package describes itself: a SHA-256 manifest of the **68** files it ships is carried **inside `mics-engine.exe`**, written there before the engine gets its own Authenticode signature, so the manifest is only as trustworthy as the signature over it. At start-up the engine re-reads that document out of its own image, re-hashes the folder it runs from, and reports the verdict through `status.integrity`: `ok`, `untrusted-certificate` (our certificate, a root this Windows has not trusted yet) or `unverified`. **Settings → About** shows one line for all three, the log always names the first file that changed, and a card names it when the copy carries a document that disagrees. Delete a byte, swap a DLL, edit the document: the app says which file, and the release gate refuses the folder. |
 | **Languages** | Arabic and English, complete, with full RTL layout. Language packs are per-module files; adding a language is one folder, one `assets:` entry and one line. The Arabic copy is written in فصحى rather than a dialect, and `test/i18n_voice_test.dart` fails on a colloquial word, a transliterated term or English that slipped into a sentence, naming the word to write instead (D-055). The engine stores the tag you pick rather than a name it knows, so a pack can arrive without an engine release — and a tag no pack answers to renders **English** with one line in Settings naming it, instead of an Arabic frame with English gaps (D-049). The other way round, a bundled language whose pack loaded nothing logs one line and names that language in Settings rather than rendering its keys raw and silently (D-050). |
@@ -145,16 +149,16 @@ executable's version resource, so the files are still `mics_app.exe` and
 `MICS_ENGINE_PATH` use). Right-click → *Properties* → *Details* shows the same
 thing; the *Details* tab of Task Manager always shows the file name.
 
-**Inside the product** the name is **MI CS**: the window title, the title bar, the
+**Inside the product** the name is **MICS**: the window title, the title bar, the
 tray tooltip and the header of every notification card. The desktop shortcut is
-**MICS** and the Start-Menu shortcut is **MI CS** (both settled — D-020); they take
+**MICS** and the Start-Menu shortcut is **MICS** (both settled — D-020); they take
 their icon from `mics_app.exe`, so the desktop, the taskbar, Alt-Tab, Explorer and
 the engine's Task Manager row all show one icon. The `MICS-*` firewall rule prefix
 and the `MICS_*` test hooks are identifiers and keep their spelling.
 
-## What MI CS does **not** do
+## What MICS does **not** do
 
-Honesty is a feature. Today, MI CS does **not**:
+Honesty is a feature. Today, MICS does **not**:
 
 - install a **kernel driver** or filter network traffic inline — it is a usermode
   product and cannot see traffic before the OS does;
@@ -166,7 +170,7 @@ Honesty is a feature. Today, MI CS does **not**:
   **last-access time**, so a read-only open is its own HIGH `canary_read` event
   (D-032). The honest limit is the other direction: a volume that keeps no atime
   cannot show a read, so the engine **probes the volume and reports the range** it
-  actually has instead of assuming it, and a decoy MI CS has just written stays
+  actually has instead of assuming it, and a decoy MICS has just written stays
   quiet for 90 s because the first thing to open a new file on Windows is usually
   Defender or the indexer;
 - hash a **process as it starts**: the guard matches process creation against
@@ -177,7 +181,7 @@ Honesty is a feature. Today, MI CS does **not**:
   leaving it to a comment (D-048, `docs/PROTECTION-MATRIX.md` §4.1);
 - watch files **as they change**: a scheduled scan walks the folder you named
   every few hours (and only while the engine is running — the engine starts with
-  MI CS and, by default, ends when you close it, D-039), so a file that appears
+  MICS and, by default, ends when you close it, D-039), so a file that appears
   and is deleted between two runs is never seen.
   Continuous watching (`ReadDirectoryChangesW`/USN) is the other half of that
   layer and is a decision to take, not a detail to slip in
@@ -219,7 +223,7 @@ Honesty is a feature. Today, MI CS does **not**:
 - prevent a **repackager who has their own certificate**: the manifest makes a
   changed copy *visible*, not *impossible*. If somebody rebuilds `mics-engine.exe`,
   keeps the document in step and signs it with their own certificate, the app says
-  `unverified` and names why — it cannot refuse to run, because MI CS is the thing
+  `unverified` and names why — it cannot refuse to run, because MICS is the thing
   that would be doing the refusing. The other direction is now checkable too: the
   build is **reproducible** ([`docs/REPRODUCIBLE.md`](docs/REPRODUCIBLE.md)) —
   `make-release.ps1 -Reproducible` takes the build time from the revision instead of
@@ -285,12 +289,12 @@ flutter test --no-pub qa/ui/visual_gate_test.dart
 | **OS** | Windows 10 21H2+ or Windows 11 (x64) — that is the only download today. **Windows on ARM**: the engine compiles and links for ARM64 (`scripts\build-engine-arm64.ps1`, artifact checked as a hardened ARM64 PE) and GitHub's `windows-11-arm` runner **runs the engine's own tests natively**, but the Flutter app has no Windows ARM64 toolchain: the SDK is published for x64 only (0 of the 747 archives in Flutter's `releases_windows.json` mention arm64, measured 2026-11-04), and `flutter build windows` takes its target from the host platform. The release workflow now asks that runner for the x64 SDK (run under emulation) and keeps both ARM64 jobs informational until they have a green run — so an ARM64 download does not exist yet (D-003 and its 2026-11-04 correction). 32-bit Windows: not supported — Flutter has no 32-bit Windows desktop target. |
 | **CPU / RAM** | 4 cores / 8 GB. The engine idles at **~12 MB RAM** (measured 12.5 MB), against a **150 MB** budget the engine's own benchmark asserts — the number is enforced, not a wish. |
 | **Disk** | **~52 MB** for the unpacked package (70 files, 51.9 MB measured 2026-11-07; the archive is 21.5 MB and the installer 16 MB), plus whatever the quarantine and intel cache grow to. |
-| **Privileges** | none to start: the app runs unelevated. The first firewall/hosts/hardening fix asks **once** to install MI CS's privileged helper (a LocalSystem service); after that, privileged actions need no prompt. |
+| **Privileges** | none to start: the app runs unelevated. The first firewall/hosts/hardening fix asks **once** to install MICS's privileged helper (a LocalSystem service); after that, privileged actions need no prompt. |
 | **Network** | optional. Everything core works offline; the network is used only for intel sync and NVD lookups. |
 
 ## Install and first run
 
-Today MI CS ships as a **portable folder and a portable archive**, and as an
+Today MICS ships as a **portable folder and a portable archive**, and as an
 **installer** (`MICS-setup-<version>-x64.exe`, built with NSIS from the same
 package — one UAC prompt, a Start-Menu entry, a desktop icon, an entry in Apps &
 features, and an uninstaller). Both are published for `v0.1.0`
@@ -299,19 +303,19 @@ features, and an uninstaller). Both are published for `v0.1.0`
 way. Pick one:
 
 **Installer (recommended).** Run `MICS-setup-<version>-x64.exe` and click through
-one UAC prompt. It installs for every user under `%ProgramFiles%\MI CS`, creates the
+one UAC prompt. It installs for every user under `%ProgramFiles%\MICS`, creates the
 Start-Menu entry, the desktop icon, the Apps & features entry and the AUMID Windows
 labels notification cards with — the registry key *and* the shortcut's
-`System.AppUserModel.ID`, so the Shell files the app under `MI CS` rather than under
+`System.AppUserModel.ID`, so the Shell files the app under `MICS` rather than under
 the exe path. That one prompt also installs the **privileged helper** (the engine's
 own `install-helper`, so the service definition lives in one place), which is why a
 fix that needs administrator rights never asks a second time; if the service cannot
 be created the install still completes, says so in its details, and the app asks once
-later instead. `Uninstall MI CS` removes the lot — the helper included.
+later instead. `Uninstall MICS` removes the lot — the helper included.
 
 **Portable.** Nothing registered, nothing to uninstall: take
 `MICS-portable-<version>-x64.zip`, or the already-unpacked `dist\MICS-portable`
-folder, and put it almost anywhere (the installed location, `%LOCALAPPDATA%\MI CS\`,
+folder, and put it almost anywhere (the installed location, `%LOCALAPPDATA%\MICS\`,
 a USB stick). **Not inside a web root, or any other Low-integrity folder.** Windows
 gives a process the integrity label of the folder its image sits in; from a
 Low-labelled folder the engine cannot write its state database or reach the
@@ -322,7 +326,7 @@ folder and the way out instead, and
 on every release run to prove the pair starts there; see
 [Troubleshooting](#troubleshooting).
 `dist\SHA256SUMS` lists the SHA-256 of the zip and of the files inside it, so a
-single extracted file can be checked too. If MI CS is running from the unpacked
+single extracted file can be checked too. If MICS is running from the unpacked
 folder, `make-release.ps1` leaves it alone rather than deleting files in use — the
 zip is the release.
 
@@ -362,7 +366,7 @@ The engine log says which rule file it loaded (`rules\yara\starter.yar` and
 `rules\guard\starter.json` next to the binaries, hot-reloaded): if it ever says
 "built-in starter pack" instead, the copy is incomplete — `rules\` is missing.
 
-**Uninstall:** remove the program — installed copies go through `Uninstall MI CS`
+**Uninstall:** remove the program — installed copies go through `Uninstall MICS`
 (Start Menu) or Apps & features, portable copies are just the folder. The installed
 one does the helper for you: the same elevated run that created `MICSHelper` stops and
 deletes it, and only after checking that the service really is *this* copy's (`sc`
@@ -372,7 +376,7 @@ administrator rights, a helper definition it cannot read — **nothing is remove
 it tells you to use `Settings → Engine → Remove helper` (one prompt) first, then run
 it again. On a portable copy that step is yours either way, because nothing there
 installed the service. Either way the data folder below stays until you delete it
-yourself. The only other registry entries MI CS creates are the installer's own
+yourself. The only other registry entries MICS creates are the installer's own
 (shortcuts, the AUMID, the Apps & features entry — all removed with the program) and
 an optional `HKCU\...\Run` value (`Settings → Engine → Start with Windows`), removed
 by the same screen.
@@ -431,25 +435,25 @@ One screen, eight sections; every field is validated and persisted by the engine
 - **Engine** — executable path, connection state, start with Windows, and the
   **privileged helper** card (state, version, install/repair/remove).
 - **About** — version, license, tagline, and the **integrity line**: whether the
-  files next to the engine are the ones this package describes (see the *What MI CS
+  files next to the engine are the ones this package describes (see the *What MICS
   does* table).
 
 **The tray icon** is the way in without the window. **Clicking it** opens a menu built at that
 moment, so it says what is true then: whether the **process guard** is running and how many
 **connections** are open (both read from the engine as the menu appears, with `—` while it has not
 answered), then the three switches — guard, do-not-disturb and *keep running in the background* —
-which write the same settings Settings → Protection writes, then **Open MI CS**, **MI CS panel**
-and **Quit MI CS completely** (D-064). **MI CS panel** opens the styled surface: the same state and
+which write the same settings Settings → Protection writes, then **Open MICS**, **MICS panel**
+and **Quit MICS completely** (D-064). **MICS panel** opens the styled surface: the same state and
 switches in Arabic or English, laid out as a card — the engine, the guard, the firewall's mode, the
-connection count and the three controls — with **Open MI CS** and **Quit** under it, closed by
+connection count and the three controls — with **Open MICS** and **Quit** under it, closed by
 `Escape`, by its ✕, or by a click anywhere else (D-040). With *keep running in the background* on,
-closing the window hides MI CS and leaves the engine protecting; with it off — the default —
+closing the window hides MICS and leaves the engine protecting; with it off — the default —
 closing the window stops the engine with it (D-039).
 
-**Explorer's context menu** carries **Scan with MI CS** on a file, on a folder, and on
+**Explorer's context menu** carries **Scan with MICS** on a file, on a folder, and on
 the empty space inside a folder — the installer writes that entry for the user who
 installed it, and the uninstaller removes it (D-041). Choosing it starts a scan of what
-you clicked and shows the result in the scanner screen; if MI CS is already open, the
+you clicked and shows the result in the scanner screen; if MICS is already open, the
 window that is open comes forward and scans there instead of a second window starting.
 A portable or Store copy carries no menu entry until you ask for one: **Settings →
 Protection → Add to the Explorer right-click menu** writes the same three keys for your
@@ -494,7 +498,7 @@ it into `mics-engine.exe` as a resource, signs the engine **after** that injecti
 (so the signature covers the document, D-025), and then re-runs the two probes that
 prove it: `verify-manifest.ps1` (the folder is the one the manifest describes) and
 `verify-tamper.ps1` (a tampered copy is refused and reported). The
-staging build is then swapped into `dist\MICS-portable` — unless MI CS is running
+staging build is then swapped into `dist\MICS-portable` — unless MICS is running
 from that folder, in which case it is left untouched and only the zip is
 refreshed. Add `-SkipBuild` to repackage without rebuilding the app, or
 `-EnginePath <exe>` when cargo builds somewhere else.
@@ -687,7 +691,7 @@ Two designs, three icon files, one pipeline:
 | `assets/icons/Desktop.svg` | bundled alternative art, shipped but not used by any shortcut today | `assets/icons/desktop.ico` |
 
 One product, one icon: `scripts/create-shortcuts.ps1` writes a desktop shortcut
-named **MICS** (plus **MI CS** in the Start Menu — deliberately, because that is
+named **MICS** (plus **MICS** in the Start Menu — deliberately, because that is
 the name the product and Windows' notification source use; D-020), and both take
 their icon from `mics_app.exe` — so the desktop, the taskbar, Alt-Tab, Explorer
 and the engine's row in Task Manager show the same art. `engine/build.rs` embeds
@@ -704,14 +708,14 @@ python tool\make_icons.py
 # 3) create desktop + Start-Menu shortcuts with the right art
 powershell -ExecutionPolicy Bypass -File scripts\create-shortcuts.ps1
 
-# 4) register the AUMID so Windows names the notification source "MI CS"
+# 4) register the AUMID so Windows names the notification source "MICS"
 powershell -ExecutionPolicy Bypass -File scripts\register-aumid.ps1
 ```
 
 `register-aumid.ps1` writes `HKCU\Software\Classes\AppUserModelId\MICS`
 (`DisplayName`, `IconUri`) and tags both shortcuts with
 `System.AppUserModel.ID = MICS`, which is what makes the Action Center and
-Settings → Notifications show **MI CS** instead of the raw id the engine raises
+Settings → Notifications show **MICS** instead of the raw id the engine raises
 cards under. It needs no elevation and no new file, and `-Remove` undoes both;
 `scripts\verify-aumid.ps1` reads the key, the shortcut property and the Shell's
 own `Get-StartApps` AppID back, and exits non-zero with the list of what did not
@@ -746,12 +750,12 @@ those ten frames, `app_icon.ico` and `mics.ico` are byte-identical, and
 | Symptom | Meaning / what to do |
 |---|---|
 | "Unknown publisher" / *Windows protected your PC* | Builds are not signed by a publicly trusted certificate, by design: this project buys nothing (D-035). Trust it the way you would any source build — check the `SHA256SUMS` beside the download, and read the **manifest** line in Settings → About, which re-hashes every shipped file against the document inside `mics-engine.exe`. For a build **you** made, name the publisher locally with a self-signed certificate trusted on your machine only: `powershell -ExecutionPolicy Bypass -File scripts\make-release.ps1 -Sign` (no admin, no purchase, no code change) — the block then stops on that machine. A *public* release needs either a certificate or somebody else's signature: bought certificates are off the plan (D-035), and the two **free** routes — the Microsoft Store re-signing an MSIX, and OSSign's project certificate from ~2027-04-27 — are written up with their sources in [`docs/SIGNING.md`](docs/SIGNING.md) (D-036). `docs\COST.md` §2 keeps the researched prices and eligibility on record for the day one is donated, and D-034's wiring takes it as two repository secrets. See [Building from source](#building-from-source). |
-| SmartScreen says *"SmartScreen can't be reached right now"* or *"Windows protected your PC"* | Not a virus report — Windows is saying it could not verify a publisher, and (when the message says *can't be reached*) the reputation check itself failed, e.g. behind a proxy, VPN or flaky link. Choose **More info → Run anyway**, or launch without the Explorer hook: `Start-Process "$env:LOCALAPPDATA\MI CS\mics_app.exe"`. Before running anything you downloaded, verify it: `Get-FileHash .\MICS-portable-0.1.0-x64.zip -Algorithm SHA256` and compare with `SHA256SUMS`. If the zip was downloaded, unblock it **before** extracting (`Unblock-File .\MICS-portable-0.1.0-x64.zip`) and the extracted files inherit no mark-of-the-web. |
+| SmartScreen says *"SmartScreen can't be reached right now"* or *"Windows protected your PC"* | Not a virus report — Windows is saying it could not verify a publisher, and (when the message says *can't be reached*) the reputation check itself failed, e.g. behind a proxy, VPN or flaky link. Choose **More info → Run anyway**, or launch without the Explorer hook: `Start-Process "$env:LOCALAPPDATA\MICS\mics_app.exe"`. Before running anything you downloaded, verify it: `Get-FileHash .\MICS-portable-0.1.0-x64.zip -Algorithm SHA256` and compare with `SHA256SUMS`. If the zip was downloaded, unblock it **before** extracting (`Unblock-File .\MICS-portable-0.1.0-x64.zip`) and the extracted files inherit no mark-of-the-web. |
 | A fix reports a permissions error | That change needs administrator rights: use **Settings → Engine → Install helper** (one prompt), then retry — it should not ask again. |
 | **Settings → About says `unverified`**, or a card says these files are not the published ones | The folder no longer matches the manifest inside `mics-engine.exe`: a shipped file changed (a partial copy, an antivirus shim feeding a modified DLL, a repackaged build). `powershell -ExecutionPolicy Bypass -File scripts\verify-manifest.ps1 -Path <folder>` names the file and refuses the folder; re-extract from the zip and check it against `SHA256SUMS`. A copy you *built* yourself has no manifest until `make-release.ps1 -Sign` writes one — which is why a development build shows this line and no card. |
 | **Settings → About says `untrusted-certificate`** | Our certificate is in the engine but this Windows has not been told to trust it (the self-signed release certificate was never installed here, or its root is not trusted yet). This is **not** a mismatch — no file changed — so the line is neutral and no card is raised (D-002). Installing the certificate (`make-release.ps1 -Sign` does it in `CurrentUser\Root`) turns it into `ok`. |
-| The dashboard cannot audit and says *engine not running*, while the top bar reads *Engine not found* — Retry changes nothing | Same cause as the row below, one step worse: from a **low-integrity** folder the engine does not go quiet, it refuses to start, because it can neither write its state database nor reach the privileged helper. The card now names the folder it refused to start from and the way out; move MI CS to a normal folder (`%LOCALAPPDATA%\MI CS` is the tested one), or raise the label with `icacls "<folder>" /setintegritylevel Medium /T` as an administrator. `scripts\verify-portable-pair.ps1` unpacks the published zip outside the repository and starts the pair there, so this stays fixed in every release. |
-| No desktop cards appear | Check **Settings → Notifications → Desktop notifications** and do-not-disturb (it keeps only CRITICAL). Windows also refuses cards to a **low-integrity** process, which is what you get when the app runs from a confined/sandboxed folder — including a web-root tree like `...\server\www\`, where the folder carries a Low Mandatory Level label: move MI CS to a normal folder (`%LOCALAPPDATA%\MI CS` is the tested one), or raise the folder's label with `icacls "<folder>" /setintegritylevel Medium /T` as an administrator. The engine names the reason itself in `notify.test`'s error and in the log. |
+| The dashboard cannot audit and says *engine not running*, while the top bar reads *Engine not found* — Retry changes nothing | Same cause as the row below, one step worse: from a **low-integrity** folder the engine does not go quiet, it refuses to start, because it can neither write its state database nor reach the privileged helper. The card now names the folder it refused to start from and the way out; move MICS to a normal folder (`%LOCALAPPDATA%\MICS` is the tested one), or raise the label with `icacls "<folder>" /setintegritylevel Medium /T` as an administrator. `scripts\verify-portable-pair.ps1` unpacks the published zip outside the repository and starts the pair there, so this stays fixed in every release. |
+| No desktop cards appear | Check **Settings → Notifications → Desktop notifications** and do-not-disturb (it keeps only CRITICAL). Windows also refuses cards to a **low-integrity** process, which is what you get when the app runs from a confined/sandboxed folder — including a web-root tree like `...\server\www\`, where the folder carries a Low Mandatory Level label: move MICS to a normal folder (`%LOCALAPPDATA%\MICS` is the tested one), or raise the folder's label with `icacls "<folder>" /setintegritylevel Medium /T` as an administrator. The engine names the reason itself in `notify.test`'s error and in the log. |
 | Engine shows *Engine not found* | `mics-engine.exe` must sit next to `mics_app.exe` (or set `MICS_ENGINE_PATH`). |
 | A scan looks stuck | It is a durable job — watch the progress card. Closing the window does not stop it, and killing the engine is safe: it resumes at the next file. |
 | Offline | Only intel sync needs the network. The chip shows `Offline` and how old the synced intel is. |
@@ -769,7 +773,7 @@ those ten frames, `app_icon.ico` and `mics.ico` are byte-identical, and
   crates, 87 Dart packages, 6 Flutter SDK packages, the Cairo and JetBrains Mono
   fonts, and the Visual C++ runtime the app needs but does not ship — each with the
   license it declares and the SHA-256 the lockfile pins.
-  [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES) names the option MI CS relies on
+  [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES) names the option MICS relies on
   wherever a crate offers a choice ("MIT OR Apache-2.0") and reproduces the full
   text of every one of those licenses. Both files are generated from the lockfiles
   by `dart run tool\sbom.dart`, are regenerated into the package by
@@ -791,7 +795,7 @@ those ten frames, `app_icon.ico` and `mics.ico` are byte-identical, and
 
 ## نظرة عامة بالعربية
 
-**MI CS** (مراد إبراهيم — الأمن السيبراني) تطبيق مجاني مفتوح المصدر للويندوز:
+**MICS** (مراد إبراهيم — الأمن السيبراني) تطبيق مجاني مفتوح المصدر للويندوز:
 جدار دفاع متعدد الطبقات + فاحص ملفات + مراقبة عمليات لحظية + فاحص ثغرات + مركز
 تقوية — بواجهة **ترتّب** النتائج وتشرحها وتقول لك تعمل إيه بعد كده.
 
@@ -802,7 +806,7 @@ those ten frames, `app_icon.ico` and `mics.ico` are byte-identical, and
 بتاع الواجهة و`MICS_ENGINE_PATH` بيعتمدوا عليها). كليك يمين → *Properties* →
 *Details* بيوضّح نفس الاسم، وتاب *Details* في التاسك مانجر بيعرض اسم الملف دايمًا.
 
-**جوه التطبيق** الاسم هو **MI CS**: عنوان النافذة، والشريط العلوي، ونص أيقونة
+**جوه التطبيق** الاسم هو **MICS**: عنوان النافذة، والشريط العلوي، ونص أيقونة
 التاسك بار، وهيدر كل كارت إشعار. وأيقونة سطح المكتب اسمها **MICS** وبتاخد
 أيقونتها من `mics_app.exe`، فسطح المكتب والتاسك بار وAlt-Tab والـ Explorer وسطر
 المحرك في التاسك مانجر كلهم بيوروا نفس الأيقونة. أما بادئة قواعد الجدار `MICS-*`
@@ -854,7 +858,7 @@ ClamAV ولا CAPA ولا Suricata؛ الفخاخ بتتكشف بالـ polling 
 
 **حدود الحكاية دي (بصراحة):** البيان بيخلّي النسخة المتغيّرة **ظاهرة** مش
 **مستحيلة** — اللي يعيد بناء المحرك ويوقّعه بشهادته هو، التطبيق هيقول `unverified`
-وهيسمّي السبب، لكنه مش هيقدر يمنعه إنه يشتغل، لأن MI CS هو اللي بيعمل الفحص.
+وهيسمّي السبب، لكنه مش هيقدر يمنعه إنه يشتغل، لأن MICS هو اللي بيعمل الفحص.
 وكمان البناء بقى **قابلاً لإعادة الإنتاج** ([`docs/REPRODUCIBLE.md`](docs/REPRODUCIBLE.md)):
 `make-release.ps1 -Reproducible` بياخد وقت البناء من الـ revision مش من الساعة
 وبيطلب `/Brepro` من الرابطين، و`scripts\verify-reproducible.ps1 -Reference <الأرشيف
@@ -945,7 +949,7 @@ MSIX مجانًا (متاح من دلوقتي، والباقي شغل تغليف
 (المحرك + مجلد `rules` + الواجهة) وبيطلّع
 `dist\MICS-portable-<version>-x64.zip` مع `dist\SHA256SUMS`، وبيرفض يكمّل لو أي
 ملف أساسي ناقص. الفولدر المؤقت بيتنقل مكان `dist\MICS-portable` بعد كده — إلا لو
-فيه نسخة من MI CS شغالة منه، ساعتها بيسيبه زي ما هو وبيحدّث الـ zip بس، عشان
+فيه نسخة من MICS شغالة منه، ساعتها بيسيبه زي ما هو وبيحدّث الـ zip بس، عشان
 مايمسحش ملفات مستخدمة (ده اللي حصل مرة وخلى الفولدر أنقص). لوج المحرك بيقول حمّل
 قواعد منين — لو قال «built-in starter pack» يبقى مجلد `rules` ناقص من النسخة.
 
@@ -958,7 +962,7 @@ powershell -ExecutionPolicy Bypass -File scripts\make-release.ps1 -Sign
 ```
 
 ده بيعمل شهادة توقيع **ذاتية** بموضوع (subject)
-`CN=MI CS Code Signing, O=Mourad Ibrahim (MI CS)` ويحطها في
+`CN=MI CS Code Signing, O=KullWorks (MICS)` ويحطها في
 `CurrentUser\Root` و`CurrentUser\TrustedPublisher`، ويوقّع `mics_app.exe`
 و`mics-engine.exe` وكل الـ DLLs **قبل** الهاش والـ zip، فويّندوز بيبقى عنده ناشر
 يسمّيه بدل ما يرفض التطبيق. و`CN=MI CS Code Signing` ده **مقبول في شهادة ذاتية
@@ -978,12 +982,12 @@ powershell -ExecutionPolicy Bypass -File scripts\make-release.ps1 -Sign
 ومن وضع عدم الإزعاج (بيسمح بالـ CRITICAL بس). وكمان ويندوز بيرفض الكروت لأي عملية
 **سلامتها منخفضة (low integrity)** — وده بيحصل لو شغّلت التطبيق من فولدر مقيّد أو من
 شجرة سيرفر ويب زي `...\server\www\`، لأن الفولدر ساعتها شايل Low Mandatory Level label:
-انقل MI CS لفولدر عادي (`%LOCALAPPDATA%\MI CS` هو المجرّب)، أو ارفع تصنيف الفولدر
+انقل MICS لفولدر عادي (`%LOCALAPPDATA%\MICS` هو المجرّب)، أو ارفع تصنيف الفولدر
 بأمر مدير: `icacls "<folder>" /setintegritylevel Medium /T`. والمحرك نفسه بيقول السبب
 في رسالة `notify.test` وفي اللوج.
 
 ولو الرسالة لسه ظاهرة: اختار **More info → Run anyway**، أو شغّل التطبيق من غير
-هوك الـ Explorer: `Start-Process "$env:LOCALAPPDATA\MI CS\mics_app.exe"`. وقبل ما
+هوك الـ Explorer: `Start-Process "$env:LOCALAPPDATA\MICS\mics_app.exe"`. وقبل ما
 تشغّل أي حاجة نزّلتها، اتأكد منها:
 `Get-FileHash .\MICS-portable-0.1.0-x64.zip -Algorithm SHA256` وقارنه بالـ
 `SHA256SUMS`. ولو الـ zip اتنزّل من النت، اعمل له `Unblock-File` **قبل** ما تفكّه.
