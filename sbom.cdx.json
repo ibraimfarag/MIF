@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:201246e6-ece8-5109-90f4-0f1f5474eba2",
+  "serialNumber": "urn:uuid:293e92cb-05e4-5e1c-abb5-244309e330e2",
   "version": 1,
   "metadata": {
     "tools": {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/mi-cs@0.1.7",
+      "bom-ref": "pkg:generic/mi-cs@0.2.0",
       "name": "MI CS",
-      "version": "0.1.7",
+      "version": "0.2.0",
       "licenses": [
         {
           "license": {
