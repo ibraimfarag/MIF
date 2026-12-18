@@ -1,5 +1,5 @@
-// The in-app alert cards the shell paints in the window's bottom corner
-// (D-024).
+// Alert cards shown ONLY on the desktop surface outside the app window
+// (D-024, D-073). The shell never paints them.
 //
 // The engine's gate decides whether there is a card and writes its copy; this
 // holds the few that are on screen and lets the user close them. It stays short
@@ -35,8 +35,12 @@ class AlertCardsNotifier extends Notifier<List<AlertCard>> {
       // identical card would only push the others out of the corner.
       final bugId = card.bugId;
       if (bugId != null && state.any((open) => open.bugId == bugId)) return;
-      // Newest first, so the newest card is the one nearest the corner.
-      state = [card, ...state].take(alertCardLimit).toList();
+      // Group repeats: a flood of the same kind+title (one threat card
+      // per file in a folder) collapses to the newest instead of
+      // stacking near-identical cards. The record stays in the centre.
+      final rest = state.where(
+          (open) => open.kind != card.kind || open.title != card.title);
+      state = [card, ...rest].take(alertCardLimit).toList();
     });
     ref.onDispose(() => _sub?.cancel());
     return const [];

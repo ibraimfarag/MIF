@@ -133,7 +133,6 @@
       "OutlinedButton(Cancel)"
     ],
     "shell": [
-      "FilledButton(Open app)",
       "GestureDetector(Canaries)",
       "GestureDetector(DETECTION)",
       "GestureDetector(Dashboard)",
@@ -156,8 +155,6 @@
       "IconButton(Notifications)",
       "IconButton(Theme)",
       "InkWell(Show or hide the sidebar)",
-      "InkWell(🧯 MI CS — the engine filed a crash report)",
-      "OutlinedButton(Dismiss)",
       "_TrafficLight/GestureDetector",
       "_TrafficLight/GestureDetector#2",
       "_TrafficLight/GestureDetector#3"

@@ -4,12 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/notify/alert_card_tile.dart';
-import 'package:mics_app/core/notify/alert_cards.dart';
-import 'package:mics_app/core/notify/desktop_alerts.dart';
 import 'package:mics_app/core/notify/notification_center.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
-import 'package:mics_app/models/alert_card.dart';
 import 'package:mics_app/widgets/app_text.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -155,19 +152,6 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
           body: Stack(
             children: <Widget>[
               Positioned.fill(child: _chrome(context, loc, collapsed, compact)),
-              // The in-app alert cards (D-024) sit in the bottom corner: `end` is
-              // the right in LTR and the left in RTL, and it comes from the
-              // Directionality above — which is `rtlProvider`, never a language
-              // name.
-              // The desktop alert window is where cards live (D-073);
-              // this corner is only the fallback for a guest that could
-              // not start, so a failed spawn never swallows an alert.
-              if (!ref.watch(desktopAlertsLiveProvider))
-                const PositionedDirectional(
-                  end: 18,
-                  bottom: 18,
-                  child: _AlertCards(),
-                ),
               // The notification centre (the session log), opened by the
               // header bell. Same overlay shape as the palette: a Stack child,
               // so closing it never moves the router.
@@ -570,68 +554,6 @@ class _BrandMark extends StatelessWidget {
     );
   }
 }
-
-// ---------------- alert cards, fallback corner (D-024, D-073) ----------------
-
-/// The cards the engine's gate decided to surface, painted in the app
-/// window's bottom corner only while the desktop alert window is not up.
-///
-/// The engine decides and words them (`notify/alert.rs`); the desktop
-/// surface (`desktop_alerts.dart`) is where they normally live, outside
-/// this window, so they are seen with the app minimized or in the tray.
-/// This stack is the fallback for a guest process that could not start —
-/// and a widget rather than an `OverlayEntry` on purpose: it is part of
-/// the shell, so the UI sweep in `qa/ui` sees it like any other control.
-class _AlertCards extends ConsumerWidget {
-  const _AlertCards();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cards = ref.watch(alertCardsProvider);
-    if (cards.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      key: const ValueKey('alert-cards'),
-      width: 340,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final card in cards)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: _AlertCardTile(key: ObjectKey(card), card: card),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One card in the fallback corner: the shared natural card, wired to
-/// this window's router and dismissal.
-class _AlertCardTile extends ConsumerWidget {
-  const _AlertCardTile({super.key, required this.card});
-
-  final AlertCard card;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return AlertCardTile(
-      card: card,
-      labels: AlertCardLabels(
-        open: context.tr('card.open'),
-        dismiss: context.tr('card.dismissAction'),
-        dismissTooltip: context.tr('card.dismiss'),
-        crashNotSent: context.tr('card.crashNotSent'),
-      ),
-      onOpen: () => context.go(card.route),
-      onDismiss: () => ref.read(alertCardsProvider.notifier).dismiss(card),
-    );
-  }
-}
-
-
-
 
 /// The arrow tab on the sidebar's edge: pointing at the edge it collapses
 /// the rail, pointing back into the page it expands it again. Direction
