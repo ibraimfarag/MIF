@@ -50,20 +50,22 @@ class ShellHeaderControls extends ConsumerWidget {
           SizedBox(width: AppSpace.lg),
         ],
         const _ShellScoreChip(),
-        SizedBox(width: AppSpace.lg),
+        SizedBox(width: AppSpace.xl),
         const _StatusDot(),
-        SizedBox(width: AppSpace.lg),
+        SizedBox(width: AppSpace.xl),
         _HeaderButton(
           icon: Icons.search,
           tooltip: context.tr('shell.palette.open'),
           onTap: onOpenPalette,
         ),
+        SizedBox(width: AppSpace.md),
         _HeaderButton(
           icon: Icons.notifications_none,
           tooltip: context.tr('shell.notifications'),
           onTap: onOpenNotifications,
           badge: unread,
         ),
+        SizedBox(width: AppSpace.md),
         _HeaderButton(
           icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
           tooltip: context.tr('shell.theme'),
@@ -74,7 +76,7 @@ class ShellHeaderControls extends ConsumerWidget {
                 current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
           },
         ),
-        SizedBox(width: AppSpace.sm),
+        SizedBox(width: AppSpace.md),
       ],
     );
   }
@@ -98,7 +100,7 @@ class _ShellScoreChip extends ConsumerWidget {
     // muted, never a zero that would read as a real score.
     final pill = Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.xl,
+        horizontal: AppSpace.xxl,
         vertical: AppSpace.md,
       ),
       decoration: BoxDecoration(

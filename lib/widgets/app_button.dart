@@ -102,7 +102,7 @@ class AppButton extends StatelessWidget {
         ? Text(text)
         : Row(
             mainAxisSize: MainAxisSize.min,
-            children: <Widget>[leading, AppSpace.gapSm, Text(text)],
+            children: <Widget>[leading, AppSpace.gapHMd, Text(text)],
           );
 
     final Widget button = switch (tone) {

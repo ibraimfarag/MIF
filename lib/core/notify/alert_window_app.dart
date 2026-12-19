@@ -82,6 +82,13 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
   bool _shown = false;
   Timer? _entrance;
 
+  /// Placement is coalesced: a state line arriving mid-placement marks
+  /// the window dirty instead of starting a second placement, so two
+  /// placements can never resize/move the window against each other
+  /// and paint one stack over another.
+  bool _placing = false;
+  bool _placeAgain = false;
+
   @override
   void initState() {
     super.initState();
@@ -181,6 +188,23 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
   /// corner, showing it without focus when a card arrives and hiding it
   /// when the last one leaves.
   Future<void> _place() async {
+    if (_placing) {
+      _placeAgain = true;
+      return;
+    }
+    _placing = true;
+    try {
+      await _placeNow();
+    } finally {
+      _placing = false;
+      if (_placeAgain && mounted) {
+        _placeAgain = false;
+        await _place();
+      }
+    }
+  }
+
+  Future<void> _placeNow() async {
     if (!mounted) return;
     if (_cards.isEmpty) {
       _entrance?.cancel();
@@ -314,7 +338,10 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final guest in _cards) ...[
+                    // One card, whatever the main process sent: the
+                    // queue there already holds the rest back, and
+                    // painting a stack here is what overlapped.
+                    for (final guest in _cards.take(1))
                       AlertCardTile(
                         key: ObjectKey(guest.card),
                         card: guest.card,
@@ -323,8 +350,6 @@ class _AlertWindowAppState extends State<AlertWindowApp> with WindowListener {
                         onOpen: () => _act('open', guest.id),
                         onDismiss: () => _act('dismiss', guest.id),
                       ),
-                      if (guest != _cards.last) AppSpace.gapMd,
-                    ],
                   ],
                 ),
                 ),

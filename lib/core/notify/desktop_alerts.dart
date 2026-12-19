@@ -75,6 +75,7 @@ Map<String, dynamic> encodeAlertState({
             if (card.detail != null) 'detail': card.detail,
             if (card.bugId != null) 'bug_id': card.bugId,
             if (card.reportKind != null) 'report_kind': card.reportKind,
+            if (card.repeatCount > 1) 'repeat_count': card.repeatCount,
           },
       ],
     };
@@ -116,6 +117,13 @@ class DesktopAlerts {
 
   Process? _process;
   bool _starting = false;
+
+  /// Syncs run one at a time, in call order. Unserialised, two syncs
+  /// racing a guest start could write their state lines out of order —
+  /// the stale stack landing last and repainting cards already
+  /// dismissed — or both find no process and spawn a guest each, two
+  /// alert windows painting over each other in the same corner.
+  Future<void> _syncChain = Future<void>.value();
   bool _live = false;
   String? _lastSent;
 
@@ -132,6 +140,23 @@ class DesktopAlerts {
   /// card to show and no guest to show it. Called on every change to the
   /// cards, the language or the theme; an unchanged state is not resent.
   Future<void> sync({
+    required List<AlertCard> cards,
+    required bool dark,
+    required bool rtl,
+    required AlertCardLabels labels,
+  }) {
+    final run = _syncChain.then((_) => _syncNow(
+          cards: cards,
+          dark: dark,
+          rtl: rtl,
+          labels: labels,
+        ));
+    // A failed sync must not poison the chain for the next card.
+    _syncChain = run.catchError((_) {});
+    return run;
+  }
+
+  Future<void> _syncNow({
     required List<AlertCard> cards,
     required bool dark,
     required bool rtl,

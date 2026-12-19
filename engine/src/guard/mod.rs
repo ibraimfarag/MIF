@@ -36,6 +36,14 @@ pub struct GuardRule {
     pub severity: String, // high | critical
     #[serde(default)]
     pub parent_image: Option<String>,
+    /// Parents this rule must NOT fire for, pipe-separated like the
+    /// other image fields. A build tool spawning a helper from %TEMP%
+    /// is a build, not staging: cargo runs `build-script-build.exe`
+    /// and cmake runs `nuget.exe` exactly there (2026-12-19 incidents
+    /// 177-180), and alerting on every build trains the user to
+    /// dismiss the card that matters.
+    #[serde(default)]
+    pub parent_not_image: Option<String>,
     #[serde(default)]
     pub child_image: Option<String>,
     #[serde(default)]
@@ -405,6 +413,10 @@ fn rule_matches(
         && !field_matches(want, parent) {
             return false;
         }
+    if let Some(exempt) = &rule.parent_not_image
+        && field_matches(exempt, parent) {
+            return false;
+        }
     if let Some(want) = &rule.child_cmd_contains
         && !cmd.to_lowercase().contains(&want.to_lowercase()) {
             return false;
@@ -510,6 +522,7 @@ mod rule_validation_tests {
             name: "test".into(),
             severity: "high".into(),
             parent_image: None,
+            parent_not_image: None,
             child_image: None,
             child_cmd_contains: None,
             child_path_contains: None,
@@ -533,6 +546,45 @@ mod rule_validation_tests {
         let mut alert = rule("alert");
         alert.child_path_contains = Some("\\temp\\".into());
         assert!(validate_rule(alert).is_some());
+    }
+
+    #[test]
+    fn a_build_tool_parent_is_exempt_from_the_temp_rule() {
+        // GR-006's shape: any executable from %TEMP%, except the ones a
+        // build tool spawns there on purpose.
+        let mut r = rule("alert");
+        r.child_path_contains = Some("\\temp\\".into());
+        r.parent_not_image =
+            Some("cargo.exe|rustc.exe|cmake.exe|msbuild.exe|dotnet.exe".into());
+        assert!(rule_matches(
+            &r,
+            "build-script-build.exe",
+            "explorer.exe",
+            "",
+            r"c:\users\x\appdata\local\temp\build-script-build.exe"
+        ));
+        assert!(!rule_matches(
+            &r,
+            "build-script-build.exe",
+            "cargo.exe",
+            "",
+            r"c:\users\x\appdata\local\temp\build-script-build.exe"
+        ));
+        assert!(!rule_matches(
+            &r,
+            "nuget.exe",
+            "cmake.exe",
+            "",
+            r"c:\users\x\appdata\local\temp\nuget.exe"
+        ));
+        // Outside %TEMP% the rule never fires, exempt parent or not.
+        assert!(!rule_matches(
+            &r,
+            "build-script-build.exe",
+            "explorer.exe",
+            "",
+            r"c:\tools\build-script-build.exe"
+        ));
     }
 
     #[test]

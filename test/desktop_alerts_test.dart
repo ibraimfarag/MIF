@@ -57,6 +57,26 @@ void main() {
       expect(rebuilt.route, '/settings');
     });
 
+    test('an aggregated card keeps its repeat count across the pipe', () {
+      const card = AlertCard(
+        kind: 'guard',
+        severity: 'high',
+        title: 'suspicious',
+        body: 'body',
+        repeatCount: 4,
+      );
+      final state = encodeAlertState(
+        cards: const [card],
+        idFor: (_) => 1,
+        dark: true,
+        rtl: false,
+        labels: _labels,
+      );
+      final sent = (state['cards'] as List).single as Map<String, dynamic>;
+      expect(sent['repeat_count'], 4);
+      expect(AlertCard.fromJson(sent).repeatCount, 4);
+    });
+
     test('a crash card keeps its bug id across the pipe', () {
       const card = AlertCard(
         kind: 'crash',

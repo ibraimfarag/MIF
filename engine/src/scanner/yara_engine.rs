@@ -172,6 +172,49 @@ mod tests {
         }
     }
 
+    /// A minimal PE header: MZ, e_lfanew at 0x3C, the PE signature and
+    /// COFF characteristics — the only bytes `Tiny_Packed_Pe_Installer`
+    /// reads — plus an optional packer marker. Built in code because a
+    /// committed PE fixture is quarantine bait (see UNREACHABLE).
+    fn tiny_pe(dll: bool, marker: Option<&str>) -> Vec<u8> {
+        let mut pe = vec![0u8; 512];
+        pe[0] = b'M';
+        pe[1] = b'Z';
+        pe[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
+        pe[128..132].copy_from_slice(b"PE\0\0");
+        let characteristics: u16 = if dll { 0x2000 } else { 0x0002 };
+        pe[150..152].copy_from_slice(&characteristics.to_le_bytes());
+        if let Some(marker) = marker {
+            pe[256..256 + marker.len()].copy_from_slice(marker.as_bytes());
+        }
+        pe
+    }
+
+    #[test]
+    fn a_tiny_library_or_launcher_is_not_a_packed_installer() {
+        // 2026-12-19: this rule alone produced 445 of 447 findings in a
+        // developer home — Microsoft-signed .NET shim DLLs (Avalonia,
+        // System.Buffers) and setuptools launchers, all small PEs and
+        // none of them packed or harmful.
+        let engine = engine();
+        for (what, pe) in [
+            ("tiny DLL", tiny_pe(true, None)),
+            ("tiny DLL with a marker string", tiny_pe(true, Some("UPX!"))),
+            ("tiny unpacked exe", tiny_pe(false, None)),
+        ] {
+            let matched = engine.scan_bytes(&pe).unwrap();
+            assert!(
+                !matched.iter().any(|n| n == "Tiny_Packed_Pe_Installer"),
+                "{what} must not match, pack matched {matched:?}"
+            );
+        }
+        let packed = engine.scan_bytes(&tiny_pe(false, Some("UPX!"))).unwrap();
+        assert!(
+            packed.iter().any(|n| n == "Tiny_Packed_Pe_Installer"),
+            "a tiny packed exe is still the dropper shape, pack matched {packed:?}"
+        );
+    }
+
     #[test]
     fn an_ordinary_file_matches_nothing() {
         let engine = engine();

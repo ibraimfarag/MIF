@@ -62,23 +62,27 @@ class AppSpace {
     vertical: lg,
   );
 
+  /// Gaps carry both dimensions so the same token separates children in a
+  /// Row and in a Column; a height-only box in a Row is zero width, which
+  /// glued icons to their labels.
+  ///
   /// The gap between a stack's children when they are one thought.
-  static const SizedBox gapXs = SizedBox(height: xs);
+  static const SizedBox gapXs = SizedBox(width: xs, height: xs);
 
   /// The gap between a stack's children.
-  static const SizedBox gapSm = SizedBox(height: sm);
+  static const SizedBox gapSm = SizedBox(width: sm, height: sm);
 
   /// The gap between a stack's children that are separate controls.
-  static const SizedBox gapMd = SizedBox(height: md);
+  static const SizedBox gapMd = SizedBox(width: md, height: md);
 
   /// The gap between labelled groups.
-  static const SizedBox gapLg = SizedBox(height: lg);
+  static const SizedBox gapLg = SizedBox(width: lg, height: lg);
 
   /// The gap between a page's blocks.
-  static const SizedBox gapXl = SizedBox(height: xl);
+  static const SizedBox gapXl = SizedBox(width: xl, height: xl);
 
   /// The gap between two cards in a column.
-  static const SizedBox gapXxl = SizedBox(height: xxl);
+  static const SizedBox gapXxl = SizedBox(width: xxl, height: xxl);
 
   /// The horizontal twin of [gapMd], for icon-beside-text rows.
   static const SizedBox gapHMd = SizedBox(width: md);

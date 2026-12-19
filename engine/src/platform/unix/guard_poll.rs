@@ -48,6 +48,10 @@ pub struct GuardRule {
     pub severity: String, // high | critical
     #[serde(default)]
     pub parent_image: Option<String>,
+    /// Parents this rule must NOT fire for (Windows parity: a build
+    /// tool spawning a helper from a temp dir is a build, not staging).
+    #[serde(default)]
+    pub parent_not_image: Option<String>,
     #[serde(default)]
     pub child_image: Option<String>,
     #[serde(default)]
@@ -163,6 +167,11 @@ fn rule_matches(rule: &GuardRule, child: &str, parent: &str, cmd: &str, exe_path
     }
     if let Some(want) = &rule.parent_image {
         if !field_matches(want, parent) {
+            return false;
+        }
+    }
+    if let Some(exempt) = &rule.parent_not_image {
+        if field_matches(exempt, parent) {
             return false;
         }
     }
@@ -400,6 +409,7 @@ mod tests {
             name: "test".into(),
             severity: "high".into(),
             parent_image: None,
+            parent_not_image: None,
             child_image: None,
             child_cmd_contains: None,
             child_path_contains: None,

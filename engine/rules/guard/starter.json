@@ -44,6 +44,7 @@
     "name": "Executable launched from %TEMP% (malware staging location)",
     "severity": "high",
     "child_path_contains": "\\temp\\",
+    "parent_not_image": "cargo.exe|rustc.exe|cmake.exe|msbuild.exe|dotnet.exe|ninja.exe|make.exe",
     "action": "alert"
   }
 ]

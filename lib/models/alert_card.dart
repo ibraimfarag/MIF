@@ -19,6 +19,7 @@ class AlertCard {
     this.detail,
     this.bugId,
     this.reportKind,
+    this.repeatCount = 1,
   });
 
   /// The producer class: `guard`, `canary`, `scan`, `quarantine`, `protection`,
@@ -43,6 +44,11 @@ class AlertCard {
   /// `hang`), which picks the icon.
   final String? reportKind;
 
+  /// How many identical cards this one stands for. The queue collapses a
+  /// flood of the same alert into the newest card and counts the rest
+  /// here, so the corner shows one card with a `×N` instead of a stack.
+  final int repeatCount;
+
   factory AlertCard.fromJson(Map<String, dynamic> json) => AlertCard(
         kind: json['kind'] as String? ?? '',
         severity: json['severity'] as String? ?? '',
@@ -51,6 +57,18 @@ class AlertCard {
         detail: json['detail'] as String?,
         bugId: json['bug_id'] as String?,
         reportKind: json['report_kind'] as String?,
+        repeatCount: json['repeat_count'] as int? ?? 1,
+      );
+
+  AlertCard copyWith({int? repeatCount}) => AlertCard(
+        kind: kind,
+        severity: severity,
+        title: title,
+        body: body,
+        detail: detail,
+        bugId: bugId,
+        reportKind: reportKind,
+        repeatCount: repeatCount ?? this.repeatCount,
       );
 
   /// The colour comes from the palette and never from a literal: the contrast

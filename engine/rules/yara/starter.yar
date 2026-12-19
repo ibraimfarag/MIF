@@ -18,7 +18,12 @@ rule Suspicious_Cmd_PowerShell_Download
         $ps_download = /(powershell|pwsh).{0,40}(DownloadFile|DownloadString|Invoke-WebRequest|IEX|Invoke-Expression)/i nocase
         $url = /https?:\/\/[^ ]*/ nocase
     condition:
-        $ps_download and $url
+        // A download cradle is a script or a small dropper. Without the
+        // size bound this matched any large dev binary that merely
+        // *contains* the strings — git-lfs and arduino-fwuploader both
+        // carry a powershell download line and a URL in their help text
+        // (2026-12-19 scan: 2 of the 447 "harmful files").
+        filesize < 1MB and $ps_download and $url
 }
 
 rule Suspicious_VBS_Dropper
@@ -52,11 +57,30 @@ rule Suspicious_HTA_Exec
 rule Tiny_Packed_Pe_Installer
 {
     meta:
-        description = "Very small PE — classic dropper shape"
+        description = "Very small packed PE executable — classic dropper shape"
+    strings:
+        // Packer section names / markers. Size alone is not packing:
+        // the old condition (any PE under 40KB) matched 445 files in
+        // one scan of a developer home — .NET shim DLLs, Avalonia and
+        // System.* assemblies signed by Microsoft, setuptools launchers
+        // — because small libraries are ordinary (2026-12-19).
+        $upx = "UPX!"
+        $upx0 = "UPX0"
+        $aspack = ".aspack"
+        $mpress = ".MPRESS"
+        $petite = ".petite"
+        $nspack = ".nspack"
+        $themida = ".themida"
+        $vmp = ".vmp0"
     condition:
         uint16(0) == 0x5A4D and filesize < 40KB and
         uint32(0x3C) < filesize and
-        uint32(uint32(0x3C)) == 0x00004550
+        uint32(uint32(0x3C)) == 0x00004550 and
+        // Not a DLL: IMAGE_FILE_DLL (0x2000) in the COFF characteristics
+        // (PE signature + 22). A library is loaded by a program, it is
+        // not an installer/dropper the user was tricked into running.
+        uint16(uint32(0x3C) + 22) & 0x2000 == 0 and
+        any of them
 }
 
 rule Double_Extension_Emailer

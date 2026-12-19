@@ -135,7 +135,9 @@ class AlertCardTile extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              card.title,
+                              card.repeatCount > 1
+                                  ? '${card.title}  ×${card.repeatCount}'
+                                  : card.title,
                               style: context.textTheme.titleLarge,
                               maxLines: 2,
                               softWrap: true,

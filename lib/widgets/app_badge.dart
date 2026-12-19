@@ -124,7 +124,7 @@ class AppBadge extends StatelessWidget {
         children: <Widget>[
           if (icon != null) ...<Widget>[
             Icon(icon, size: AppIconSize.xs, color: ink),
-            AppSpace.gapXs,
+            SizedBox(width: AppSpace.sm),
           ],
           Text(label, style: text),
         ],
@@ -156,7 +156,7 @@ class AppSeverityDot extends StatelessWidget {
           height: AppSpace.sm,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        AppSpace.gapSm,
+        AppSpace.gapHMd,
         AppText(label, slot: AppTextSlot.caption),
       ],
     );
