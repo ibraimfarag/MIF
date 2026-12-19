@@ -62,7 +62,7 @@ impl Pin {
             }
             Pin::Thumbprints(pinned) => thumbprint.is_some_and(|got| {
                 pinned.iter().any(|p| got.eq_ignore_ascii_case(p))
-            })
+            }),
             Pin::Name(cn) => name.is_some_and(|got| got.eq_ignore_ascii_case(cn)),
         }
     }

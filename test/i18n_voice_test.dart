@@ -181,10 +181,13 @@ void main() {
     // one allowlisted set, and adding a word here is the price of not
     // translating a command.
     'fsutil', 'behavior', 'set', 'disablelastaccess',
+    // The literal feed value the user types to disable hash sync; translating
+    // it would break the instruction the copy gives.
+    'off',
     // Feeds and intel sources the user can configure (THREAT-MODEL §B6).
     'NVD', 'CISA', 'KEV', 'abuse.ch', 'GitHub', 'GeoIP', 'DNS',
     // The engine's own vocabulary for what it watches and what it scores.
-    'IDS', 'IOC', 'CVSS', 'TCP', 'UDP', 'hosts', 'sha256',
+    'IDS', 'IOC', 'CVSS', 'TCP', 'UDP', 'PID', 'hosts', 'sha256',
     // Formats, algorithms and rule languages the engine reads or writes.
     'JSON', 'YARA', 'Sigma', 'Markdown', 'SHA-256', 'AES-256-GCM', 'AES', 'GCM',
     'TLS', 'cidr',

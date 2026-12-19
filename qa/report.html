@@ -57,7 +57,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Controls</td>
-      <td>159 in the ledger</td>
+      <td>166 in the ledger</td>
       <td>the sweep fails when a control appears or disappears unannounced</td>
       <td><code>qa&#47;ui&#47;harness.dart</code>, <code>qa&#47;ui&#47;ledger.dart</code></td>
     </tr>
@@ -81,14 +81,14 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Dart tests</td>
-      <td>47 files</td>
-      <td>265 declared cases (a floor: loops add more at run time)</td>
+      <td>49 files</td>
+      <td>272 declared cases (a floor: loops add more at run time)</td>
       <td><code>flutter.test</code> step</td>
     </tr>
     <tr>
       <td>Engine tests</td>
       <td>49 modules</td>
-      <td>318 declared cases</td>
+      <td>321 declared cases</td>
       <td><code>engine.test</code> step</td>
     </tr>
     <tr>
@@ -728,7 +728,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
   </tbody>
 </table>
-<h2>The screens: 14 screens and the shell, 159 controls</h2>
+<h2>The screens: 14 screens and the shell, 166 controls</h2>
 <p>The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with <code>qa&#47;ui&#47;ledger.json</code>. The ledger is a ratchet in both directions.</p>
 <ul>
   <li><code>screens.audit</code> - 4 controls</li>
@@ -740,11 +740,11 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   <li><code>screens.incidents</code> - 1 control</li>
   <li><code>screens.intel</code> - 1 control</li>
   <li><code>screens.lab</code> - 1 control</li>
-  <li><code>screens.network</code> - 8 controls</li>
+  <li><code>screens.network</code> - 15 controls</li>
   <li><code>screens.reports</code> - 2 controls</li>
-  <li><code>screens.scanner</code> - 12 controls</li>
+  <li><code>screens.scanner</code> - 13 controls</li>
   <li><code>screens.settings</code> - 52 controls</li>
-  <li><code>screens.vulns</code> - 2 controls</li>
+  <li><code>screens.vulns</code> - 1 control</li>
   <li><code>shell</code> - 27 controls (rail, window buttons, command box)</li>
 </ul>
 <h2>The languages: 2</h2>
@@ -1008,6 +1008,10 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>3</td>
     </tr>
     <tr>
+      <td><code>test&#47;guard_event_test.dart</code></td>
+      <td>3</td>
+    </tr>
+    <tr>
       <td><code>test&#47;handoff_test.dart</code></td>
       <td>13</td>
     </tr>
@@ -1116,6 +1120,10 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>9</td>
     </tr>
     <tr>
+      <td><code>test&#47;ui_phase_test.dart</code></td>
+      <td>4</td>
+    </tr>
+    <tr>
       <td><code>test&#47;ui_screens_test.dart</code></td>
       <td>13</td>
     </tr>
@@ -1149,7 +1157,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>**total**</td>
-      <td>**265** in 47 files</td>
+      <td>**272** in 49 files</td>
     </tr>
   </tbody>
 </table>
@@ -1346,7 +1354,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>engine&#47;src&#47;tests.rs</code></td>
-      <td>61</td>
+      <td>64</td>
     </tr>
     <tr>
       <td><code>engine&#47;src&#47;update.rs</code></td>
@@ -1358,7 +1366,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>**total**</td>
-      <td>**318** in 49 modules</td>
+      <td>**321** in 49 modules</td>
     </tr>
   </tbody>
 </table>

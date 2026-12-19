@@ -145,7 +145,7 @@ class FakeEngine extends EngineIpc {
   /// traffic has something to show. Called once, before the first sweep.
   void goLive() {
     emitEvent({
-      'type': 'guard_alert',
+      'type': 'process_suspicious',
       'severity': 'high',
       'rule_id': 'guard-002',
       'rule_name': 'Office spawning a shell',
@@ -160,7 +160,7 @@ class FakeEngine extends EngineIpc {
   /// "mute this category?" offer has a reason to appear.
   void emitDismissableAlert() {
     emitEvent({
-      'type': 'guard_alert',
+      'type': 'process_suspicious',
       'severity': 'medium',
       'rule_id': 'guard-003',
       'rule_name': 'LOLBin download',

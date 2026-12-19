@@ -249,7 +249,7 @@ void main() {
       reason: 'the mute button did not reach noise.mute',
     );
     expect(engine.lastParams('noise.mute'), {
-      'category': 'guard_alert:guard-002',
+      'category': 'process_suspicious:guard-002',
     }, reason: 'the mute was for the wrong category');
   });
 
