@@ -104,6 +104,28 @@ pub struct Settings {
     /// (the same models on floating islands). Both render in dark and
     /// light; the theme decides the artwork, this decides the shape.
     pub hero_style: String,
+    /// Auto Performance master switch. On by default: the monitor starts
+    /// with the engine (and therefore with the boot watchdog service).
+    pub perf_enabled: bool,
+    /// `auto` (Automatic AI Smart: local rules + learned baselines) or
+    /// `manual` (the user's sliders below decide).
+    pub perf_mode: String,
+    /// Manual ceiling the user picked for RAM use, percent. A target for
+    /// MICS's own restraint and warnings — Windows has no safe hard cap on
+    /// other programs' memory, and the UI says so.
+    pub perf_max_ram_percent: u8,
+    /// Manual ceiling for any single logical CPU, percent.
+    pub perf_max_cpu_percent: u8,
+    /// Manual ceiling for GPU utilisation, percent.
+    pub perf_max_gpu_percent: u8,
+    /// Manual CPU temperature threshold, Celsius.
+    pub perf_cpu_temp_c: u8,
+    /// Manual GPU temperature threshold, Celsius.
+    pub perf_gpu_temp_c: u8,
+    pub perf_action_pause_scans: bool,
+    pub perf_action_lower_priority: bool,
+    pub perf_action_trim_memory: bool,
+    pub perf_action_warn: bool,
 }
 
 impl Default for Settings {
@@ -131,6 +153,17 @@ impl Default for Settings {
             canary_paths: Vec::new(),
             explorer_menu: false,
             hero_style: "islands".into(),
+            perf_enabled: true,
+            perf_mode: "auto".into(),
+            perf_max_ram_percent: 85,
+            perf_max_cpu_percent: 85,
+            perf_max_gpu_percent: 90,
+            perf_cpu_temp_c: 85,
+            perf_gpu_temp_c: 85,
+            perf_action_pause_scans: true,
+            perf_action_lower_priority: true,
+            perf_action_trim_memory: true,
+            perf_action_warn: true,
         }
     }
 }
@@ -260,6 +293,35 @@ impl Settings {
                     }
                     self.hero_style = v;
                 }
+                "perf_enabled" => self.perf_enabled = boolean(value, key)?,
+                "perf_mode" => {
+                    let v = string(value, key)?;
+                    if v != "auto" && v != "manual" {
+                        bail!("perf_mode must be \"auto\" or \"manual\"");
+                    }
+                    self.perf_mode = v;
+                }
+                "perf_max_ram_percent" => {
+                    self.perf_max_ram_percent = percent(value, key, 50, 98)?
+                }
+                "perf_max_cpu_percent" => {
+                    self.perf_max_cpu_percent = percent(value, key, 30, 100)?
+                }
+                "perf_max_gpu_percent" => {
+                    self.perf_max_gpu_percent = percent(value, key, 30, 100)?
+                }
+                "perf_cpu_temp_c" => self.perf_cpu_temp_c = percent(value, key, 55, 105)?,
+                "perf_gpu_temp_c" => self.perf_gpu_temp_c = percent(value, key, 55, 105)?,
+                "perf_action_pause_scans" => {
+                    self.perf_action_pause_scans = boolean(value, key)?
+                }
+                "perf_action_lower_priority" => {
+                    self.perf_action_lower_priority = boolean(value, key)?
+                }
+                "perf_action_trim_memory" => {
+                    self.perf_action_trim_memory = boolean(value, key)?
+                }
+                "perf_action_warn" => self.perf_action_warn = boolean(value, key)?,
                 other => bail!("unknown setting: {other}"),
             }
         }
@@ -714,6 +776,19 @@ fn string(value: &Value, key: &str) -> Result<String> {
         .with_context(|| format!("{key} must be a string"))
 }
 
+/// A bounded whole-number setting (percent or Celsius), refused outside
+/// its range instead of silently clamped: a slider that lied about the
+/// stored value would make the Performance page untrustworthy.
+fn percent(value: &Value, key: &str, min: u8, max: u8) -> Result<u8> {
+    let v = value
+        .as_u64()
+        .with_context(|| format!("{key} must be a number"))?;
+    if v < min as u64 || v > max as u64 {
+        bail!("{key} must be between {min} and {max}");
+    }
+    Ok(v as u8)
+}
+
 fn boolean(value: &Value, key: &str) -> Result<bool> {
     value
         .as_bool()
@@ -1079,3 +1154,4 @@ mod tests {
         assert!(!back.toast_enabled);
     }
 }
+

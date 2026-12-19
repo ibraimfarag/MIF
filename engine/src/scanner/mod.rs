@@ -444,6 +444,19 @@ fn run_job(
         if state == "cancelled" {
             break;
         }
+        // Auto Performance: rest between batches, or wait out a hot/full
+        // machine entirely. The job stays resumable and cancellable while
+        // it waits; protection (the guard) is never throttled, only this
+        // heavy scan.
+        while crate::performance::pause_heavy_scans()
+            && !cancel.load(Ordering::SeqCst)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        let delay = crate::performance::scan_delay_ms();
+        if delay > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+        }
     }
 
     storage.set_job_progress(job_id, processed, scanned, skipped, findings)?;

@@ -479,6 +479,19 @@
       "note": "Machine state outside the sandbox."
     },
     {
+      "method": "performance.snapshot",
+      "class": "read",
+      "params": null,
+      "expect": "object",
+      "note": "Auto Performance (D-076): live RAM, per-logical-CPU usage, CPU temperature when a sensor exposes it, GPUs, disks, network totals, top processes, learned local baselines and the current tuning decision. Missing sensors are null, never estimated."
+    },
+    {
+      "method": "performance.lower_priority",
+      "class": "mutating",
+      "invalid": { "pid": 4 },
+      "note": "Lowers one user-chosen process's scheduling priority (D-076). Refusal only in the harness: the happy path would change a real process on the machine running the suite. System processes and MICS itself are refused in the engine."
+    },
+    {
       "method": "settings.get",
       "class": "pure",
       "params": null,

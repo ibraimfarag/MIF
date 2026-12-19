@@ -9,7 +9,7 @@
 > anything discovered into "Known issues", and keep "Next up" accurate. Never
 > rewrite history — append.
 >
-> Last updated: 2026-11-08 · **the documents were audited against the code on 2026-11-07 and then
+> Last updated: 2026-12-19 (Auto Performance D-076 landed; see DECISIONS) · **the documents were audited against the code on 2026-11-07 and then
 > re-planned around a hard constraint the project had not written down: it is
 > open source with no budget, so nothing can be bought** — no certificate, no tool,
 > no service. Two consequences. *(a)* **The documents were wrong in places, and are
@@ -7273,3 +7273,4 @@ A phase is done only when all of these hold and are pasted into the Done log:
     `light-intel.png` `73d294f6…f89a`, `light-settings.png` `e701f9fa…6999`. The running build was
     captured too (into `.devrun\app-now.png`), but the read-back came through too coarse to judge by
     eye, so the size claim rests on the two pixel scans rather than on that image.
+

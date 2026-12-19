@@ -4416,3 +4416,35 @@ close-restore mechanics stand.
 ## D-075 - Machine Intel Cyber Security (MICS), Developer Lab, launcher (2026-12-18)
 
 The product is **MICS - Machine Intel Cyber Security**, copyright (c) 2026 KullWorks, GPL-3.0-or-later. Display branding changed everywhere a user reads it (app, About, installer, reports, alerts, README); stable internal identifiers stay: certificate CN, firewall/WFP names, pipe and exe names, helper service, registry keys. Engine-down now offers a real Restart engine button in the header and in Quick Control. The Developer Lab screen detects Windows Sandbox honestly (the exe itself), generates a network-off .wsb with the sample folder mapped read-only, writes a SHA-256 report, and refuses clearly when Sandbox is absent - no fake execution. The NSIS launcher is the install/update/repair front door and runs the setup beside it; it downloads nothing. GitHub Actions are SHA-pinned; releases stay draft-only.
+
+
+## D-076 - Auto Performance: Automatic AI Smart and Manual (2026-12-19)
+
+**Context.** The owner asked for performance tuning that starts with the
+program: RAM percentage, every logical CPU's percentage, CPU temperature,
+each GPU, and automatic adjustment with user-set ceilings.
+
+**Decision.**
+
+1. **The monitor lives in the engine** (`engine/src/performance.rs`), started
+   from both entry points, so it is live from program start and from boot
+   when the watchdog service owns the engine. The Performance page is a view
+   and control surface over `performance.snapshot`.
+2. **Two modes, one safety envelope.** *Automatic AI Smart* is local rules
+   plus learned baselines (moving averages, peaks, temperature trend in
+   `performance-learned.json` on this machine only; no cloud, no telemetry
+   leaves the device) choosing thresholds and a boost/balanced/quiet
+   profile. *Manual* enforces the user's sliders (RAM %, per-CPU %, GPU %,
+   CPU/GPU temperature) and action switches verbatim.
+3. **Only reversible actions.** Slow or pause MICS's own heavy scans (the
+   guard is never throttled), lower and restore MICS's own priority, trim
+   MICS's own working set, warn with top processes named, and lower one
+   process's priority only when the user presses that process's button
+   (system processes and MICS itself refused). Never kill, overclock,
+   undervolt, or touch another program's memory.
+4. **No fake hard cap.** Windows offers no safe way to force every other
+   program under a RAM/CPU percentage; ceilings are targets for MICS's own
+   restraint and warnings, and the page says so in both languages. Missing
+   sensors (CPU temperature, non-NVIDIA GPU counters) are reported
+   unavailable, never estimated. NVIDIA cards are read through `nvidia-smi`;
+   other adapters list name/VRAM from CIM with utilisation unavailable.

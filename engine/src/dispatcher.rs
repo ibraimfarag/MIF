@@ -1173,6 +1173,40 @@ impl Dispatcher {
                     Err(e) => { error!("service.remove: {e:#}"); return detailed_error(req, "service.remove", e); }
                 }
             }
+            "performance.snapshot" => {
+                // Sampling refreshes process counters; keep it off the
+                // async runtime's workers.
+                match tokio::task::spawn_blocking(crate::performance::snapshot).await {
+                    Ok(snapshot) => Some(json!(snapshot)),
+                    Err(e) => {
+                        return detailed_error(
+                            req,
+                            "performance.snapshot",
+                            anyhow::anyhow!("snapshot task failed: {e}"),
+                        );
+                    }
+                }
+            }
+            "performance.lower_priority" => {
+                let pid = req
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("pid"))
+                    .and_then(|v| v.as_u64())
+                    .and_then(|v| u32::try_from(v).ok());
+                match pid {
+                    Some(pid) => match crate::performance::lower_process_priority(pid) {
+                        Ok(name) => Some(json!({ "pid": pid, "name": name, "lowered": true })),
+                        Err(e) => return detailed_error(req, "performance.lower_priority", e),
+                    },
+                    None => {
+                        return error_response(
+                            req,
+                            "performance.lower_priority expects {pid}",
+                        );
+                    }
+                }
+            }
             "settings.get" => Some(json!(crate::settings::current())),
             "settings.set" => {
                 let Some(patch) = req.params.clone() else {
@@ -1424,3 +1458,4 @@ fn autostart_remove() -> anyhow::Result<()> {
         Err(e) => Err(e.into()),
     }
 }
+

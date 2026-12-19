@@ -36,6 +36,7 @@ mod jobs;
 mod lab;
 mod lifecycle;
 mod notify;
+mod performance;
 #[cfg(windows)]
 mod privileged;
 #[cfg(unix)]
@@ -271,6 +272,8 @@ async fn run() -> Result<()> {
             watchdog::start_session();
             tracing::info!("Starting engine in --serve mode (stdio)...");
             sync::SyncManager::start_auto_sync(tokio::runtime::Handle::current());
+            // Auto Performance starts with the engine, not with its page.
+            performance::start_monitor();
             // The scan schedule (D-027): off unless the user set an interval. It
             // runs here (rather than in the UI) so it survives a screen being
             // closed, and for as long as this engine lives — which, since D-039,
@@ -353,6 +356,9 @@ async fn run() -> Result<()> {
             }
             tracing::info!("Starting engine in --service mode (Named Pipe)...");
             sync::SyncManager::start_auto_sync(tokio::runtime::Handle::current());
+            // Boot path: the watchdog service owns this engine, so tuning
+            // is live before anyone opens the window.
+            performance::start_monitor();
             // Same schedule as `serve`. It fires for as long as this engine lives:
             // the app's window (D-039) or, for an engine nobody owns, until it is
             // asked to stop.
@@ -642,3 +648,4 @@ fn emit(value: &serde_json::Value, json: bool) -> Result<()> {
     }
     Ok(())
 }
+

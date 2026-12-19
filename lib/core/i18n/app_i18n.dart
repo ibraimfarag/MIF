@@ -122,6 +122,7 @@ const i18nModules = <String>[
   'helper',
   'sync',
   'lab',
+  'performance',
 ];
 
 /// Reads one pack file. Injectable so a test can refuse a whole language the
@@ -322,6 +323,17 @@ class AppSettings {
   /// registered, so a folder that moved can refresh the stale path at next start.
   final bool explorerMenu;
   final HeroStyle heroStyle;
+  final bool perfEnabled;
+  final String perfMode;
+  final int perfMaxRamPercent;
+  final int perfMaxCpuPercent;
+  final int perfMaxGpuPercent;
+  final int perfCpuTempC;
+  final int perfGpuTempC;
+  final bool perfActionPauseScans;
+  final bool perfActionLowerPriority;
+  final bool perfActionTrimMemory;
+  final bool perfActionWarn;
 
   const AppSettings({
     this.lang = AppLang.ar,
@@ -347,6 +359,17 @@ class AppSettings {
     this.canaryPaths = const [],
     this.explorerMenu = false,
     this.heroStyle = HeroStyle.islands,
+    this.perfEnabled = true,
+    this.perfMode = 'auto',
+    this.perfMaxRamPercent = 85,
+    this.perfMaxCpuPercent = 85,
+    this.perfMaxGpuPercent = 90,
+    this.perfCpuTempC = 85,
+    this.perfGpuTempC = 85,
+    this.perfActionPauseScans = true,
+    this.perfActionLowerPriority = true,
+    this.perfActionTrimMemory = true,
+    this.perfActionWarn = true,
   }) : _storedTagOverride = storedLangTag;
 
   static String themeToString(ThemeMode mode) => switch (mode) {
@@ -389,6 +412,18 @@ class AppSettings {
             .toList(),
         explorerMenu: j['explorer_menu'] as bool? ?? false,
         heroStyle: HeroStyle.fromString((j['hero_style'] as String?) ?? ''),
+        perfEnabled: j['perf_enabled'] as bool? ?? true,
+        perfMode: j['perf_mode'] as String? ?? 'auto',
+        perfMaxRamPercent: (j['perf_max_ram_percent'] as num?)?.toInt() ?? 85,
+        perfMaxCpuPercent: (j['perf_max_cpu_percent'] as num?)?.toInt() ?? 85,
+        perfMaxGpuPercent: (j['perf_max_gpu_percent'] as num?)?.toInt() ?? 90,
+        perfCpuTempC: (j['perf_cpu_temp_c'] as num?)?.toInt() ?? 85,
+        perfGpuTempC: (j['perf_gpu_temp_c'] as num?)?.toInt() ?? 85,
+        perfActionPauseScans: j['perf_action_pause_scans'] as bool? ?? true,
+        perfActionLowerPriority:
+            j['perf_action_lower_priority'] as bool? ?? true,
+        perfActionTrimMemory: j['perf_action_trim_memory'] as bool? ?? true,
+        perfActionWarn: j['perf_action_warn'] as bool? ?? true,
       );
   }
 
@@ -419,6 +454,17 @@ class AppSettings {
         'canary_paths': canaryPaths,
         'explorer_menu': explorerMenu,
         'hero_style': heroStyle.name,
+        'perf_enabled': perfEnabled,
+        'perf_mode': perfMode,
+        'perf_max_ram_percent': perfMaxRamPercent,
+        'perf_max_cpu_percent': perfMaxCpuPercent,
+        'perf_max_gpu_percent': perfMaxGpuPercent,
+        'perf_cpu_temp_c': perfCpuTempC,
+        'perf_gpu_temp_c': perfGpuTempC,
+        'perf_action_pause_scans': perfActionPauseScans,
+        'perf_action_lower_priority': perfActionLowerPriority,
+        'perf_action_trim_memory': perfActionTrimMemory,
+        'perf_action_warn': perfActionWarn,
       };
 
   /// Environment for the case where *this app* has to start the engine.
@@ -665,3 +711,4 @@ final rtlProvider = Provider<bool>((ref) {
 final localeProvider = Provider<AppLang>((ref) {
   return ref.watch(settingsProvider).value?.lang ?? AppLang.ar;
 });
+
