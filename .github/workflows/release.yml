@@ -4,8 +4,8 @@ name: Release
 # runs it himself from Actions -> Release -> Run workflow, and nothing here
 # builds an installer or a package because code landed on main. The push-time
 # test pipeline lives in ci.yml and stays there. A draft GitHub release (and
-# its tag) is created only when the `create_draft_release` input is ticked;
-# unticked, the run just leaves downloadable artifacts on the run page.
+# its tag) is created only when the `create_draft_release` input is `yes`;
+# `no`, the run just leaves downloadable artifacts on the run page.
 # Starting a second run cancels the first (concurrency below), so a re-run
 # never queues behind a stale matrix.
 #
@@ -84,24 +84,29 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to build, e.g. 0.2.0 - must match engine/Cargo.toml"
+        description: "Version to build - must match engine/Cargo.toml"
         required: true
-        type: string
+        type: choice
+        default: "0.2.0"
+        options: ["0.2.0", "0.2.1", "0.3.0", "1.0.0"]
       platforms:
         description: "Which legs to run (publish needs the windows leg)"
         required: true
         type: choice
         default: all
-        options: [all, windows, legacy, macos, linux]
+        options: [all, windows, legacy, macos, linux, windows+legacy, macos+linux, store]
       create_draft_release:
         description: "Also create the tag and a DRAFT GitHub release from the artifacts"
         required: true
-        type: boolean
-        default: false
+        type: choice
+        default: "no"
+        options: ["no", "yes"]
       tag:
-        description: "Tag for the draft release (default: v<version>)"
-        required: false
-        type: string
+        description: "Tag for the draft release (auto = v<version>)"
+        required: true
+        type: choice
+        default: auto
+        options: [auto, v0.2.0, v0.2.1, v0.3.0, v1.0.0]
 
 permissions:
   contents: read
@@ -129,7 +134,11 @@ jobs:
           set -euo pipefail
           version="$INPUT_VERSION"
           tag="$INPUT_TAG"
-          [ -n "$tag" ] || tag="v$version"
+          if [ -z "$tag" ] || [ "$tag" = "auto" ]; then tag="v$version"; fi
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::tag $tag does not match version $version (expected v$version, or choose auto)"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "building $version (draft release tag would be $tag)"
@@ -151,7 +160,7 @@ jobs:
   package-x64:
     name: Package (Windows 10/11 x64)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -332,7 +341,7 @@ jobs:
   engine-arm64:
     name: Engine tests (Windows 11 arm64, informational)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
     continue-on-error: true
     runs-on: windows-11-arm
     steps:
@@ -388,7 +397,7 @@ jobs:
   package-arm64:
     name: Package (Windows 11 arm64, informational)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
     continue-on-error: true
     runs-on: windows-11-arm
     steps:
@@ -642,7 +651,7 @@ jobs:
   windows-legacy:
     name: Legacy Windows 7/8/8.1/10/11 (${{ matrix.arch }}, informational)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'legacy'
+    if: inputs.platforms == 'all' || inputs.platforms == 'legacy' || inputs.platforms == 'windows+legacy'
     # First runs are a measurement, not a gate (same rule as the ARM64 legs):
     # the win7 targets are tier 3, the engine has never linked against the
     # Win7 API surface in CI, and legacy/build.ps1 is new. Drop this flag
@@ -746,7 +755,7 @@ jobs:
   macos:
     name: macOS (${{ matrix.arch }})
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'macos'
+    if: inputs.platforms == 'all' || inputs.platforms == 'macos' || inputs.platforms == 'macos+linux'
     # macos-15 is the arm64 image and macos-15-intel the last standard
     # Intel image (GitHub retires Intel macOS after the macOS 15 image,
     # ~Aug 2027); macos-13 is already gone. The universal leg runs on
@@ -919,7 +928,7 @@ jobs:
   linux:
     name: Linux (${{ matrix.arch }})
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'linux'
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux' || inputs.platforms == 'macos+linux'
     # ubuntu-24.04-arm is the standard native arm64 image, so nothing
     # here is cross-compiled or emulated. Like macOS, this leg is NOT
     # continue-on-error: engine build + tests are real gates for the
@@ -1095,7 +1104,7 @@ jobs:
     needs: [version, package-x64, package-arm64]
     if: >-
       always() &&
-      (inputs.platforms == 'all' || inputs.platforms == 'windows') &&
+      (inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store') &&
       needs.package-x64.result == 'success'
     # Informational for a measured reason: makeappx bundle requires every
     # package in the bundle to carry the same identity, publisher and
@@ -1168,8 +1177,8 @@ jobs:
     # skip legs, without blocking the draft - whatever artifacts exist are
     # collected. The one hard gate is package-x64, the leg with the measured
     # history; a draft without it would be a release of leftovers. And the
-    # whole job exists only when Ibrahim ticked create_draft_release.
-    if: always() && inputs.create_draft_release && needs.package-x64.result == 'success'
+    # whole job exists only when Ibrahim chose create_draft_release: yes.
+    if: always() && inputs.create_draft_release == 'yes' && needs.package-x64.result == 'success'
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -1281,5 +1290,3 @@ jobs:
             --notes-file notes.md \
             download/*
           echo "::notice::draft ${{ needs.version.outputs.tag }} created - publish it from the Releases page when the hashes read right"
-
-
