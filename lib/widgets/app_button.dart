@@ -9,10 +9,9 @@ import 'app_text.dart';
 /// fill) is used.
 enum AppButtonTone { primary, secondary, ghost, danger }
 
-/// The control's minimum height. The design's control metric (the tokens cover
-/// space, radius and type, not a button's height), named here so the four tones
-/// share one value.
-const double appControlHeight = 34;
+/// The shared control height, from the tokens so the theme and this widget
+/// can never disagree about it.
+const double appControlHeight = AppControl.height;
 
 /// A labelled action.
 ///
@@ -70,14 +69,21 @@ class AppButton extends StatelessWidget {
   /// floor. A style with only the fields a tone changes leaves the theme's
   /// shape, label and padding in place.
   ButtonStyle _style(BuildContext context) {
-    const min = Size(0, appControlHeight);
+    // Height, minimum width and padding all come from AppControl (the theme
+    // carries the same values, so a raw Material button matches too).
     if (tone != AppButtonTone.danger) {
-      return const ButtonStyle(minimumSize: WidgetStatePropertyAll<Size>(min));
+      return const ButtonStyle(
+        minimumSize: WidgetStatePropertyAll<Size>(AppControl.minSize),
+        padding: WidgetStatePropertyAll<EdgeInsets>(AppControl.padding),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
     }
     return FilledButton.styleFrom(
       backgroundColor: AppColors.red,
       foregroundColor: context.scheme.onError,
-      minimumSize: min,
+      minimumSize: AppControl.minSize,
+      padding: AppControl.padding,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 
@@ -141,8 +147,14 @@ class AppIconAction extends StatelessWidget {
       icon: Icon(icon, size: AppIconSize.sm, color: color),
       tooltip: tooltip,
       onPressed: onPressed,
+      // Icon-only exception to the labelled standard: a 40x40 square
+      // (AppControl.iconOnlySize), never the 112 px labelled minimum width.
       style: IconButton.styleFrom(
         hoverColor: AppColors.surfaceRaised,
+        minimumSize: AppControl.iconOnlySize,
+        maximumSize: AppControl.iconOnlySize,
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );
   }

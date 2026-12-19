@@ -76,7 +76,6 @@ class ShellHeaderControls extends ConsumerWidget {
                 current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
           },
         ),
-        SizedBox(width: AppSpace.md),
       ],
     );
   }
@@ -212,7 +211,7 @@ class _HeaderButtonState extends State<_HeaderButton> {
         style: IconButton.styleFrom(
           backgroundColor:
               AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
-          fixedSize: const Size(38, 38),
+          fixedSize: AppControl.iconOnlySize,
           shape: const CircleBorder(),
         ),
         icon: widget.badge > 0

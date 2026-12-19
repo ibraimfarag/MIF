@@ -93,6 +93,9 @@ void main() {
   testWidgets('a row with a peer port sends the spec the engine built',
       (tester) async {
     final ipc = _FakeIpc();
+    tester.view.physicalSize = const Size(1400, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_harness(ipc));
     await tester.pumpAndSettle();
 
@@ -100,9 +103,12 @@ void main() {
     // pressed.
     expect(ipc.requests, contains('net.connections'));
 
-    // Only the blockable row has a button: the UDP row shows the reason it has
-    // none instead of one that fails.
+    // Connections group by app: chrome (suspicious) starts expanded with its
+    // block button; svchost starts folded until its group is tapped.
     expect(find.byType(IconButton), findsOneWidget);
+    expect(find.textContaining('svchost.exe'), findsWidgets);
+    await tester.tap(find.text('svchost.exe'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('svchost.exe (5000)'), findsOneWidget);
 
     await tester.tap(find.byType(IconButton));
@@ -135,6 +141,9 @@ void main() {
 
   testWidgets('cancelling the confirmation writes nothing', (tester) async {
     final ipc = _FakeIpc();
+    tester.view.physicalSize = const Size(1400, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_harness(ipc));
     await tester.pumpAndSettle();
 

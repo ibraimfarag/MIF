@@ -52,5 +52,14 @@
     "network.virtualCount":  "افتراضية ({count})",
     "network.pickCountry":  "اختر دولة",
     "network.searchCountry":  "ابحث بالاسم أو الكود",
-    "network.blockCountryButton":  "احظر الدولة"
+    "network.blockCountryButton":  "احظر الدولة",
+  "network.searchHint": "ابحث بتطبيق أو عنوان أو منفذ أو حالة…",
+  "network.allProcesses": "كل العمليات",
+  "network.allStates": "كل الحالات",
+  "network.allProtocols": "كل البروتوكولات",
+  "network.suspiciousOnly": "المشبوهة فقط",
+  "network.summary": "{apps} تطبيق · {established} متصل · {listening} يستمع · يُعرض {shown} من {total}",
+  "network.groupMeta": "{count} اتصال · PID {pids}",
+  "network.noMatches": "لا توجد اتصالات تطابق هذه الفلاتر.",
+  "network.interfaceSummary": "{total} محوّل · {physical} فعلي · {virtual} افتراضي/استرجاع · {up} يعمل"
 }

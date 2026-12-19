@@ -194,7 +194,11 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
             color: AppColors.muted,
           ),
           AppSpace.gapXl,
+          // Aligned to the field's bottom edge: the label sits above the
+          // field, and the standard-height Block button lines up with the
+          // field itself, not with the label.
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
               Expanded(
                 child: AppTextField(

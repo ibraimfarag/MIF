@@ -52,5 +52,14 @@
     "network.virtualCount":  "Virtual ({count})",
     "network.pickCountry":  "Choose a country",
     "network.searchCountry":  "Search by name or code",
-    "network.blockCountryButton":  "Block country"
+    "network.blockCountryButton":  "Block country",
+  "network.searchHint": "Search app, address, port, state…",
+  "network.allProcesses": "All processes",
+  "network.allStates": "All states",
+  "network.allProtocols": "All protocols",
+  "network.suspiciousOnly": "Suspicious only",
+  "network.summary": "{apps} apps · {established} established · {listening} listening · showing {shown} of {total}",
+  "network.groupMeta": "{count} connection(s) · PID {pids}",
+  "network.noMatches": "No connections match these filters.",
+  "network.interfaceSummary": "{total} adapters · {physical} physical · {virtual} virtual/loopback · {up} up"
 }

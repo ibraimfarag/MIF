@@ -20,5 +20,11 @@
   "vulns.noScanYet": "No scan yet",
   "vulns.noScanBody": "First scan is slower and cancellable.",
   "vulns.noneFound": "No known vulnerabilities",
-  "vulns.noneFoundBody": "The checked applications matched no NVD entries."
+  "vulns.noneFoundBody": "The checked applications matched no NVD entries.",
+  "vulns.currentScan": "Current scan — {date}",
+  "vulns.previousScan": "Previous scan — {date}",
+  "vulns.currentRunning": "Current scan — running in the background",
+  "vulns.oldResults": "OLD RESULTS",
+  "vulns.previousWhileRunning": "These are the previous scan's results, shown while the current scan runs. They are not mixed with it.",
+  "vulns.loadingPrevious": "Reading the previous scan…"
 }

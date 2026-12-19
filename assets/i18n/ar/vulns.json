@@ -20,5 +20,11 @@
   "vulns.noScanYet": "لا فحص بعد",
   "vulns.noScanBody": "أول فحص أبطأ ويمكن إلغاؤه.",
   "vulns.noneFound": "لا ثغرات معروفة",
-  "vulns.noneFoundBody": "البرامج المفحوصة لم تطابق أي إدخال في NVD."
+  "vulns.noneFoundBody": "البرامج المفحوصة لم تطابق أي إدخال في NVD.",
+  "vulns.currentScan": "الفحص الحالي — {date}",
+  "vulns.previousScan": "الفحص السابق — {date}",
+  "vulns.currentRunning": "الفحص الحالي — يعمل في الخلفية",
+  "vulns.oldResults": "نتائج قديمة",
+  "vulns.previousWhileRunning": "هذه نتائج الفحص السابق، تُعرض أثناء عمل الفحص الحالي ولا تختلط به.",
+  "vulns.loadingPrevious": "جارٍ قراءة الفحص السابق…"
 }

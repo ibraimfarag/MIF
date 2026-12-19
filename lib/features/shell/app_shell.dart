@@ -310,18 +310,23 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
       child: Container(
         height: _titleBarHeight,
         color: AppColors.surface,
+        // Insets sized for the window's 28 px corner radius: nothing in the
+        // bar — dots, logo, header icons — sits inside the corner arc.
+        padding: const EdgeInsetsDirectional.only(
+          start: AppSpace.xxl,
+          end: AppSpace.xl,
+        ),
         child: Row(
           children: <Widget>[
-            SizedBox(width: AppSpace.lg),
             _TrafficLight(color: _dotClose, onTap: () => windowManager.close()),
-            SizedBox(width: AppSpace.md),
+            SizedBox(width: AppSpace.xs),
             // Yellow: collapse to the small compact menu/window.
             _TrafficLight(color: _dotMinimize, onTap: _toggleCompact),
-            SizedBox(width: AppSpace.md),
+            SizedBox(width: AppSpace.xs),
             // Green: minimize to the taskbar.
             _TrafficLight(
                 color: _dotMaximize, onTap: () => windowManager.minimize()),
-            SizedBox(width: AppSpace.lg),
+            SizedBox(width: AppSpace.md),
             _BrandMark(),
             SizedBox(width: AppSpace.md),
             Column(
@@ -579,8 +584,10 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   }
 }
 
-/// The title bar's height. Window chrome, not a spacing step.
-const double _titleBarHeight = 52;
+/// The title bar's height. Window chrome, not a spacing step. 60 keeps the
+/// 38 px brand tile and the 40 px header buttons clear of the window's 28 px
+/// corner arc at both ends.
+const double _titleBarHeight = 60;
 
 // The three window-control dots are macOS window chrome, not product colour:
 // they are deliberately outside [AppColors], which is the palette a screen may
@@ -609,7 +616,13 @@ class _TrafficLightState extends State<_TrafficLight> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: widget.onTap,
+        // Window-chrome exception to the button standard: the dot stays a
+        // 12 px visual, centred in a 28 px hit area.
         child: Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          child: Container(
           width: 12,
           height: 12,
           decoration: BoxDecoration(
@@ -623,6 +636,7 @@ class _TrafficLightState extends State<_TrafficLight> {
                   color: Colors.black.withValues(alpha: 0.55),
                 )
               : null,
+          ),
         ),
       ),
     );

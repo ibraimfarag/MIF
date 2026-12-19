@@ -15,6 +15,28 @@ class HandedScan {
   final String path;
 }
 
+/// Files/folders dropped onto the window (Windows WM_DROPFILES, forwarded by
+/// the runner over the `mics/drop` channel). A fresh object per drop, like
+/// [HandedScan]; the scanner adds them to its custom target list.
+class DroppedPaths {
+  const DroppedPaths(this.paths);
+  final List<String> paths;
+}
+
+final droppedPathsProvider =
+    NotifierProvider<DroppedPathsNotifier, DroppedPaths?>(
+        DroppedPathsNotifier.new);
+
+class DroppedPathsNotifier extends Notifier<DroppedPaths?> {
+  @override
+  DroppedPaths? build() => null;
+
+  void drop(List<String> paths) {
+    if (paths.isEmpty) return;
+    state = DroppedPaths(List<String>.unmodifiable(paths));
+  }
+}
+
 /// The handover the window has to act on, or null when there has been none.
 final handedScanProvider =
     NotifierProvider<HandedScanNotifier, HandedScan?>(HandedScanNotifier.new);

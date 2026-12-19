@@ -93,6 +93,45 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
             ),
             AppSpace.gapXl,
           ],
+          // Current vs previous, said out loud: while a sync runs, the
+          // numbers below are still the previous sync's; when idle they are
+          // the current data, dated by the last completed sync.
+          Row(
+            children: <Widget>[
+              Icon(
+                _syncing ? Icons.sync : Icons.history,
+                size: AppIconSize.sm,
+                color: _syncing ? AppColors.cyan : AppColors.muted,
+              ),
+              AppSpace.gapHMd,
+              Expanded(
+                child: Text(
+                  _syncing
+                      ? context.tr('intel.currentSyncRunning')
+                      : st.neverSynced
+                          ? context.tr('intel.noPreviousSync')
+                          : context
+                              .tr('intel.previousData')
+                              .replaceAll('{age}', st.ageLabel),
+                  style: context.textTheme.titleMedium!.copyWith(
+                    color: _syncing ? AppColors.textStrong : AppColors.muted,
+                  ),
+                ),
+              ),
+              if (_syncing)
+                const SizedBox(
+                  width: AppIconSize.xs,
+                  height: AppIconSize.xs,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else if (!st.neverSynced)
+                AppBadge(
+                  label: context.tr('intel.oldResults'),
+                  tone: AppBadgeTone.warning,
+                ),
+            ],
+          ),
+          AppSpace.gapMd,
           _TotalsCard(st: st),
           AppSpace.gapSm,
           for (var i = 0; i < st.sources.length; i++) ...<Widget>[

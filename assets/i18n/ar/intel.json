@@ -27,5 +27,9 @@
   "intel.statKev": "ثغرات KEV",
   "intel.statNvd": "ثغرات NVD",
   "intel.statHashes": "بصمات ملفات",
-  "intel.statGeoip": "قوائم GeoIP"
+  "intel.statGeoip": "قوائم GeoIP",
+  "intel.currentSyncRunning": "المزامنة الحالية — تعمل الآن؛ والبيانات بالأسفل ما زالت من المزامنة السابقة",
+  "intel.previousData": "بيانات المزامنة السابقة — اكتملت قبل {age}",
+  "intel.noPreviousSync": "لا توجد مزامنة سابقة بعد",
+  "intel.oldResults": "سابقة"
 }

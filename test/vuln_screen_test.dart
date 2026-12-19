@@ -86,21 +86,30 @@ void main() {
   testWidgets('the vulnerability scan runs as a job with live progress',
       (tester) async {
     final ipc = _FakeIpc();
+    tester.view.physicalSize = const Size(1200, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_harness(ipc));
     await tester.pump();
+    await tester.pump();
+    await tester.pump();
 
-    // A scan may already be running: the screen asks the engine for jobs.
+    // First open with no previous scan: the screen asks the engine for jobs
+    // and starts a background scan on its own.
+    await tester.pump();
     expect(ipc.requests, contains('job.list'));
     expect(ipc.requests, isNot(contains('vuln.scan')),
         reason: 'the blocking RPC would freeze the UI for minutes');
-
-    await tester.tap(find.byIcon(Icons.radar));
-    await tester.pump();
     expect(ipc.requests, contains('vuln.scan.start'),
-        reason: 'the UI must start a cancellable job, not a blocking call');
+        reason: 'no previous scan means an automatic background scan');
     expect(ipc.requests, isNot(contains('vuln.scan')));
     expect(find.byIcon(Icons.stop), findsOneWidget,
         reason: 'a running job must be cancellable from the screen');
+    // Let the automatic scan's start response land (its job id is what
+    // progress is matched against).
+    for (var i = 0; i < 10; i++) {
+      await tester.pump();
+    }
 
     // Engine-pushed progress: percentage, queue position and current app.
     ipc.progress.add(<String, dynamic>{
@@ -114,7 +123,10 @@ void main() {
       'findings': 2,
     });
     await tester.pump();
-    expect(find.text('25%'), findsOneWidget);
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining(RegExp(r'25%|٢٥')), findsWidgets,
+        reason: 'progress percent, in the UI language digits');
     expect(find.textContaining('7-Zip 25.01 (x64)'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
@@ -142,10 +154,17 @@ void main() {
 
   testWidgets('progress for another job is ignored', (tester) async {
     final ipc = _FakeIpc();
+    tester.view.physicalSize = const Size(1200, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_harness(ipc));
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.radar));
     await tester.pump();
+    expect(ipc.requests, contains('vuln.scan.start'),
+        reason: 'the automatic first-open scan is the running job');
+    for (var i = 0; i < 10; i++) {
+      await tester.pump();
+    }
 
     ipc.progress.add(<String, dynamic>{
       'job_id': 'some-other-job',
@@ -156,7 +175,7 @@ void main() {
       'findings': 9,
     });
     await tester.pump();
-    expect(find.text('90%'), findsNothing,
+    expect(find.textContaining(RegExp(r'90%|٩٠')), findsNothing,
         reason: 'progress must be matched by job id, not shown blindly');
     expect(find.byIcon(Icons.stop), findsOneWidget);
   });

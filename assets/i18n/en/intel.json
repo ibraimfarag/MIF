@@ -27,5 +27,9 @@
   "intel.statKev": "KEV CVEs",
   "intel.statNvd": "NVD CVEs",
   "intel.statHashes": "File hashes",
-  "intel.statGeoip": "GeoIP lists"
+  "intel.statGeoip": "GeoIP lists",
+  "intel.currentSyncRunning": "Current sync — running; the data below is still the previous sync's",
+  "intel.previousData": "Previous sync data — completed {age} ago",
+  "intel.noPreviousSync": "No previous sync yet",
+  "intel.oldResults": "PREVIOUS"
 }

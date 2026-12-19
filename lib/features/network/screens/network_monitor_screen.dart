@@ -27,7 +27,9 @@ class ConnectionsNotifier
       const AsyncValue.data(<NetworkConnection>[]);
 
   Future<void> refresh() async {
-    state = const AsyncValue.loading();
+    // Keep the table on screen while re-reading: the 5-second tick would
+    // otherwise flash the loading state and drop the operator's place.
+    if (!state.hasValue) state = const AsyncValue.loading();
     try {
       final res = await ref.read(engineIpcProvider).request('net.connections');
       final list = (res as List)
@@ -248,6 +250,21 @@ class _ConnectionsView extends ConsumerStatefulWidget {
 }
 
 class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
+  String _query = '';
+  String _process = '';
+  String _state = '';
+  String _protocol = '';
+  bool _suspiciousOnly = false;
+  int _page = 0;
+
+  /// Groups the operator folded by hand. Suspicious groups start expanded —
+  /// they are the reason the screen exists — everything else starts folded,
+  /// so the first paint is one row per app, not hundreds of sockets.
+  final Set<String> _collapsed = <String>{};
+  final Set<String> _expanded = <String>{};
+
+  static const int _pageSize = 10;
+
   @override
   void initState() {
     super.initState();
@@ -256,6 +273,8 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
     // read after the first frame, not while it is being built.
     Future.microtask(() => ref.read(connectionsProvider.notifier).refresh());
   }
+
+  void _resetPage() => _page = 0;
 
   /// Confirms, then sends the engine's own block spec for this row, then says
   /// what happened. The confirmation is not decoration: the filter persists after
@@ -312,20 +331,67 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
     }
   }
 
+  bool _matches(NetworkConnection c) {
+    if (_suspiciousOnly && !c.suspicious) return false;
+    if (_process.isNotEmpty && c.processName != _process) return false;
+    if (_state.isNotEmpty && c.state.toUpperCase() != _state) return false;
+    if (_protocol.isNotEmpty && c.protocol.toUpperCase() != _protocol) {
+      return false;
+    }
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final haystack = '${c.processName} ${c.processPath} ${c.processId} '
+            '${c.protocol} ${c.state} ${c.localAddress} ${c.remoteAddress} '
+            '${c.country}'
+        .toLowerCase();
+    return haystack.contains(q);
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(connectionsProvider);
     return async.when(
       data: (conns) {
         final suspicious = conns.where((c) => c.suspicious).toList();
-        final shown = <NetworkConnection>[
-          ...suspicious.take(20),
-          ...conns.where((c) => !c.suspicious).take(300),
-        ];
+        final established = conns
+            .where((c) => c.state.toUpperCase() == 'ESTABLISHED')
+            .length;
+        final listening =
+            conns.where((c) => c.state.toUpperCase() == 'LISTENING').length;
+        final processes = conns.map((c) => c.processName).toSet();
         final rules = ref.watch(firewallProvider).rules.length;
+
+        // Filter, then group by app. Identical sockets (same protocol, local,
+        // remote, state, pid — the table repeats them) collapse into one row
+        // with a ×N count instead of N identical cards.
+        final filtered = conns.where(_matches).toList();
+        final groups = <String, List<NetworkConnection>>{};
+        for (final c in filtered) {
+          groups.putIfAbsent(c.processName, () => <NetworkConnection>[]).add(c);
+        }
+        final groupNames = groups.keys.toList()
+          ..sort((a, b) {
+            final sa = groups[a]!.where((c) => c.suspicious).length;
+            final sb = groups[b]!.where((c) => c.suspicious).length;
+            if (sa != sb) return sb.compareTo(sa);
+            return a.toLowerCase().compareTo(b.toLowerCase());
+          });
+        final pageCount =
+            groupNames.isEmpty ? 1 : (groupNames.length / _pageSize).ceil();
+        final page = _page.clamp(0, pageCount - 1);
+        final pageGroups =
+            groupNames.skip(page * _pageSize).take(_pageSize).toList();
+
+        final states = conns.map((c) => c.state.toUpperCase()).toSet().toList()
+          ..sort();
+        final protocols =
+            conns.map((c) => c.protocol.toUpperCase()).toSet().toList()
+              ..sort();
+        final processNames = processes.toList()
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
         return Column(
           children: <Widget>[
-            // The owner's stat cards (network-dark / network-light).
             Row(
               children: <Widget>[
                 _NetStatCard(
@@ -345,66 +411,133 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
                 ),
               ],
             ),
-            AppSpace.gapLg,
+            AppSpace.gapMd,
+            // The summary line: what the table holds before any filter, in
+            // the operator's language, so a filtered view never passes for
+            // the whole machine.
             Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: AppButton.secondary(
-                context.tr('common.refresh'),
-                icon: Icons.refresh,
-                onPressed: () =>
-                    ref.read(connectionsProvider.notifier).refresh(),
+              alignment: AlignmentDirectional.centerStart,
+              child: AppText.caption(
+                context
+                    .tr('network.summary')
+                    .replaceAll('{apps}', '${processes.length}')
+                    .replaceAll('{established}', '$established')
+                    .replaceAll('{listening}', '$listening')
+                    .replaceAll('{shown}', '${filtered.length}')
+                    .replaceAll('{total}', '${conns.length}'),
+                color: AppColors.muted,
               ),
             ),
-            AppSpace.gapMd,
-            if (shown.isEmpty)
-              _NetEmpty(labelKey: 'network.noConnections')
-            else
-              for (final c in shown) ...<Widget>[
-                _NetRowCard(
-                  dot: c.suspicious
-                      ? AppColors.orange
-                      : c.state.toUpperCase() == 'ESTABLISHED'
-                          ? AppColors.green
-                          : AppColors.muted,
-                  title: '${c.processName} (${c.processId})',
-                  subtitle:
-                      '${c.protocol} · ${c.localAddress} → ${c.remoteAddress}',
-                  subtitleColour:
-                      c.suspicious ? AppColors.orange : AppColors.muted,
-                  end: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        c.state.toUpperCase(),
-                        style: context.textTheme.titleSmall!
-                            .copyWith(color: AppColors.muted),
-                      ),
-                      AppSpace.gapHMd,
-                      // One click to a persistent filter - only for rows that
-                      // can become one (the engine derives the spec, and
-                      // answers null when it cannot). A row that cannot shows
-                      // the reason instead of a button that fails.
-                      if (c.block != null)
-                        AppIconAction(
-                          icon: Icons.block,
-                          color: AppColors.orange,
-                          tooltip: context.tr('network.block'),
-                          onPressed: () => _block(c),
-                        )
-                      else
-                        Tooltip(
-                          message: context.tr('network.noBlock'),
-                          child: Icon(
-                            Icons.block,
-                            size: AppIconSize.sm,
-                            color: AppColors.border,
-                          ),
-                        ),
-                    ],
+            AppSpace.gapLg,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Expanded(
+                  flex: 3,
+                  child: AppSearchField(
+                    hintKey: 'network.searchHint',
+                    onChanged: (v) => setState(() {
+                      _query = v;
+                      _resetPage();
+                    }),
                   ),
                 ),
+                AppSpace.gapHMd,
+                AppButton.secondary(
+                  context.tr('common.refresh'),
+                  icon: Icons.refresh,
+                  onPressed: () =>
+                      ref.read(connectionsProvider.notifier).refresh(),
+                ),
+              ],
+            ),
+            AppSpace.gapMd,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Expanded(
+                  child: AppSelect<String>(
+                    labelKey: 'network.process',
+                    value: _process,
+                    items: <AppSelectItem<String>>[
+                      AppSelectItem('', context.tr('network.allProcesses')),
+                      for (final name in processNames)
+                        AppSelectItem(name, name),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _process = v ?? '';
+                      _resetPage();
+                    }),
+                  ),
+                ),
+                AppSpace.gapHMd,
+                Expanded(
+                  child: AppSelect<String>(
+                    labelKey: 'network.state',
+                    value: _state,
+                    items: <AppSelectItem<String>>[
+                      AppSelectItem('', context.tr('network.allStates')),
+                      for (final s in states) AppSelectItem(s, s),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _state = v ?? '';
+                      _resetPage();
+                    }),
+                  ),
+                ),
+                AppSpace.gapHMd,
+                Expanded(
+                  child: AppSelect<String>(
+                    labelKey: 'network.protocol',
+                    value: _protocol,
+                    items: <AppSelectItem<String>>[
+                      AppSelectItem('', context.tr('network.allProtocols')),
+                      for (final p in protocols) AppSelectItem(p, p),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _protocol = v ?? '';
+                      _resetPage();
+                    }),
+                  ),
+                ),
+                AppSpace.gapHMd,
+                // Suspicious-only is a toggle, not a fourth dropdown.
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.xs),
+                  child: AppFilterChips<bool>(
+                    options: <AppFilterOption<bool>>[
+                      AppFilterOption(
+                          true, context.tr('network.suspiciousOnly')),
+                    ],
+                    selected: _suspiciousOnly ? const <bool>{true} : const {},
+                    multi: true,
+                    onChanged: (s) => setState(() {
+                      _suspiciousOnly = s.contains(true);
+                      _resetPage();
+                    }),
+                  ),
+                ),
+              ],
+            ),
+            AppSpace.gapLg,
+            if (pageGroups.isEmpty)
+              _NetEmpty(
+                  labelKey: conns.isEmpty
+                      ? 'network.noConnections'
+                      : 'network.noMatches')
+            else
+              for (final name in pageGroups) ...<Widget>[
+                _appGroup(name, groups[name]!),
                 AppSpace.gapMd,
               ],
+            if (pageCount > 1) ...<Widget>[
+              AppSpace.gapSm,
+              _Pager(
+                page: page,
+                pageCount: pageCount,
+                onPage: (p) => setState(() => _page = p),
+              ),
+            ],
           ],
         );
       },
@@ -415,6 +548,204 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
         retry: () => ref.read(connectionsProvider.notifier).refresh(),
         retryLabelKey: 'common.refresh',
       ),
+    );
+  }
+
+  /// One app: a header row (name, pids, counts, suspicious badge, chevron)
+  /// and, when expanded, its deduplicated sockets.
+  Widget _appGroup(String name, List<NetworkConnection> rows) {
+    final suspiciousCount = rows.where((c) => c.suspicious).length;
+    final pids = rows.map((c) => c.processId).toSet().toList()..sort();
+    final open = _expanded.contains(name) ||
+        (suspiciousCount > 0 && !_collapsed.contains(name));
+    // Dedupe identical sockets, keeping a repeat count per surviving row.
+    final deduped = <String, (NetworkConnection, int)>{};
+    for (final c in rows) {
+      final key =
+          '${c.protocol}|${c.localAddress}|${c.remoteAddress}|${c.state}|${c.processId}';
+      final seen = deduped[key];
+      deduped[key] = seen == null ? (c, 1) : (seen.$1, seen.$2 + 1);
+    }
+    final sockets = deduped.values.toList()
+      ..sort((a, b) {
+        if (a.$1.suspicious != b.$1.suspicious) {
+          return a.$1.suspicious ? -1 : 1;
+        }
+        return a.$1.remoteAddress.compareTo(b.$1.remoteAddress);
+      });
+
+    return Column(
+      children: <Widget>[
+        Material(
+          color: _tileGround,
+          clipBehavior: Clip.antiAlias,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.borderXxl,
+          ),
+          child: InkWell(
+            onTap: () => setState(() {
+              if (open) {
+                _expanded.remove(name);
+                _collapsed.add(name);
+              } else {
+                _collapsed.remove(name);
+                _expanded.add(name);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.xl,
+                vertical: AppSpace.lg,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: suspiciousCount > 0
+                          ? AppColors.orange
+                          : AppColors.green,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  AppSpace.gapHLg,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          name,
+                          style: context.textTheme.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          context
+                              .tr('network.groupMeta')
+                              .replaceAll('{count}', '${rows.length}')
+                              .replaceAll(
+                                  '{pids}', pids.map((p) => '$p').join(', ')),
+                          style: AppTheme.mono(
+                            size: AppTypography.caption,
+                            color: AppColors.muted,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (suspiciousCount > 0) ...<Widget>[
+                    AppBadge(
+                      label: context
+                          .tr('network.suspicious')
+                          .replaceAll('{count}', '$suspiciousCount'),
+                      tone: AppBadgeTone.warning,
+                    ),
+                    AppSpace.gapHMd,
+                  ],
+                  Icon(
+                    open ? Icons.expand_more : Icons.chevron_right,
+                    size: AppIconSize.sm,
+                    color: AppColors.muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (open)
+          for (final (c, repeats) in sockets) ...<Widget>[
+            AppSpace.gapSm,
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: AppSpace.xxl),
+              child: _NetRowCard(
+                dot: c.suspicious
+                    ? AppColors.orange
+                    : c.state.toUpperCase() == 'ESTABLISHED'
+                        ? AppColors.green
+                        : AppColors.muted,
+                title:
+                    '${c.protocol} · ${c.localAddress} → ${c.remoteAddress}'
+                    '${repeats > 1 ? '  ×$repeats' : ''}',
+                subtitle: c.country.isEmpty
+                    ? '${c.processName} (${c.processId})'
+                    : '${c.processName} (${c.processId}) · ${c.country}',
+                subtitleColour:
+                    c.suspicious ? AppColors.orange : AppColors.muted,
+                end: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      c.state.toUpperCase(),
+                      style: context.textTheme.titleSmall!
+                          .copyWith(color: AppColors.muted),
+                    ),
+                    AppSpace.gapHMd,
+                    if (c.block != null)
+                      AppIconAction(
+                        icon: Icons.block,
+                        color: AppColors.orange,
+                        tooltip: context.tr('network.block'),
+                        onPressed: () => _block(c),
+                      )
+                    else
+                      Tooltip(
+                        message: context.tr('network.noBlock'),
+                        child: Icon(
+                          Icons.block,
+                          size: AppIconSize.sm,
+                          color: AppColors.border,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+      ],
+    );
+  }
+}
+
+/// Previous / page x of y / next, in the standard button size.
+class _Pager extends StatelessWidget {
+  const _Pager({
+    required this.page,
+    required this.pageCount,
+    required this.onPage,
+  });
+
+  final int page;
+  final int pageCount;
+  final ValueChanged<int> onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        AppButton.secondary(
+          context.tr('common.previous'),
+          icon: Icons.chevron_left,
+          onPressed: page > 0 ? () => onPage(page - 1) : null,
+        ),
+        AppSpace.gapHMd,
+        AppText.caption(
+          context
+              .tr('common.pageOf')
+              .replaceAll('{page}', '${page + 1}')
+              .replaceAll('{pages}', '$pageCount'),
+          color: AppColors.muted,
+        ),
+        AppSpace.gapHMd,
+        AppButton.secondary(
+          context.tr('common.next'),
+          icon: Icons.chevron_right,
+          onPressed: page < pageCount - 1 ? () => onPage(page + 1) : null,
+        ),
+      ],
     );
   }
 }
@@ -532,6 +863,8 @@ class _InterfacesView extends ConsumerStatefulWidget {
 
 class _InterfacesViewState extends ConsumerState<_InterfacesView> {
   bool _virtualOpen = false;
+  int _page = 0;
+  static const int _pageSize = 10;
 
   /// Parts of a name or a description that make an adapter a virtual one.
   ///
@@ -604,12 +937,31 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
         );
       }
     }
-    final physical = state.interfaces
+    // The adapter table repeats rows (same name + description, once per
+    // binding); collapse them, keeping the row with the largest counters.
+    final byAdapter = <String, NetworkInterfaceCounters>{};
+    for (final row in state.interfaces) {
+      final key = '${row.name}|${row.description}';
+      final seen = byAdapter[key];
+      if (seen == null ||
+          row.receivedBytes + row.sentBytes >
+              seen.receivedBytes + seen.sentBytes) {
+        byAdapter[key] = row;
+      }
+    }
+    final adapters = byAdapter.values.toList();
+    final physical = adapters
         .where((row) => !row.loopback && !_looksVirtual(row))
         .toList();
-    final virtual = state.interfaces
+    final virtual = adapters
         .where((row) => row.loopback || _looksVirtual(row))
         .toList();
+    final up = adapters.where((row) => row.operational).length;
+    final pageCount =
+        physical.isEmpty ? 1 : (physical.length / _pageSize).ceil();
+    final page = _page.clamp(0, pageCount - 1);
+    final pagePhysical =
+        physical.skip(page * _pageSize).take(_pageSize).toList();
 
     Widget rowCard(NetworkInterfaceCounters row) {
       final rate = state.throughput[row.name];
@@ -652,6 +1004,19 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
           context.tr('network.interfaceCaption'),
           color: AppColors.muted,
         ),
+        AppSpace.gapXs,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AppText.caption(
+            context
+                .tr('network.interfaceSummary')
+                .replaceAll('{total}', '${adapters.length}')
+                .replaceAll('{physical}', '${physical.length}')
+                .replaceAll('{virtual}', '${virtual.length}')
+                .replaceAll('{up}', '$up'),
+            color: AppColors.muted,
+          ),
+        ),
         AppSpace.gapLg,
         if (state.interfaces.isEmpty)
           _NetEmpty(labelKey: 'network.noInterfaces')
@@ -664,8 +1029,16 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
                 .copyWith(color: AppColors.cyan),
           ),
           AppSpace.gapMd,
-          for (final row in physical) ...<Widget>[
+          for (final row in pagePhysical) ...<Widget>[
             rowCard(row),
+            AppSpace.gapMd,
+          ],
+          if (pageCount > 1) ...<Widget>[
+            _Pager(
+              page: page,
+              pageCount: pageCount,
+              onPage: (p) => setState(() => _page = p),
+            ),
             AppSpace.gapMd,
           ],
           if (virtual.isNotEmpty) ...<Widget>[

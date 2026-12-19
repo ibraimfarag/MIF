@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/audio/sound_service.dart';
@@ -98,6 +99,21 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     super.initState();
     windowManager.addListener(this);
     trayManager.addListener(this);
+    // Explorer drag-and-drop: the Windows runner forwards dropped paths over
+    // this channel; they land in the scanner's custom target list.
+    const MethodChannel('mics/drop').setMethodCallHandler((call) async {
+      if (call.method != 'paths' || !mounted) return null;
+      final paths = (call.arguments as List? ?? const [])
+          .map((p) => '$p')
+          .where((p) => p.trim().isNotEmpty)
+          .toList();
+      if (paths.isEmpty) return null;
+      ref.read(droppedPathsProvider.notifier).drop(paths);
+      unawaited(windowManager.show());
+      unawaited(windowManager.focus());
+      appRouter.go('/scanner');
+      return null;
+    });
     // The alert stack, its language and its theme, mirrored to the
     // desktop window whenever any of them moves.
     ref.listenManual(alertCardsProvider, (_, _) => _syncDesktopAlerts());
@@ -244,20 +260,36 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     await _quit();
   }
 
+  void _applyCorners({required bool rounded}) {
+    final mode = ref.read(settingsProvider).value?.themeMode ?? ThemeMode.dark;
+    final dark = mode == ThemeMode.dark ||
+        (mode == ThemeMode.system &&
+            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                Brightness.dark);
+    WindowCorners.apply(rounded: rounded, dark: dark);
+  }
+
   @override
   void onWindowMaximize() {
     // A rounding region would cut the corners of a maximized window.
-    WindowCorners.apply(rounded: false);
+    _applyCorners(rounded: false);
   }
 
   @override
   void onWindowUnmaximize() {
-    WindowCorners.apply(rounded: true);
+    _applyCorners(rounded: true);
   }
 
   @override
   void onWindowRestore() {
-    WindowCorners.apply(rounded: true);
+    _applyCorners(rounded: true);
+  }
+
+  @override
+  void onWindowResize() {
+    // The corner region is built for one exact window size; a resize that
+    // kept the old region would clip the new bounds wrongly.
+    _applyCorners(rounded: true);
   }
 
   Future<void> _init() async {
@@ -273,7 +305,7 @@ class _BootstrapState extends ConsumerState<Bootstrap>
       () async {
         await windowManager.setPreventClose(true);
         await _setupTray();
-        WindowCorners.apply(rounded: true);
+        _applyCorners(rounded: true);
         // Deliberately no `show()` here: the runner no longer shows the window
         // either (D-059), and whether *this* process is the window is decided
         // below by the handover.
@@ -294,6 +326,8 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     ref.listenManual(settingsProvider, (prev, next) {
       final s = next.value;
       if (s != null) ipc.spawnEnv = s.engineEnv();
+      // The frame colour follows the theme surface.
+      _applyCorners(rounded: true);
     });
     final s = ref.read(settingsProvider).value;
     if (s != null) ipc.spawnEnv = s.engineEnv();

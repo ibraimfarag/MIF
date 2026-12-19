@@ -105,7 +105,22 @@ final scannerProvider = NotifierProvider<ScannerNotifier, ScannerState>(
 );
 
 class ScannerState {
+  /// The current run's latest finished target report.
   final ScanReport? report;
+
+  /// Every target finished in the current run, in order — a multi-target
+  /// scan (partitions, several folders) is one run with several reports,
+  /// never merged into the previous scan.
+  final List<ScanReport> reports;
+  final DateTime? currentAt;
+
+  /// The previous completed scan, dated, shown apart from the current run.
+  final ScanReport? previousReport;
+  final DateTime? previousAt;
+
+  /// The target being scanned now and how many are still queued behind it.
+  final String? currentTarget;
+  final int queuedTargets;
   final String? jobId;
   final String? jobState;
   final int pct;
@@ -117,6 +132,12 @@ class ScannerState {
 
   const ScannerState({
     this.report,
+    this.reports = const <ScanReport>[],
+    this.currentAt,
+    this.previousReport,
+    this.previousAt,
+    this.currentTarget,
+    this.queuedTargets = 0,
     this.jobId,
     this.jobState,
     this.pct = 0,
@@ -135,6 +156,45 @@ class ScannerState {
 }
 
 class ScannerNotifier extends Notifier<ScannerState> {
+  final List<String> _queue = <String>[];
+  bool _quarantine = true;
+  bool _opened = false;
+
+  ScannerState _carry({
+    ScanReport? report,
+    List<ScanReport>? reports,
+    DateTime? currentAt,
+    ScanReport? previousReport,
+    DateTime? previousAt,
+    String? currentTarget,
+    int? queuedTargets,
+    String? jobId,
+    String? jobState,
+    int? pct,
+    int? scanned,
+    int? total,
+    int? findingsCount,
+    List<QuarantineEntry>? quarantine,
+    String? error,
+  }) =>
+      ScannerState(
+        report: report ?? state.report,
+        reports: reports ?? state.reports,
+        currentAt: currentAt ?? state.currentAt,
+        previousReport: previousReport ?? state.previousReport,
+        previousAt: previousAt ?? state.previousAt,
+        currentTarget: currentTarget ?? state.currentTarget,
+        queuedTargets: queuedTargets ?? state.queuedTargets,
+        jobId: jobId ?? state.jobId,
+        jobState: jobState ?? state.jobState,
+        pct: pct ?? state.pct,
+        scanned: scanned ?? state.scanned,
+        total: total ?? state.total,
+        findingsCount: findingsCount ?? state.findingsCount,
+        quarantine: quarantine ?? state.quarantine,
+        error: error,
+      );
+
   StreamSubscription<Map<String, dynamic>>? _progressSub;
   StreamSubscription<Map<String, dynamic>>? _eventSub;
 
@@ -178,19 +238,93 @@ class ScannerNotifier extends Notifier<ScannerState> {
     unawaited(scan(handed.path, true));
   }
 
+  /// First open: load the previous completed scan (dated, apart from any
+  /// current run) and re-attach to a running scan job if there is one.
+  Future<void> openScreen() async {
+    if (_opened) {
+      await attachRunningJob();
+      return;
+    }
+    _opened = true;
+    try {
+      final jobs = await ref.read(engineIpcProvider).request('job.list', {
+        'limit': 50,
+      });
+      final scanJobs = (jobs as List)
+          .cast<Map<String, dynamic>>()
+          .where((j) => j['kind'] == 'scan')
+          .toList();
+      final completed = scanJobs.where(
+        (j) => const {'done', 'cancelled'}.contains(j['state'] as String?),
+      );
+      if (completed.isNotEmpty) {
+        final previous = await _fetchReport(completed.first);
+        if (previous != null) {
+          state = _carry(
+            previousReport: previous.$1,
+            previousAt: previous.$2,
+          );
+        }
+      }
+      final running = scanJobs.where(
+        (j) => const {'running', 'queued', 'interrupted'}
+            .contains(j['state'] as String?),
+      );
+      if (running.isNotEmpty) _adoptJob(running.first);
+    } catch (_) {
+      // No engine yet — the screen still works, it just has nothing cached.
+    }
+  }
+
+  Future<(ScanReport, DateTime?)?> _fetchReport(
+      Map<String, dynamic> job) async {
+    try {
+      final res = await ref.read(engineIpcProvider).request('job.get', {
+        'job_id': job['job_id'],
+      });
+      final map = (res as Map).cast<String, dynamic>();
+      final full = (map['job'] as Map).cast<String, dynamic>();
+      final findings = (map['findings'] as List? ?? [])
+          .map((f) => ScanFinding.fromJson((f as Map).cast<String, dynamic>()))
+          .toList();
+      final created = (full['created_at'] as num?)?.toInt() ?? 0;
+      final updated = (full['updated_at'] as num?)?.toInt() ?? 0;
+      return (
+        ScanReport(
+          path: full['root'] as String? ?? '',
+          filesScanned: (full['scanned'] as num?)?.toInt() ?? 0,
+          filesSkipped: (full['skipped'] as num?)?.toInt() ?? 0,
+          durationMs:
+              (updated - created) * 1000 < 0 ? 0 : (updated - created) * 1000,
+          stopped: full['state'] == 'cancelled',
+          findings: findings,
+        ),
+        updated > 0
+            ? DateTime.fromMillisecondsSinceEpoch(updated * 1000)
+            : null,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Re-attaches to a scan that was already running (engine restart, or a job
-  /// that the service resumed while this screen was closed).
+  /// that the service resumed while this screen was closed). Only `scan`
+  /// jobs: adopting a vulnerability job here would show its progress as a
+  /// file scan.
   Future<void> attachRunningJob() async {
     try {
       final jobs = await ref.read(engineIpcProvider).request('job.list', {
         'limit': 10,
       });
       final running = (jobs as List).cast<Map<String, dynamic>>().firstWhere(
-        (j) => const {
-          'running',
-          'queued',
-          'interrupted',
-        }.contains(j['state'] as String?),
+        (j) =>
+            j['kind'] == 'scan' &&
+            const {
+              'running',
+              'queued',
+              'interrupted',
+            }.contains(j['state'] as String?),
         orElse: () => const {},
       );
       if (running.isEmpty) return;
@@ -203,57 +337,94 @@ class ScannerNotifier extends Notifier<ScannerState> {
   void _adoptJob(Map<String, dynamic> job) {
     final total = (job['total'] as num?)?.toInt() ?? 0;
     final processed = (job['processed'] as num?)?.toInt() ?? 0;
-    state = ScannerState(
-      report: state.report,
+    state = _carry(
       jobId: job['job_id'] as String?,
       jobState: job['state'] as String?,
+      currentTarget: job['root'] as String?,
       total: total,
       scanned: (job['scanned'] as num?)?.toInt() ?? 0,
       findingsCount: (job['findings_count'] as num?)?.toInt() ?? 0,
       pct: total == 0 ? 0 : ((processed / total) * 100).round(),
-      quarantine: state.quarantine,
     );
   }
 
-  Future<void> scan(String path, bool quarantine) async {
+  Future<void> scan(String path, bool quarantine) =>
+      scanTargets(<String>[path], quarantine);
+
+  /// One run over several targets (whole PC = every partition, selected
+  /// partitions, quick folders, or a custom file/folder list). The engine
+  /// scans one root per job, so targets run sequentially and each finished
+  /// report joins the current run; the previous scan stays untouched.
+  Future<void> scanTargets(List<String> paths, bool quarantine) async {
+    final targets = paths
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toSet()
+        .toList();
+    if (targets.isEmpty || state.scanning) return;
+    _quarantine = quarantine;
+    _queue
+      ..clear()
+      ..addAll(targets.skip(1));
+    state = _carry(
+      // The finished run becomes the previous scan, dated; the new run
+      // starts empty so reports never mix across runs.
+      previousReport: state.report ?? state.previousReport,
+      previousAt: state.report != null ? state.currentAt : state.previousAt,
+      report: null,
+      reports: const <ScanReport>[],
+      jobState: 'running',
+      pct: 0,
+      scanned: 0,
+      total: 0,
+      findingsCount: 0,
+      currentTarget: targets.first,
+      queuedTargets: _queue.length,
+    );
+    // _carry cannot null the report out; rebuild explicitly for that field.
     state = ScannerState(
-      report: state.report,
+      reports: state.reports,
+      previousReport: state.previousReport,
+      previousAt: state.previousAt,
+      currentTarget: state.currentTarget,
+      queuedTargets: state.queuedTargets,
       jobState: 'running',
       quarantine: state.quarantine,
     );
+    await _startTarget(targets.first);
+  }
+
+  Future<void> _startTarget(String path) async {
     try {
       final res = await ref.read(engineIpcProvider).request('scan.start', {
         'path': path,
-        'quarantine': quarantine,
+        'quarantine': _quarantine,
       });
-      final jobId = (res as Map)['job_id'] as String?;
-      state = ScannerState(
-        report: state.report,
-        jobId: jobId,
+      state = _carry(
+        jobId: (res as Map)['job_id'] as String?,
         jobState: (res)['state'] as String? ?? 'running',
-        quarantine: state.quarantine,
+        currentTarget: path,
+        queuedTargets: _queue.length,
+        pct: 0,
+        scanned: 0,
+        total: 0,
+        findingsCount: 0,
       );
       await refreshQuarantine();
     } catch (e) {
-      state = ScannerState(
-        report: state.report,
-        quarantine: state.quarantine,
-        error: e.toString(),
-      );
+      state = _carry(jobState: 'failed', error: e.toString());
+      _queue.clear();
     }
   }
 
   void _onProgress(Map<String, dynamic> p) {
     if (p['job_id'] != state.jobId) return;
-    state = ScannerState(
-      report: state.report,
-      jobId: state.jobId,
+    state = _carry(
       jobState: p['state'] as String? ?? state.jobState,
       pct: (p['pct'] as num?)?.toInt() ?? state.pct,
       scanned: (p['scanned'] as num?)?.toInt() ?? state.scanned,
       total: (p['total'] as num?)?.toInt() ?? state.total,
       findingsCount: (p['findings'] as num?)?.toInt() ?? state.findingsCount,
-      quarantine: state.quarantine,
     );
   }
 
@@ -264,49 +435,46 @@ class ScannerNotifier extends Notifier<ScannerState> {
     _loadCompletedJob(data['job_id'] as String);
   }
 
-  /// Pulls the persisted job (works even if the engine restarted mid-scan).
+  /// Pulls the persisted job (works even if the engine restarted mid-scan),
+  /// adds its report to the current run, and starts the next queued target.
   Future<void> _loadCompletedJob(String jobId) async {
-    try {
-      final res = await ref.read(engineIpcProvider).request('job.get', {
-        'job_id': jobId,
-      });
-      final map = (res as Map).cast<String, dynamic>();
-      final job = (map['job'] as Map).cast<String, dynamic>();
-      final findings = (map['findings'] as List? ?? [])
-          .map((f) => ScanFinding.fromJson((f as Map).cast<String, dynamic>()))
-          .toList();
-      final durationMs =
-          (((job['updated_at'] as num?)?.toInt() ?? 0) * 1000) -
-          (((job['created_at'] as num?)?.toInt() ?? 0) * 1000);
-      state = ScannerState(
-        jobId: jobId,
-        jobState: job['state'] as String?,
-        pct: 100,
-        total: (job['total'] as num?)?.toInt() ?? 0,
-        scanned: (job['scanned'] as num?)?.toInt() ?? 0,
-        findingsCount: findings.length,
-        quarantine: state.quarantine,
-        report: ScanReport(
-          path: job['root'] as String? ?? '',
-          filesScanned: (job['scanned'] as num?)?.toInt() ?? 0,
-          filesSkipped: (job['skipped'] as num?)?.toInt() ?? 0,
-          durationMs: durationMs < 0 ? 0 : durationMs,
-          stopped: job['state'] == 'cancelled',
-          findings: findings,
-        ),
+    final fetched = await _fetchReport(<String, dynamic>{'job_id': jobId});
+    if (fetched == null) {
+      state = _carry(error: 'cannot load job $jobId');
+      return;
+    }
+    final (report, finishedAt) = fetched;
+    final reports = <ScanReport>[...state.reports, report];
+    if (_queue.isNotEmpty && !report.stopped) {
+      final next = _queue.removeAt(0);
+      state = _carry(
+        report: report,
+        reports: reports,
+        currentAt: finishedAt ?? DateTime.now(),
+        jobState: 'running',
+        currentTarget: next,
+        queuedTargets: _queue.length,
       );
-      await refreshQuarantine();
-    } catch (e) {
-      state = ScannerState(
-        report: state.report,
-        jobId: state.jobId,
-        quarantine: state.quarantine,
-        error: 'cannot load job $jobId: $e',
+      await _startTarget(next);
+    } else {
+      _queue.clear();
+      state = _carry(
+        report: report,
+        reports: reports,
+        currentAt: finishedAt ?? DateTime.now(),
+        jobId: jobId,
+        jobState: report.stopped ? 'cancelled' : 'done',
+        pct: 100,
+        scanned: report.filesScanned,
+        findingsCount: report.findings.length,
+        queuedTargets: 0,
       );
     }
+    await refreshQuarantine();
   }
 
   Future<void> stop() async {
+    _queue.clear();
     try {
       final id = state.jobId;
       if (id != null) {
@@ -319,17 +487,7 @@ class ScannerNotifier extends Notifier<ScannerState> {
 
   /// Rebuilds the state while keeping the current job/progress fields.
   void _patch({List<QuarantineEntry>? quarantine, String? error}) {
-    state = ScannerState(
-      report: state.report,
-      jobId: state.jobId,
-      jobState: state.jobState,
-      pct: state.pct,
-      scanned: state.scanned,
-      total: state.total,
-      findingsCount: state.findingsCount,
-      quarantine: quarantine ?? state.quarantine,
-      error: error,
-    );
+    state = _carry(quarantine: quarantine, error: error);
   }
 
   Future<void> refreshQuarantine() async {
@@ -378,40 +536,22 @@ class ScannerScreen extends ConsumerStatefulWidget {
 }
 
 class _ScannerScreenState extends ConsumerState<ScannerScreen> {
-  final _pathController = TextEditingController();
   bool _quarantine = true;
   int _tab = 0;
 
   @override
   void initState() {
     super.initState();
-    final handed = ref.read(handedScanProvider)?.path;
-    _pathController.text =
-        handed ??
-        (Platform.isWindows
-            ? '${Platform.environment['USERPROFILE'] ?? ''}\\Downloads'
-            : '${Platform.environment['HOME'] ?? ''}/Downloads');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(scannerProvider.notifier).refreshQuarantine();
       // A scan may already be running (engine restart or the service resuming
       // a job) — show its live progress instead of an empty screen.
-      ref.read(scannerProvider.notifier).attachRunningJob();
+      ref.read(scannerProvider.notifier).openScreen();
     });
-  }
-
-  @override
-  void dispose() {
-    _pathController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // A handover (the Explorer verb, or a second launch carrying `--scan`)
-    // shows the folder it brought, not the previous one (D-041).
-    ref.listen(handedScanProvider, (_, next) {
-      if (next != null) _pathController.text = next.path;
-    });
     final st = ref.watch(scannerProvider);
     return AppPage(
       titleKey: 'nav.scanner',
@@ -445,7 +585,6 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
           if (_tab == 0)
             _ScanTab(
               st: st,
-              pathController: _pathController,
               quarantine: _quarantine,
               onQuarantineChanged: (v) =>
                   setState(() => _quarantine = v ?? true),
@@ -458,102 +597,274 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
   }
 }
 
-class _ScanTab extends ConsumerWidget {
+enum _ScanMode { wholePc, partitions, quick, custom }
+
+/// The scan tab: choose *what* to scan first (whole PC, selected partitions,
+/// quick folders, or a custom file/folder list — drag-and-drop adds to the
+/// custom list), then start. Current and previous results are separate,
+/// dated sections below.
+class _ScanTab extends ConsumerStatefulWidget {
   const _ScanTab({
     required this.st,
-    required this.pathController,
     required this.quarantine,
     required this.onQuarantineChanged,
   });
   final ScannerState st;
-  final TextEditingController pathController;
   final bool quarantine;
   final ValueChanged<bool?> onQuarantineChanged;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final report = st.report;
-    final profile = Platform.environment['USERPROFILE'] ??
-        Platform.environment['HOME'] ??
-        '';
-    final sep = Platform.isWindows ? '\\' : '/';
-    final presets = <(String, String, String)>[
-      // (title key, kind key, the real folder the card points the scan at)
-      (
-        'scanner.presetDownloads',
-        'scanner.quickScan',
-        '$profile${sep}Downloads'
-      ),
-      ('scanner.presetDesktop', 'scanner.quickScan', '$profile${sep}Desktop'),
-      (
-        'scanner.presetFullDrive',
-        'scanner.deepScan',
-        Platform.isWindows
-            ? '${Platform.environment['SystemDrive'] ?? 'C:'}\\'
-            : '/',
-      ),
-    ];
+  ConsumerState<_ScanTab> createState() => _ScanTabState();
+}
+
+class _ScanTabState extends ConsumerState<_ScanTab> {
+  _ScanMode _mode = _ScanMode.quick;
+  final Set<String> _partitions = <String>{};
+  final Set<String> _quick = <String>{};
+  final List<String> _custom = <String>[];
+  final _customController = TextEditingController();
+  String? _customError;
+  bool _previousOpen = false;
+  late final List<String> _drives = _detectDrives();
+
+  static List<String> _detectDrives() {
+    if (!Platform.isWindows) return const <String>['/'];
+    final drives = <String>[];
+    for (var c = 65; c <= 90; c++) {
+      final root = '${String.fromCharCode(c)}:\\';
+      try {
+        if (Directory(root).existsSync()) drives.add(root);
+      } catch (_) {
+        // A letter that cannot be probed is simply not offered.
+      }
+    }
+    return drives.isEmpty ? const <String>[r'C:\'] : drives;
+  }
+
+  String get _profile =>
+      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '';
+  String get _sep => Platform.isWindows ? '\\' : '/';
+
+  List<(String, String)> get _quickFolders => <(String, String)>[
+        ('scanner.presetDownloads', '$_profile${_sep}Downloads'),
+        ('scanner.presetDesktop', '$_profile${_sep}Desktop'),
+        ('scanner.presetDocuments', '$_profile${_sep}Documents'),
+      ];
+
+  @override
+  void initState() {
+    super.initState();
+    _quick.add(_quickFolders.first.$2);
+    final handed = ref.read(handedScanProvider)?.path;
+    if (handed != null) {
+      _mode = _ScanMode.custom;
+      _custom.add(handed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _customController.dispose();
+    super.dispose();
+  }
+
+  List<String> get _targets => switch (_mode) {
+        _ScanMode.wholePc => _drives,
+        _ScanMode.partitions => _drives.where(_partitions.contains).toList(),
+        _ScanMode.quick => _quick.toList(),
+        _ScanMode.custom => List<String>.of(_custom),
+      };
+
+  void _addCustom(String raw) {
+    final path = raw.trim();
+    if (path.isEmpty) return;
+    final exists =
+        File(path).existsSync() || Directory(path).existsSync();
+    setState(() {
+      if (!exists) {
+        _customError = context
+            .tr('scanner.pathMissing')
+            .replaceAll('{path}', path);
+        return;
+      }
+      _customError = null;
+      if (!_custom.contains(path)) _custom.add(path);
+      _customController.clear();
+    });
+  }
+
+  static String _date(DateTime? at) {
+    if (at == null) return '—';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${at.year}-${two(at.month)}-${two(at.day)} '
+        '${two(at.hour)}:${two(at.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = widget.st;
+    // Files/folders dropped on the window join the custom list.
+    ref.listen(droppedPathsProvider, (_, next) {
+      if (next == null || next.paths.isEmpty) return;
+      setState(() {
+        _mode = _ScanMode.custom;
+        for (final path in next.paths) {
+          if (!_custom.contains(path)) _custom.add(path);
+        }
+      });
+    });
+    ref.listen(handedScanProvider, (_, next) {
+      if (next == null) return;
+      setState(() {
+        _mode = _ScanMode.custom;
+        if (!_custom.contains(next.path)) _custom.add(next.path);
+      });
+    });
+
+    final targets = _targets;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // The owner's preset cards (scanner-dark / scanner-light): each one
-        // points the folder below at a real place; Start does the scanning.
-        // There is no folder-picker dependency in the project, so the folder
-        // card keeps the editable path instead of a fake Browse button.
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: pathController,
-          builder: (context, value, _) {
-            final current = value.text.trim().toLowerCase();
-            return Row(
-              children: <Widget>[
-                for (var i = 0; i < presets.length; i++) ...<Widget>[
-                  if (i > 0) AppSpace.gapHMd,
-                  _PresetCard(
-                    titleKey: presets[i].$1,
-                    kindKey: presets[i].$2,
-                    selected: current == presets[i].$3.toLowerCase(),
-                    onTap: () => pathController.text = presets[i].$3,
-                  ),
-                ],
-              ],
-            );
-          },
+        SegmentedButton<_ScanMode>(
+          segments: <ButtonSegment<_ScanMode>>[
+            ButtonSegment<_ScanMode>(
+              value: _ScanMode.wholePc,
+              label: Text(context.tr('scanner.modeWholePc')),
+              icon: const Icon(Icons.computer),
+            ),
+            ButtonSegment<_ScanMode>(
+              value: _ScanMode.partitions,
+              label: Text(context.tr('scanner.modePartitions')),
+              icon: const Icon(Icons.storage),
+            ),
+            ButtonSegment<_ScanMode>(
+              value: _ScanMode.quick,
+              label: Text(context.tr('scanner.modeQuick')),
+              icon: const Icon(Icons.bolt),
+            ),
+            ButtonSegment<_ScanMode>(
+              value: _ScanMode.custom,
+              label: Text(context.tr('scanner.modeCustom')),
+              icon: const Icon(Icons.folder_open),
+            ),
+          ],
+          selected: <_ScanMode>{_mode},
+          onSelectionChanged: (s) => setState(() => _mode = s.first),
         ),
         AppSpace.gapLg,
-        Material(
-          color:
-              AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
-          clipBehavior: Clip.antiAlias,
-          shape: const RoundedRectangleBorder(
-            borderRadius: AppRadius.borderXxl,
+        if (_mode == _ScanMode.wholePc)
+          _modeCard(
+            icon: Icons.computer,
+            title: context.tr('scanner.wholePcTitle'),
+            body: context
+                .tr('scanner.wholePcBody')
+                .replaceAll('{drives}', _drives.join('  ·  ')),
+          )
+        else if (_mode == _ScanMode.partitions) ...<Widget>[
+          AppText.caption(
+            context.tr('scanner.partitionsHint'),
+            color: AppColors.muted,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpace.xxl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(context.tr('scanner.folder'),
-                    style: context.textTheme.titleMedium),
-                AppSpace.gapMd,
-                AppTextField(
-                  hint: r'C:\Users\...\Downloads',
-                  controller: pathController,
+          AppSpace.gapMd,
+          Wrap(
+            spacing: AppSpace.md,
+            runSpacing: AppSpace.md,
+            children: <Widget>[
+              for (final drive in _drives)
+                _SelectCard(
+                  title: drive,
+                  subtitle: context.tr('scanner.partition'),
+                  selected: _partitions.contains(drive),
+                  onTap: () => setState(() {
+                    if (!_partitions.remove(drive)) _partitions.add(drive);
+                  }),
+                ),
+            ],
+          ),
+        ] else if (_mode == _ScanMode.quick) ...<Widget>[
+          AppText.caption(
+            context.tr('scanner.quickHint'),
+            color: AppColors.muted,
+          ),
+          AppSpace.gapMd,
+          Row(
+            children: <Widget>[
+              for (var i = 0; i < _quickFolders.length; i++) ...<Widget>[
+                if (i > 0) AppSpace.gapHMd,
+                Expanded(
+                  child: _SelectCard(
+                    title: context.tr(_quickFolders[i].$1),
+                    subtitle: context.tr('scanner.quickScan'),
+                    selected: _quick.contains(_quickFolders[i].$2),
+                    onTap: () => setState(() {
+                      final path = _quickFolders[i].$2;
+                      if (!_quick.remove(path)) _quick.add(path);
+                    }),
+                  ),
                 ),
               ],
-            ),
+            ],
           ),
-        ),
+        ] else ...<Widget>[
+          if (Platform.isWindows) ...<Widget>[
+            _modeCard(
+              icon: Icons.file_download_outlined,
+              title: context.tr('scanner.dropTitle'),
+              body: context.tr('scanner.dropBody'),
+            ),
+            AppSpace.gapMd,
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Expanded(
+                child: AppTextField(
+                  labelKey: 'scanner.customLabel',
+                  hint: r'C:\Users\...\file.exe',
+                  controller: _customController,
+                  onSubmitted: _addCustom,
+                ),
+              ),
+              AppSpace.gapHMd,
+              AppButton.secondary(
+                context.tr('scanner.addPath'),
+                icon: Icons.add,
+                onPressed: () => _addCustom(_customController.text),
+              ),
+            ],
+          ),
+          if (_customError != null) ...<Widget>[
+            AppSpace.gapSm,
+            AppText.caption(_customError!, color: AppColors.red),
+          ],
+          AppSpace.gapMd,
+          if (_custom.isEmpty)
+            AppText.caption(
+              context.tr('scanner.customEmpty'),
+              color: AppColors.muted,
+            )
+          else
+            for (final path in _custom) ...<Widget>[
+              _CustomPathRow(
+                path: path,
+                isFolder: Directory(path).existsSync(),
+                onRemove: () => setState(() => _custom.remove(path)),
+              ),
+              AppSpace.gapSm,
+            ],
+        ],
         AppSpace.gapLg,
         Row(
           children: <Widget>[
-            // `busy` is the action in flight: it disables the button and swaps
-            // the play arrow for a spinner, so the old inline spinner is gone.
             AppButton(
               labelKey: 'scanner.start',
               icon: Icons.play_arrow,
               busy: st.scanning,
-              onPressed: () => ref
-                  .read(scannerProvider.notifier)
-                  .scan(pathController.text.trim(), quarantine),
+              onPressed: targets.isEmpty
+                  ? null
+                  : () => ref
+                      .read(scannerProvider.notifier)
+                      .scanTargets(targets, widget.quarantine),
             ),
             if (st.scanning) ...<Widget>[
               AppSpace.gapHMd,
@@ -567,50 +878,324 @@ class _ScanTab extends ConsumerWidget {
             Expanded(
               child: AppSwitchRow(
                 labelKey: 'scanner.autoQuarantine',
-                value: quarantine,
-                onChanged: (v) => onQuarantineChanged(v),
+                value: widget.quarantine,
+                onChanged: (v) => widget.onQuarantineChanged(v),
               ),
             ),
           ],
+        ),
+        AppSpace.gapSm,
+        AppText.caption(
+          targets.isEmpty
+              ? context.tr('scanner.noTargets')
+              : context
+                  .tr('scanner.targetsSummary')
+                  .replaceAll('{count}', '${targets.length}')
+                  .replaceAll('{targets}', targets.join('  ·  ')),
+          color: AppColors.muted,
         ),
         if (st.error != null) ...<Widget>[
           AppSpace.gapXl,
           AppInlineNotice(message: st.error!, tone: AppNoticeTone.error),
         ],
-        if (st.scanning) ...<Widget>[AppSpace.gapXl, _ScanProgress(st: st)],
-        if (report != null) ...<Widget>[
+        if (st.scanning) ...<Widget>[
           AppSpace.gapXl,
-          Text(
-            context
-                .tr('scanner.stats')
-                .replaceAll('{scanned}', '${report.filesScanned}')
-                .replaceAll('{skipped}', '${report.filesSkipped}')
-                .replaceAll('{ms}', '${report.durationMs}')
-                .replaceAll(
-                  '{stopped}',
-                  report.stopped
-                      ? ' · ${context.tr('scanner.stoppedSuffix')}'
-                      : '',
-                ),
-            style: AppTheme.mono(
-              size: AppTypography.caption,
-              color: AppColors.muted,
-            ),
+          _ScanHeading(
+            label: context.tr('scanner.currentRunning'),
+            old: false,
           ),
           AppSpace.gapMd,
-          if (report.findings.isEmpty)
-            AppInlineNotice(
-              messageKey: 'scanner.clean',
-              icon: Icons.check_circle,
-              tone: AppNoticeTone.success,
-            )
-          else
-            for (final f in report.findings) ...<Widget>[
-              _FindingTile(finding: f),
-              AppSpace.gapMd,
-            ],
+          _ScanProgress(st: st),
+        ],
+        if (st.reports.isNotEmpty) ...<Widget>[
+          AppSpace.gapXl,
+          _ScanHeading(
+            label: context
+                .tr('scanner.currentScan')
+                .replaceAll('{date}', _date(st.currentAt)),
+            old: false,
+          ),
+          for (final report in st.reports) ...<Widget>[
+            AppSpace.gapMd,
+            _ReportSection(report: report),
+          ],
+        ],
+        if (st.previousReport != null) ...<Widget>[
+          AppSpace.gapXl,
+          InkWell(
+            onTap: () => setState(() => _previousOpen = !_previousOpen),
+            borderRadius: AppRadius.borderMd,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _ScanHeading(
+                      label: context
+                          .tr('scanner.previousScan')
+                          .replaceAll('{date}', _date(st.previousAt)),
+                      old: true,
+                    ),
+                  ),
+                  Icon(
+                    _previousOpen ? Icons.expand_more : Icons.chevron_right,
+                    size: AppIconSize.sm,
+                    color: AppColors.muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_previousOpen || st.reports.isEmpty) ...<Widget>[
+            AppSpace.gapMd,
+            _ReportSection(report: st.previousReport!),
+          ],
         ],
       ],
+    );
+  }
+
+  Widget _modeCard({
+    required IconData icon,
+    required String title,
+    required String body,
+  }) {
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.xxl),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: AppIconSize.md, color: AppColors.cyan),
+            AppSpace.gapHLg,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(title, style: context.textTheme.titleMedium),
+                  AppSpace.gapXs,
+                  AppText.caption(body, color: AppColors.muted),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Current scan — {date}" / "Previous scan — {date} (old)".
+class _ScanHeading extends StatelessWidget {
+  const _ScanHeading({required this.label, required this.old});
+
+  final String label;
+  final bool old;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Icon(
+          old ? Icons.history : Icons.radar,
+          size: AppIconSize.sm,
+          color: old ? AppColors.muted : AppColors.cyan,
+        ),
+        AppSpace.gapHMd,
+        Expanded(
+          child: Text(
+            label,
+            style: context.textTheme.titleMedium!.copyWith(
+              color: old ? AppColors.muted : AppColors.textStrong,
+            ),
+          ),
+        ),
+        if (old)
+          AppBadge(
+            label: context.tr('scanner.oldResults'),
+            tone: AppBadgeTone.warning,
+          ),
+      ],
+    );
+  }
+}
+
+/// One finished target: its path, the stats line, and its findings.
+class _ReportSection extends StatelessWidget {
+  const _ReportSection({required this.report});
+
+  final ScanReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          report.path,
+          style: AppTheme.mono(
+            size: AppTypography.caption,
+            color: AppColors.cyan,
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+        AppSpace.gapXs,
+        Text(
+          context
+              .tr('scanner.stats')
+              .replaceAll('{scanned}', '${report.filesScanned}')
+              .replaceAll('{skipped}', '${report.filesSkipped}')
+              .replaceAll('{ms}', '${report.durationMs}')
+              .replaceAll(
+                '{stopped}',
+                report.stopped
+                    ? ' · ${context.tr('scanner.stoppedSuffix')}'
+                    : '',
+              ),
+          style: AppTheme.mono(
+            size: AppTypography.caption,
+            color: AppColors.muted,
+          ),
+        ),
+        AppSpace.gapMd,
+        if (report.findings.isEmpty)
+          AppInlineNotice(
+            messageKey: 'scanner.clean',
+            icon: Icons.check_circle,
+            tone: AppNoticeTone.success,
+          )
+        else
+          for (final f in report.findings) ...<Widget>[
+            _FindingTile(finding: f),
+            AppSpace.gapMd,
+          ],
+      ],
+    );
+  }
+}
+
+class _CustomPathRow extends StatelessWidget {
+  const _CustomPathRow({
+    required this.path,
+    required this.isFolder,
+    required this.onRemove,
+  });
+
+  final String path;
+  final bool isFolder;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.md,
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              isFolder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+              size: AppIconSize.sm,
+              color: AppColors.cyan,
+            ),
+            AppSpace.gapHMd,
+            Expanded(
+              child: Text(
+                path,
+                style: AppTheme.mono(
+                  size: AppTypography.caption,
+                  color: AppColors.text,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            AppSpace.gapHMd,
+            AppBadge(
+              label: context.tr(
+                  isFolder ? 'scanner.kindFolder' : 'scanner.kindFile'),
+              tone: AppBadgeTone.neutral,
+            ),
+            AppIconAction(
+              icon: Icons.close,
+              tooltip: context.tr('common.remove'),
+              onPressed: onRemove,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A selectable target card (a partition or a quick folder). Multi-select:
+/// tapping toggles, the check shows membership.
+class _SelectCard extends StatelessWidget {
+  const _SelectCard({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected
+          ? AppColors.accentWash
+          : (AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken),
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.borderXxl,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(title,
+                        style: context.textTheme.titleLarge,
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                  Icon(
+                    selected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: AppIconSize.sm,
+                    color: selected ? AppColors.cyan : AppColors.muted,
+                  ),
+                ],
+              ),
+              AppSpace.gapMd,
+              Text(
+                subtitle,
+                style: context.textTheme.bodyMedium!
+                    .copyWith(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -636,6 +1221,12 @@ class _ScanProgress extends StatelessWidget {
     final findings = context
         .tr('scanner.findingsSoFar')
         .replaceAll('{count}', '${st.findingsCount}');
+    final target = st.currentTarget;
+    final targetLine = target == null
+        ? findings
+        : '${context.tr('scanner.currentTarget').replaceAll('{path}', target)}'
+            '${st.queuedTargets > 0 ? ' · ${context.tr('scanner.queuedTargets').replaceAll('{count}', '${st.queuedTargets}')}' : ''}'
+            ' · $findings';
     final job = st.jobId;
     return AppCard(
       borderColor: AppColors.cyan,
@@ -666,7 +1257,7 @@ class _ScanProgress extends StatelessWidget {
           ),
           AppSpace.gapMd,
           Text(
-            job == null ? findings : '$findings · $job',
+            job == null ? targetLine : '$targetLine · $job',
             style: AppTheme.mono(
               size: AppTypography.micro,
               color: AppColors.muted,
@@ -818,56 +1409,3 @@ class _QuarantineTab extends ConsumerWidget {
     );
   }
 }
-
-/// One scan preset on the tile ground: the place, and whether pointing the
-/// scan there is a quick look or the deep whole-drive pass. The selected
-/// card wears a teal wash; tapping only fills the folder field.
-class _PresetCard extends StatelessWidget {
-  const _PresetCard({
-    required this.titleKey,
-    required this.kindKey,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String titleKey;
-  final String kindKey;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: selected
-            ? AppColors.accentWash
-            : (AppTheme.isDark ? AppColors.surface : AppColors.surfaceSunken),
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.borderXxl,
-          side: BorderSide.none,
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpace.xxl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(context.tr(titleKey),
-                    style: context.textTheme.titleLarge),
-                AppSpace.gapMd,
-                Text(
-                  context.tr(kindKey),
-                  style: context.textTheme.bodyMedium!
-                      .copyWith(color: AppColors.muted),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-

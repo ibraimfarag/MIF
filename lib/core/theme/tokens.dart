@@ -91,6 +91,32 @@ class AppSpace {
   static const SizedBox gapHLg = SizedBox(width: lg);
 }
 
+/// The one labelled-button metric every screen shares: a 40 px height, a
+/// 112 px minimum width and 20/10 padding, so Refresh, Block, Scan and Cancel
+/// line up in a row whatever their label length or language. Icon-only
+/// controls are the named exception: a 40x40 square with no minimum width,
+/// because a glyph has no label to give room to. Window chrome (the traffic
+/// dots) is smaller still and stays outside this scale on purpose.
+class AppControl {
+  const AppControl._();
+
+  /// 40 — the standard labelled-button height (and the icon-only square).
+  static const double height = 40;
+
+  /// 112 — the standard labelled-button minimum width.
+  static const double minWidth = 112;
+
+  /// 20 horizontal / 10 vertical — the standard labelled-button padding.
+  static const EdgeInsets padding =
+      EdgeInsets.symmetric(horizontal: 20, vertical: 10);
+
+  /// The minimum size a labelled button may shrink to.
+  static const Size minSize = Size(minWidth, height);
+
+  /// The icon-only exception: exactly [height] square, no [minWidth].
+  static const Size iconOnlySize = Size(height, height);
+}
+
 /// Corner radii. A surface's radius rises with how far it floats above the page.
 class AppRadius {
   const AppRadius._();

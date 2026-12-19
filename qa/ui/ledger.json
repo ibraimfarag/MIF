@@ -63,13 +63,20 @@
       "TextField(C:\\Samples\\app.exe)"
     ],
     "screens.network": [
+      "DropdownButton<String>(All processes)",
+      "DropdownButton<String>(All protocols)",
+      "DropdownButton<String>(All states)",
       "IconButton(Block this connection)",
-      "IconButton(Block this connection)#2",
       "IconButton(Remove)",
       "IconButton(Remove)#2",
+      "InkWell(Suspicious only)",
+      "InkWell(System)",
+      "InkWell(chrome.exe)",
+      "InkWell(mics-engine.exe)",
       "OutlinedButton(Choose a country)",
       "OutlinedButton(Refresh)",
       "SegmentedButton<int>(Network & Firewall)",
+      "TextField(Search app, address, port, state…)",
       "_InkFeatures/Switch"
     ],
     "screens.reports": [
@@ -83,11 +90,12 @@
       "IconButton(Restore)",
       "IconButton(Restore)#2",
       "InkWell(Desktop)",
+      "InkWell(Documents)",
       "InkWell(Downloads)",
-      "InkWell(Full drive)",
+      "InkWell(Previous scan — —)",
       "OutlinedButton(Refresh)",
+      "SegmentedButton<_ScanMode>(Whole PC)",
       "SegmentedButton<int>(Malware Scanner)",
-      "TextField(C:\\Users\\...\\Downloads)",
       "_ScanTab/Switch"
     ],
     "screens.settings": [
@@ -145,7 +153,6 @@
       "_InkFeatures/Switch#3"
     ],
     "screens.vulns": [
-      "FilledButton(NVD Scan)",
       "OutlinedButton(Cancel)"
     ],
     "shell": [

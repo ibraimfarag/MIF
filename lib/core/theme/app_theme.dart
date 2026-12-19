@@ -294,6 +294,9 @@ class AppTheme {
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
       ),
       inputDecorationTheme: InputDecorationTheme(
+        constraints: const BoxConstraints(minHeight: AppControl.height),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: AppSpace.xl, vertical: 10),
         filled: true,
         fillColor: AppColors.surfaceRaised,
         hintStyle: TextStyle(color: AppColors.muted, fontSize: AppTypography.body),
@@ -329,6 +332,9 @@ class AppTheme {
           backgroundColor: AppColors.cyan,
           foregroundColor: AppColors.background,
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
+          minimumSize: AppControl.minSize,
+          padding: AppControl.padding,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: TextStyle(
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w700,
@@ -345,6 +351,9 @@ class AppTheme {
           // only real caller, so this is what every secondary action looks like.
           side: BorderSide.none,
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
+          minimumSize: AppControl.minSize,
+          padding: AppControl.padding,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: TextStyle(
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w600,
@@ -355,16 +364,24 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: AppColors.cyan,
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
+          minimumSize: AppControl.minSize,
+          padding: AppControl.padding,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: TextStyle(
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
+      // Icon-only exception: 40x40 square, no labelled minimum width.
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: AppColors.text,
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
+          minimumSize: AppControl.iconOnlySize,
+          maximumSize: AppControl.iconOnlySize,
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
       ),
       tooltipTheme: TooltipThemeData(
@@ -442,6 +459,11 @@ class AppTheme {
               states.contains(WidgetState.selected)
                   ? AppColors.cyan
                   : AppColors.muted),
+          minimumSize:
+              const WidgetStatePropertyAll<Size>(Size(0, AppControl.height)),
+          padding: const WidgetStatePropertyAll<EdgeInsets>(
+              EdgeInsets.symmetric(horizontal: AppSpace.xl, vertical: 10)),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: const WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: AppRadius.borderPill)),
         ),
@@ -450,6 +472,8 @@ class AppTheme {
         backgroundColor: AppColors.surface,
         side: BorderSide.none,
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderPill),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg, vertical: AppSpace.md),
         labelStyle: TextStyle(
           fontSize: AppTypography.caption,
           fontWeight: FontWeight.w600,

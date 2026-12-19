@@ -14,5 +14,8 @@
   "common.warning": "تحذير",
   "soon.body": "هذه الوحدة ضمن المراحل القادمة من خطة البناء. سيتم ربطها بالمحرك وتظهر بالبيانات الحية فور اكتمال مرحلتها.",
   "soon.title": "الوحدة تظهر في مرحلة لاحقة",
-  "status.secure": "آمن"
+  "status.secure": "آمن",
+  "common.previous": "السابق",
+  "common.next": "التالي",
+  "common.pageOf": "صفحة {page} من {pages}"
 }
