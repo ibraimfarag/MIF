@@ -45,8 +45,10 @@ name: Release
 #     scripts/package-linux.sh - the same scripts a human runs locally -
 #     including systemd/polkit and LaunchDaemon/SMAppService install
 #     hooks for whatever files packaging/ carries (packaging/README.md).
-#   * macOS DMG/PKG are unsigned and un-notarized (no Apple Developer
-#     certificate is configured), so Gatekeeper warns on first open, and
+#   * macOS DMG/PKG are ad-hoc signed, not Developer ID signed and
+#     un-notarized (no Apple Developer certificate is configured), so
+#     Gatekeeper warns on first open and the SMAppService helper will
+#     not register from these artifacts, and
 #     Linux packages are unsigned downloads with checksums. The MSIX legs
 #     are self-signed for the same reason the Windows binaries are
 #     (see below); the Store re-signs on certification.
@@ -830,6 +832,7 @@ jobs:
       # engine is required - a UI-only package fails here, loudly.
       - name: Package DMG + PKG, write checksums
         shell: bash
+        timeout-minutes: 30
         env:
           MICS_VERSION: ${{ needs.version.outputs.version }}
           MICS_DIST_DIR: dist
@@ -844,6 +847,63 @@ jobs:
           ls -l dist
           cat "dist/SHA256SUMS-macos-$ARCH.txt"
           echo "::notice::macOS packages are unsigned/un-notarized (no Developer ID configured); see docs/PLATFORM-PARITY.md"
+
+      # A green packaging step must mean the artifacts contain what
+      # their names claim: mount the DMG, expand the PKG, and check
+      # the app + engine slices, the helper plist and the signature
+      # validity in both. Gatekeeper acceptance is NOT checked: these
+      # builds are ad-hoc/un-notarized by design (see header).
+      - name: Verify the DMG and PKG contents
+        shell: bash
+        timeout-minutes: 15
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          case "$ARCH" in
+            arm64) WANT="arm64" ;;
+            x64) WANT="x86_64" ;;
+            universal) WANT="arm64 x86_64" ;;
+          esac
+          check_app() {
+            app="$1"
+            test -x "$app/Contents/MacOS/MICS"
+            test -x "$app/Contents/MacOS/mics-engine"
+            test -f "$app/Contents/Library/LaunchDaemons/com.kullworks.mics.helper.plist"
+            plutil -lint "$app/Contents/Info.plist" \
+              "$app/Contents/Library/LaunchDaemons/com.kullworks.mics.helper.plist"
+            for bin in "$app/Contents/MacOS/MICS" "$app/Contents/MacOS/mics-engine"; do
+              archs="$(lipo -archs "$bin")"
+              echo "$bin: $archs"
+              for slice in $WANT; do
+                case " $archs " in *" $slice "*) ;; *) echo "::error::$bin lacks $slice (has $archs)"; exit 1 ;; esac
+              done
+              if [ "$ARCH" != "universal" ] && [ "$archs" != "$WANT" ]; then
+                echo "::error::$bin is not thin $WANT (has $archs)"; exit 1
+              fi
+            done
+            codesign --verify --deep --strict --verbose=2 "$app"
+          }
+          mount="$(mktemp -d)"
+          hdiutil attach "dist/MICS-$VERSION-macos-$ARCH.dmg" \
+            -mountpoint "$mount" -nobrowse -readonly
+          trap 'hdiutil detach "$mount" -quiet || true' EXIT
+          check_app "$mount/MICS.app"
+          test -f "$mount/uninstall-macos.sh"
+          hdiutil detach "$mount" -quiet
+          trap - EXIT
+          expand="$(mktemp -d)"
+          pkgutil --expand-full "dist/MICS-$VERSION-macos-$ARCH.pkg" "$expand/pkg"
+          payload="$(find "$expand/pkg" -name Payload -type d | head -n1)"
+          check_app "$payload/Applications/MICS.app"
+          test -f "$payload/Library/LaunchAgents/com.kullworks.mics.engine.plist"
+          test -f "$payload/Library/Application Support/MICS/uninstall-macos.sh"
+          grep -q '<string>service</string>' \
+            "$payload/Library/LaunchAgents/com.kullworks.mics.engine.plist"
+          grep -q '<string>helper-service</string>' \
+            "$payload/Applications/MICS.app/Contents/Library/LaunchDaemons/com.kullworks.mics.helper.plist"
+          echo "macOS $ARCH artifacts verified (ad-hoc signed, un-notarized)"
 
       - name: Collect the download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -887,11 +947,11 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang cmake ninja-build pkg-config \
+            clang cmake ninja-build pkg-config libssl-dev \
             libgtk-3-dev liblzma-dev libstdc++-12-dev \
             libayatana-appindicator3-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            rpm file
+            rpm file shellcheck desktop-file-utils
 
       - name: Setup Flutter
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
@@ -987,6 +1047,38 @@ jobs:
           ls -l dist
           cat dist/SHA256SUMS-linux-*.txt
           echo "::notice::Linux packages are unsigned (no GPG repo signing configured); checksums are the integrity story - see docs/PLATFORM-PARITY.md"
+
+      # Verify the artifacts themselves, not just that packaging
+      # exited 0: package metadata, payload contents, unit/desktop
+      # validity and the checksum file must all agree.
+      - name: Verify the Linux artifacts
+        shell: bash
+        env:
+          MICS_VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          shellcheck scripts/package-linux.sh
+          base="dist/MICS-$MICS_VERSION-linux-$ARCH"
+          for f in "$base.AppImage" "$base.deb" "$base.rpm" "$base-portable.tar.gz"; do
+            test -s "$f"
+          done
+          (cd dist && sha256sum -c "SHA256SUMS-linux-$ARCH.txt")
+          dpkg-deb --info "$base.deb" | grep -q "^ Package: mics$"
+          dpkg-deb --contents "$base.deb" | grep -q "usr/lib/systemd/system/mics-helper.service"
+          dpkg-deb --contents "$base.deb" | grep -q "usr/lib/mics/mics-engine"
+          rpm -qip "$base.rpm" | grep -q "^Name *: mics$"
+          rpm -qlp "$base.rpm" | grep -qx "/usr/lib/systemd/system/mics-helper.service"
+          tar -tzf "$base-portable.tar.gz" | grep -qx "MICS/mics-engine"
+          tar -tzf "$base-portable.tar.gz" | grep -qx "MICS/README-linux.txt"
+          desktop-file-validate packaging/linux/mics.desktop
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/com.kullworks.mics.helper.policy')"
+          # Units must parse; the ExecStart binary is not installed on
+          # the runner, so that one diagnostic is expected and filtered.
+          systemd-analyze verify packaging/linux/mics-helper.service \
+            packaging/linux/mics-engine.service 2>&1 \
+            | grep -v "is not executable" | grep . && exit 1 || true
+          file "$base.AppImage" | grep -qi "ELF"
 
       - name: Collect the download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1135,7 +1227,7 @@ jobs:
           | `MICS-@VERSION@-windows-x64.msix` / `MICS-@VERSION@-windows-arm64.msix` | MSIX packages, self-signed; the Microsoft Store re-signs after certification |
           | `MICS-@VERSION@-windows.msixbundle` | Both MSIX architectures in one bundle, when the bundle leg succeeded |
           | `MICS-legacy-@VERSION@-windows7-x86-portable.zip` / `-x64-portable.zip` and the matching `-setup.exe` files | Legacy build for Windows 7/8/8.1/10/11, x86 and x64: win7-target engine + legacy UI |
-          | `MICS-@VERSION@-macos-arm64.dmg` / `.pkg`, `-macos-x64.…` and `-macos-universal.…` | macOS packages with the engine bundled (unsigned and un-notarized; privileged-helper behaviour pending real-Mac verification - docs/PLATFORM-PARITY.md) |
+          | `MICS-@VERSION@-macos-arm64.dmg` / `.pkg`, `-macos-x64.…` and `-macos-universal.…` | macOS packages with the engine bundled (ad-hoc signed, not Developer ID signed, un-notarized; privileged-helper behaviour pending real-Mac verification - docs/PLATFORM-PARITY.md) |
           | `MICS-@VERSION@-linux-x64.AppImage` / `.deb` / `.rpm` / `-portable.tar.gz`, and the arm64 set | Linux packages with the engine bundled (unsigned; checksums below; privileged-helper behaviour pending real-machine verification - docs/PLATFORM-PARITY.md) |
           | `SHA256SUMS-*.txt` | Per-platform checksum files, one per build leg |
 

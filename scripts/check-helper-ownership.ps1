@@ -33,6 +33,8 @@
                 took it away
     2  OWNED    the service's binary lives in -InstallDir and it is still there
     1  UNKNOWN  the service exists but its definition could not be read
+    3  OTHER    only with -DistinguishOther: the helper points at a
+                different folder
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\check-helper-ownership.ps1 -InstallDir "$env:LOCALAPPDATA\MI CS"
@@ -48,7 +50,13 @@
 param(
   [Parameter(Mandatory = $true)][string]$InstallDir,
   [string]$ServiceKey = "HKLM\SYSTEM\CurrentControlSet\Services\MICSHelper",
-  [switch]$Remove
+  [switch]$Remove,
+  # Answer 3 (not 0) when the helper points at a different folder. The
+  # modern uninstaller only needs "safe to remove this copy" (0 covers
+  # both), but an installer deciding whether it may create the service
+  # must tell "no helper yet" from "another copy's helper" - creating it
+  # over the other copy would repoint that copy's LocalSystem service.
+  [switch]$DistinguishOther
 )
 
 $ErrorActionPreference = "Stop"
@@ -113,6 +121,7 @@ Write-Output "  install dir  : $installFull"
 if (-not [string]::Equals($exeDir.TrimEnd('\'), $installFull.TrimEnd('\'),
     [System.StringComparison]::OrdinalIgnoreCase)) {
   Write-Output "RESULT: SAFE (the helper points at another copy)"
+  if ($DistinguishOther) { exit 3 }
   exit 0
 }
 

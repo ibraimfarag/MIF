@@ -40,7 +40,11 @@
 param(
   [Parameter(Mandatory = $true)][string]$Zip,
   [Parameter(Mandatory = $true)][string]$Version,
-  [string]$Arch = "x64",
+  [ValidateSet("x64", "arm64", "x86")][string]$Arch = "x64",
+  # Which product shape the archive is. The engine refuses a manifest whose
+  # arch/flavor are not its own (engine/src/update.rs), so a legacy feed can
+  # never hand a Windows 7 install the modern Flutter zip.
+  [ValidateSet("modern", "legacy")][string]$Flavor = "modern",
   [string]$BaseUrl = "https://github.com/ibraimfarag/MIF/releases/download",
   [string]$NotesEn = "",
   [string]$NotesAr = "",
@@ -62,7 +66,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$') {
 
 $zip = (Resolve-Path -LiteralPath $Zip).Path
 $zipName = Split-Path -Leaf $zip
-$expectedName = "MICS-portable-$Version-$Arch.zip"
+$expectedName = if ($Flavor -eq "legacy") { "MICS-legacy-$Version-windows7-$Arch-portable.zip" } else { "MICS-portable-$Version-$Arch.zip" }
 if ($zipName -ne $expectedName) {
   Fail "the archive is '$zipName' but this version and arch publish '$expectedName'"
 }
@@ -76,6 +80,8 @@ if (-not $NotesEn) { $NotesEn = "MI CS $Version - see the release page for what 
 
 $manifest = [ordered]@{
   version  = $Version
+  arch     = $Arch
+  flavor   = $Flavor
   url      = $url
   sha256   = $sha
   size     = $size
@@ -96,16 +102,18 @@ if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $by
 }
 $back = $null
 try { $back = $raw | ConvertFrom-Json } catch { Fail "$Out is not JSON: $($_.Exception.Message)" }
-foreach ($field in @("version", "url", "sha256", "size", "notes_en", "notes_ar")) {
+foreach ($field in @("version", "arch", "flavor", "url", "sha256", "size", "notes_en", "notes_ar")) {
   if ($back.PSObject.Properties.Name -notcontains $field) { Fail "$Out has no '$field'" }
 }
 if ($back.sha256 -ne $sha) { Fail "$Out says sha256 $($back.sha256), the archive hashes to $sha" }
 if ([int64]$back.size -ne $size) { Fail "$Out says size $($back.size), the archive is $size bytes" }
 if ($back.url -ne $url) { Fail "$Out says url $($back.url), expected $url" }
 if ($back.version -ne $Version) { Fail "$Out says version $($back.version), expected $Version" }
+if ($back.arch -ne $Arch) { Fail "$Out says arch $($back.arch), expected $Arch" }
+if ($back.flavor -ne $Flavor) { Fail "$Out says flavor $($back.flavor), expected $Flavor" }
 
 Write-Output "update manifest: $Out"
-Write-Output "  version : $Version ($Arch)"
+Write-Output "  version : $Version ($Arch, $Flavor)"
 Write-Output "  url     : $url"
 Write-Output "  sha256  : $sha"
 Write-Output "  size    : $size"

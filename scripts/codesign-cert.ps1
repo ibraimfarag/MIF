@@ -67,6 +67,22 @@ Write-Host "certificate read: $($cert.Subject) ($($cert.Thumbprint))"
 if (-not ($cert.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq "1.3.6.1.5.5.7.3.3" })) {
     throw "the certificate in $pfxPath is not a code-signing certificate"
 }
+# A reused PFX is trusted as the release identity, so it has to be the
+# certificate this script would have minted: same subject, still valid,
+# carrying its private key. %TEMP%\mics-signing is a predictable path -
+# without these checks a stale, expired or planted PFX there silently
+# becomes the signer every later build pins its updates to.
+$expectedSubject = "CN=MI CS Code Signing, O=$Publisher"
+if ($cert.Subject -ne $expectedSubject) {
+    throw "the certificate in $pfxPath has subject '$($cert.Subject)', expected '$expectedSubject' - delete $keyDir to mint a fresh one"
+}
+if (-not $cert.HasPrivateKey) {
+    throw "the certificate in $pfxPath carries no private key - delete $keyDir to mint a fresh one"
+}
+$now = Get-Date
+if ($now -lt $cert.NotBefore -or $now -gt $cert.NotAfter) {
+    throw "the certificate in $pfxPath is not valid today ($($cert.NotBefore) to $($cert.NotAfter)) - delete $keyDir to mint a fresh one"
+}
 
 # Trust the public half only, in the stores meant for individual certificates.
 #

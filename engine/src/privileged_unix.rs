@@ -62,7 +62,14 @@ pub struct HelperStatus {
 
 pub fn status() -> HelperStatus {
     let socket = helper::socket_path();
-    let installed = socket.exists();
+    // Installed means the unit/plist is on disk, not merely that a
+    // (possibly stale) socket file exists.
+    let installed = if cfg!(target_os = "macos") {
+        socket.exists()
+    } else {
+        std::path::Path::new("/usr/lib/systemd/system/mics-helper.service").exists()
+            || std::path::Path::new("/etc/systemd/system/mics-helper.service").exists()
+    };
     let probe = helper::call(&UnixOp::Version);
     let (reachable, version, elevated, probe_error) = match &probe {
         Ok(data) => (
@@ -70,7 +77,10 @@ pub fn status() -> HelperStatus {
             data.get("version")
                 .and_then(|v| v.as_str())
                 .map(str::to_string),
-            data.get("root").and_then(|v| v.as_bool()).unwrap_or(false),
+            data.get("elevated")
+                .or_else(|| data.get("root"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
             None,
         ),
         Err(e) => (false, None, false, Some(format!("{e:#}"))),
@@ -82,9 +92,9 @@ pub fn status() -> HelperStatus {
         state: if reachable {
             "running".into()
         } else if installed {
-            "socket present but not answering".into()
+            "stopped".into()
         } else {
-            "not installed".into()
+            "not_installed".into()
         },
         bin_path: None,
         stale: false,
@@ -144,24 +154,165 @@ pub fn run_op(op: &Op) -> Result<Value> {
     call(op)
 }
 
-/// Refused with the install plan named: registering a root daemon is
-/// a packaging/administrator step (systemd unit + polkit policy on
-/// Linux, a signed SMAppService LaunchDaemon on macOS), and an
-/// unelevated engine must not claim it did it.
+/// Installs/starts the helper through one polkit prompt: this same
+/// binary re-run as root via pkexec (`install-helper`), where the
+/// packaged polkit action names exactly that path + argument. The
+/// root half creates the group/runtime dir, enables the unit and
+/// adds the prompting user to the `mics` group. Without the packaged
+/// unit there is nothing to enable and the install plan is named
+/// instead of pretending.
 pub fn install() -> Result<HelperStatus> {
-    let plan = crate::platform::unix::service::install_plan(std::env::consts::OS);
-    let steps: Vec<String> = plan.iter().map(|step| step.destination.to_string()).collect();
-    bail!(
-        "the privileged helper is installed by the package, not by the engine: {}",
-        steps.join("; ")
-    )
+    run_privileged_self("install-helper")?;
+    Ok(status())
 }
 
 pub fn uninstall() -> Result<HelperStatus> {
+    // Enforcement first, while the helper can still be asked: blocks
+    // and the hosts section outlive the daemon by design, so removing
+    // the daemon first would strand them.
+    let _ = helper::call(&UnixOp::FirewallReset);
+    let _ = crate::platform::unix::hosts::clear_blocklist();
+    run_privileged_self("uninstall-helper")?;
+    Ok(status())
+}
+
+/// Runs `mics-engine <command>` as root, or directly when already
+/// root. macOS has no pkexec equivalent wired yet and says so.
+fn run_privileged_self(command: &str) -> Result<()> {
+    if crate::platform::elevation::is_elevated() {
+        return privileged_self(command);
+    }
+    if cfg!(target_os = "macos") {
+        let plan = crate::platform::unix::service::install_plan(std::env::consts::OS);
+        let steps: Vec<String> = plan.iter().map(|step| step.destination.to_string()).collect();
+        bail!(
+            "the privileged helper is installed by the package, not by the engine: {}",
+            steps.join("; ")
+        );
+    }
+    let exe = std::env::current_exe()?;
+    let output = std::process::Command::new("pkexec")
+        .arg(&exe)
+        .arg(command)
+        .output()
+        .map_err(|e| anyhow::anyhow!("could not run pkexec ({e}); install polkit or run `sudo {} {command}`", exe.display()))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
     bail!(
-        "the privileged helper is removed by the package manager / administrator \
-         (it owns the firewall table/anchor reset); the engine cannot unregister it"
-    )
+        "{command} was refused or failed ({}): {}",
+        output.status,
+        stderr.trim()
+    );
+}
+
+/// The root half of install/uninstall, reached via pkexec or sudo.
+/// Only ever touches MICS-owned objects: the unit, the group, the
+/// nft table, the hosts section and the hardening drop-ins.
+fn privileged_self(command: &str) -> Result<()> {
+    use crate::platform::unix::helper::{run_checked, CommandRunner, SystemRunner};
+    let runner = &SystemRunner;
+    match command {
+        "install-helper" => {
+            if !std::path::Path::new("/usr/lib/systemd/system/mics-helper.service").exists()
+                && !std::path::Path::new("/etc/systemd/system/mics-helper.service").exists()
+            {
+                bail!(
+                    "the mics-helper systemd unit is not installed; install the \
+                     MICS package (DEB/RPM) first — AppImage/tar cannot install \
+                     a root daemon"
+                );
+            }
+            let _ = runner.run("systemd-sysusers", &["/usr/lib/sysusers.d/mics.conf"], None);
+            let _ = runner.run(
+                "systemd-tmpfiles",
+                &["--create", "/usr/lib/tmpfiles.d/mics.conf"],
+                None,
+            );
+            // The user who answered the polkit prompt joins the group
+            // that may reach the helper socket (next login; the
+            // engine image check covers the current session's engine
+            // only once the group is in its credentials).
+            if let Some(uid) = std::env::var("PKEXEC_UID")
+                .ok()
+                .and_then(|v| v.parse::<u32>().ok())
+                .filter(|uid| *uid != 0)
+            {
+                if let Some(user) = username_for_uid(uid) {
+                    let _ = runner.run("usermod", &["-aG", "mics", &user], None);
+                }
+            }
+            run_checked(runner, "systemctl", &["daemon-reload"], None)?;
+            run_checked(
+                runner,
+                "systemctl",
+                &["enable", "--now", "mics-helper.service"],
+                None,
+            )?;
+            Ok(())
+        }
+        "uninstall-helper" => {
+            // Belt and braces: enforcement objects go even if the
+            // engine-side reset above could not reach the helper.
+            let _ = runner.run("nft", &["delete", "table", "inet", "mics"], None);
+            strip_hosts_section();
+            for dropin in [
+                "/etc/ssh/sshd_config.d/01-mics.conf",
+                "/etc/ssh/sshd_config.d/99-mics.conf",
+                "/etc/sysctl.d/99-mics.conf",
+            ] {
+                let _ = std::fs::remove_file(dropin);
+            }
+            let _ = std::fs::remove_file("/var/lib/mics/firewall-state.json");
+            let _ = runner.run(
+                "systemctl",
+                &["disable", "--now", "mics-helper.service"],
+                None,
+            );
+            let _ = runner.run("systemctl", &["daemon-reload"], None);
+            Ok(())
+        }
+        other => bail!("unknown privileged command {other}"),
+    }
+}
+
+fn username_for_uid(uid: u32) -> Option<String> {
+    let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
+    passwd.lines().find_map(|line| {
+        let mut fields = line.split(':');
+        let name = fields.next()?;
+        fields.next()?;
+        let found: u32 = fields.next()?.parse().ok()?;
+        (found == uid).then(|| name.to_string())
+    })
+}
+
+/// Removes the marked MICS-IDS section from /etc/hosts in place.
+fn strip_hosts_section() {
+    let path = crate::platform::unix::hosts::hosts_path();
+    let Ok(content) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let mut out = String::new();
+    let mut in_section = false;
+    for line in content.lines() {
+        if line.starts_with(crate::platform::unix::hosts::HOSTS_MARKER) {
+            in_section = true;
+            continue;
+        }
+        if in_section && line.trim() == crate::platform::unix::hosts::MARK_END {
+            in_section = false;
+            continue;
+        }
+        if !in_section {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if out != content {
+        let _ = std::fs::write(&path, out);
+    }
 }
 
 pub fn ensure() -> Result<()> {

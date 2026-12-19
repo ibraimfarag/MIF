@@ -11,8 +11,11 @@ Unicode True
 !ifndef VERSION
   !define VERSION "0.2.0"
 !endif
+!ifndef ARCH
+  !define ARCH "x64"
+!endif
 !ifndef OUTFILE
-  !define OUTFILE "..\dist\MICS-launcher-${VERSION}-x64.exe"
+  !define OUTFILE "..\dist\MICS-launcher-${VERSION}-${ARCH}.exe"
 !endif
 
 Name "MICS - Machine Intel Cyber Security"
@@ -30,17 +33,36 @@ VIAddVersionKey "FileVersion" "${VERSION}.0"
 Var SetupExe
 Var InstalledExe
 Var Dialog
+Var BgColor
+Var FgColor
+Var CardColor
 
 Page custom LauncherPage
 !insertmacro MUI_LANGUAGE "English"
 
-Function .onInit
-  StrCpy $SetupExe ""
-  FindFirst $0 $1 "$EXEDIR\MICS-setup-*-x64.exe"
-  ${If} $1 != ""
-    StrCpy $SetupExe "$EXEDIR\$1"
+Function ThemeInit
+  ReadRegDWORD $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" "AppsUseLightTheme"
+  ${If} $0 == 0
+    StrCpy $BgColor 0x17101F
+    StrCpy $FgColor 0xF3EEFA
+    StrCpy $CardColor 0x2E2040
+  ${Else}
+    StrCpy $BgColor 0xF2FAF7
+    StrCpy $FgColor 0x0A2540
+    StrCpy $CardColor 0xD9F2E7
   ${EndIf}
-  FindClose $0
+FunctionEnd
+
+Function .onInit
+  Call ThemeInit
+  ; Exactly this version and architecture, never "the first setup that
+  ; happens to sit beside the launcher": a wildcard picked an older (or
+  ; another architecture's) installer out of a downloads folder and ran it
+  ; elevated, which is neither an update nor a repair.
+  StrCpy $SetupExe ""
+  ${If} ${FileExists} "$EXEDIR\MICS-setup-${VERSION}-${ARCH}.exe"
+    StrCpy $SetupExe "$EXEDIR\MICS-setup-${VERSION}-${ARCH}.exe"
+  ${EndIf}
   StrCpy $InstalledExe ""
   ${If} ${FileExists} "$LOCALAPPDATA\MICS\mics_app.exe"
     StrCpy $InstalledExe "$LOCALAPPDATA\MICS\mics_app.exe"
@@ -51,7 +73,7 @@ FunctionEnd
 
 Function RunSetup
   ${If} $SetupExe == ""
-    MessageBox MB_OK|MB_ICONINFORMATION "No MICS-setup file was found beside this launcher.$\n$\nDownload MICS-setup-${VERSION}-x64.exe from the official release, put it in the same folder, and run the launcher again."
+    MessageBox MB_OK|MB_ICONINFORMATION "No MICS-setup file was found beside this launcher.$\n$\nDownload MICS-setup-${VERSION}-${ARCH}.exe from the official release, put it in the same folder, and run the launcher again."
   ${Else}
     ExecWait '"$SetupExe"'
   ${EndIf}
@@ -78,24 +100,31 @@ FunctionEnd
 Function LauncherPage
   nsDialogs::Create 1018
   Pop $Dialog
+  SetCtlColors $Dialog $FgColor $BgColor
   ${NSD_CreateLabel} 0 0 100% 24u "MICS - Machine Intel Cyber Security"
   Pop $0
+  SetCtlColors $0 $FgColor $BgColor
   ${NSD_CreateLabel} 0 26u 100% 24u "Install, update or repair MICS. (c) 2026 KullWorks"
   Pop $0
+  SetCtlColors $0 $FgColor $BgColor
   ${If} $InstalledExe != ""
     ${NSD_CreateLabel} 0 52u 100% 16u "MICS is installed on this machine."
   ${Else}
     ${NSD_CreateLabel} 0 52u 100% 16u "MICS is not installed yet."
   ${EndIf}
   Pop $0
+  SetCtlColors $0 $FgColor $BgColor
   ${NSD_CreateButton} 0 78u 100% 22u "Install / Update"
   Pop $0
+  SetCtlColors $0 $FgColor $BgColor
   ${NSD_OnClick} $0 OnInstall
   ${NSD_CreateButton} 0 106u 100% 22u "Repair"
   Pop $0
+  SetCtlColors $0 $FgColor $BgColor
   ${NSD_OnClick} $0 OnRepair
   ${NSD_CreateButton} 0 134u 100% 22u "Open MICS"
   Pop $0
+  SetCtlColors $0 $FgColor $BgColor
   ${NSD_OnClick} $0 OnOpen
   nsDialogs::Show
 FunctionEnd

@@ -263,8 +263,14 @@ function Stop-Feed($feed) {
 }
 
 function New-Manifest([string]$Version, [string]$ZipUrl, [string]$Sha) {
+  # The engine refuses a manifest that does not name its own arch/flavor,
+  # so the probe manifest names the host's - this script drives a modern
+  # engine built for the machine it runs on.
+  $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
   return (@{
       version = $Version
+      arch = $arch
+      flavor = "modern"
       url = $ZipUrl
       sha256 = $Sha
       size = $script:zipBytes.Length

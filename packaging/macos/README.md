@@ -1,10 +1,14 @@
 # MICS on macOS — privileged helper packaging
 
-Status: **design + plists, not yet a shipped installer.** The engine
-binary still needs its `helper` and `serve` subcommands wired
-(`engine/src/platform/unix/helper.rs::serve_forever` is the daemon
-body), the app is unsigned, and nothing here has been verified on a
-real Mac. Do not quote this as "MICS supports macOS" — see
+Status: **implemented, pending real-Mac verification.** The daemon
+body is the engine's `helper-service` subcommand and the unelevated
+engine agent runs `service` (the socket server — `serve` is stdio
+and must never appear in a plist). The app registers the daemon via
+SMAppService (`MainFlutterWindow.swift` + `helper_status.dart`),
+which needs a Developer ID signed build in `/Applications` and
+macOS 13+; the ad-hoc artifacts the Release workflow produces
+cannot register it. Nothing here has been verified on a real Mac.
+Do not quote this as "MICS supports macOS" — see
 `docs/PLATFORM-PARITY.md`.
 
 ## Pieces
@@ -12,8 +16,9 @@ real Mac. Do not quote this as "MICS supports macOS" — see
 | file | destination | purpose |
 |---|---|---|
 | `com.kullworks.mics.helper.plist` | `MICS.app/Contents/Library/LaunchDaemons/` | root helper daemon via SMAppService |
-| `com.kullworks.mics.engine.plist` | `~/Library/LaunchAgents/` | unelevated engine |
+| `com.kullworks.mics.engine.plist` | `/Library/LaunchAgents/` (PKG) or `~/Library/LaunchAgents/` (DMG, manual) | unelevated engine |
 | `pf.conf.snippet` | appended to `/etc/pf.conf` (backup first) | makes pf evaluate the MICS anchor |
+| `uninstall-macos.sh` | beside the .app in the DMG; `/Library/Application Support/MICS/` via PKG | ordered removal (below) |
 
 Tray and notifications belong to the Flutter UI. A LaunchDaemon
 cannot (and must not) post UI into the user session; quitting the UI
@@ -38,10 +43,14 @@ the persistent WFP filters on Windows.
   error.
 - The plist declares a Mach service name for a future XPC transport.
   The current transport is the unix socket
-  `/var/run/mics/helper.sock`; peer-credential checking
-  (`getpeereid`) needs a `libc` dependency the engine does not carry
-  yet, so the interim gate is directory/socket permissions. See
-  `helper.rs` module docs.
+  `/var/run/mics/helper.sock`. The socket is world-connectable; the
+  gate is the helper's peer check — kernel peer credentials
+  (`getpeereid` + `LOCAL_PEERPID`), peer image must be the installed
+  engine binary, and when the PKG recorded
+  `helper-authorized-uid` in `/Library/Application Support/MICS/`
+  the peer uid must match it (or be root). `ping`/`version` answer
+  any peer for diagnosis. See `helper.rs` module docs for the
+  residual DMG-path gap.
 - Notarization: Developer ID + hardened runtime + notarize/staple,
   as in `docs/PLATFORM-PARITY.md` §4. The helper binary inside the
   bundle is signed as part of the app.
@@ -68,7 +77,12 @@ the persistent WFP filters on Windows.
   Apple-approved component, not part of this backend.
 - A block matches protocol + peer port (+ peer address when known)
   for **all applications**, unlike the per-image Windows WFP filter.
-  The UI says so at confirmation time.
+  The UI says so at confirmation time. The anchor file
+  `/etc/pf.anchors/com.kullworks.mics` must always exist while
+  `pf.conf` references it — a missing file fails the whole pf.conf
+  load — so install creates it empty and `firewall.reset` truncates
+  it instead of deleting. Rules are refused (nothing persisted)
+  while pf is disabled.
 - Hosts IDS: the marked `# BEGIN MICS-IDS` section of `/etc/hosts`
   only, backup kept, cache flushed best-effort
   (`dscacheutil -flushcache`, `mDNSResponder` HUP).
@@ -95,21 +109,28 @@ launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.kullworks.mics.engine.pl
 
 ## Uninstall (order matters)
 
-1. In MICS: `firewall.reset` + clear the hosts blocklist, or manually
-   `sudo pfctl -a com.kullworks.mics -F rules`,
-   `sudo rm /etc/pf.anchors/com.kullworks.mics`, and delete the
-   marked section from `/etc/hosts`.
-2. Roll back hardening fixes if desired.
-3. Unregister the daemon (SMAppService `unregister()`, or
-   `sudo launchctl bootout system/com.kullworks.mics.helper` +
-   delete the plist) and the engine agent.
-4. Remove the `BEGIN MICS` … `END MICS` lines from `/etc/pf.conf`
-   and reload: `sudo pfctl -f /etc/pf.conf`.
+`sudo sh uninstall-macos.sh [--purge-data]` (in the DMG and in
+`/Library/Application Support/MICS/` after a PKG install) does this
+in order: flush the pf anchor, remove the marked `/etc/hosts`
+section, bootout the engine agent + helper daemon, remove the
+`BEGIN MICS` … `END MICS` lines from `/etc/pf.conf` and reload it
+(only if it still validates), delete the anchor file, plists,
+support dir, logs and `/Applications/MICS.app`, and forget the PKG
+receipt. Per-user data is kept unless `--purge-data`. Hardening
+fixes are not reverted by the script — roll them back in MICS
+first. An SMAppService daemon should also be unregistered from the
+app (Settings → remove helper) before deleting it; a stale Login
+Items entry can be removed in System Settings → General → Login
+Items.
 
 ## Known limits
 
-- Unsigned builds cannot use the SMAppService path; no real-Mac
-  verification (Intel or Apple Silicon) has happened yet.
+- Ad-hoc builds cannot use the SMAppService path (Developer ID +
+  notarization + macOS 13+ required); no real-Mac verification
+  (Intel or Apple Silicon) has happened yet.
+- The DMG path records no authorized uid, so the helper's peer check
+  is image-only there (see above); the PKG path records the console
+  user's uid.
 - Process Guard is a 2 s poll; EndpointSecurity-grade visibility
   needs a system extension with Apple-granted entitlements.
 - `systemsetup -setremotelogin` may require Full Disk Access for the

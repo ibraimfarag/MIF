@@ -304,6 +304,12 @@ mod tests {
                 "src/platform/unix/mod.rs",
                 "read-only status tools for the unix collectors (spctl, ufw, ...)",
             ),
+            (
+                "src/privileged_unix.rs",
+                "pkexec re-runs this binary as root for helper install/uninstall: \
+                 argv only (own exe + a fixed command), and no deadline by design \
+                 because it waits on the user's polkit password prompt",
+            ),
         ];
         /// Files allowed to spawn asynchronously, provided the future carries
         /// its own deadline.

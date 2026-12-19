@@ -1320,8 +1320,10 @@ fn autostart_path() -> anyhow::Result<std::path::PathBuf> {
     Ok(if cfg!(target_os = "macos") {
         home.join("Library/LaunchAgents/com.kullworks.mics.engine.plist")
     } else {
+        // XDG spec: a relative XDG_CONFIG_HOME is ignored.
         let config = std::env::var_os("XDG_CONFIG_HOME")
             .map(std::path::PathBuf::from)
+            .filter(|path| path.is_absolute())
             .unwrap_or_else(|| home.join(".config"));
         config.join("systemd/user/mics-engine.service")
     })
@@ -1349,14 +1351,34 @@ fn autostart_install() -> anyhow::Result<String> {
             exe.display()
         )
     } else {
+        // systemd ExecStart quoting: quote the path, escape % (the
+        // specifier introducer) and embedded quotes/backslashes, or
+        // an install path with spaces silently starts nothing.
+        let quoted = format!(
+            "\"{}\"",
+            exe.display()
+                .to_string()
+                .replace('%', "%%")
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+        );
         format!(
             "[Unit]\nDescription=MICS engine (collectors, guard, UI IPC)\nAfter=network.target\n\n\
-             [Service]\nType=simple\nExecStart={} service\nRestart=on-failure\nRestartSec=2\n\n\
-             [Install]\nWantedBy=default.target\n",
-            exe.display()
+             [Service]\nType=simple\nExecStart={quoted} service\nRestart=on-failure\nRestartSec=2\n\
+             RuntimeDirectory=mics\nRuntimeDirectoryMode=0700\n\n\
+             [Install]\nWantedBy=default.target\n"
         )
     };
     std::fs::write(&path, text)?;
+    if !cfg!(target_os = "macos") {
+        let _ = crate::platform::process::ToolCall::new(
+            "systemctl (service.install: daemon-reload)",
+            "systemctl",
+            std::time::Duration::from_secs(15),
+        )
+        .args(["--user".to_string(), "daemon-reload".to_string()])
+        .run();
+    }
     let _ = crate::platform::process::ToolCall::new(
         "systemctl (service.install: enable user unit)",
         if cfg!(target_os = "macos") { "launchctl" } else { "systemctl" },

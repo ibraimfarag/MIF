@@ -48,17 +48,23 @@ void main(List<String> args) {
   // window_manager must be initialized before runApp for TitleBarStyle.hidden
   // to take effect on the first frame.
   windowManager.ensureInitialized().then((_) {
-    runApp(ProviderScope(child: Bootstrap(scanPath: scanPath)));
+    runApp(ProviderScope(
+        child: Bootstrap(
+            scanPath: scanPath, startHidden: args.contains('--tray'))));
   });
 }
 
 /// Boots the window (hidden title bar, rounded corners, sizing), then swaps
 /// in the real app once settings + i18n are warm.
 class Bootstrap extends ConsumerStatefulWidget {
-  const Bootstrap({super.key, this.scanPath});
+  const Bootstrap({super.key, this.scanPath, this.startHidden = false});
 
   /// The path this launch was started to scan (`--scan`), or null.
   final String? scanPath;
+
+  /// Autostart (`--tray`): come up in the tray without showing the
+  /// window. The tray panel / a later launch raises it.
+  final bool startHidden;
 
   @override
   ConsumerState<Bootstrap> createState() => _BootstrapState();
@@ -120,7 +126,10 @@ class _BootstrapState extends ConsumerState<Bootstrap>
   /// tooltip stays [appDisplayName] because that is the product's own name —
   /// the same string the window title and Task Manager use, not copy.
   Future<void> _setupTray() async {
-    await trayManager.setIcon('assets/icons/mics.ico');
+    // tray_manager wants .ico on Windows and a png elsewhere; an .ico
+    // path on macOS silently leaves the status item iconless.
+    await trayManager.setIcon(
+        Platform.isWindows ? 'assets/icons/mics.ico' : 'assets/icons/mics.png');
     await trayManager.setToolTip(appDisplayName);
   }
 
@@ -274,7 +283,9 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     // whole engine wait, so the window appears on its own after a beat even if
     // the handover has not answered yet. A live engine answers in milliseconds,
     // which is the normal case; this only covers an engine that is failing.
-    _showTimer = Timer(const Duration(milliseconds: 1500), _showWindow);
+    if (!widget.startHidden) {
+      _showTimer = Timer(const Duration(milliseconds: 1500), _showWindow);
+    }
     // Engines start with the app — no manual engine launch required.
     final ipc = ref.read(engineIpcProvider);
     // Start the sound router once: it maps engine events to cues (D-004).
@@ -299,8 +310,8 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     _showTimer?.cancel();
     if (!isWindow) return;
     // This process is the window, so now it becomes visible — and not one beat
-    // earlier.
-    await _showWindow();
+    // earlier. An autostart launch stays in the tray instead.
+    if (!widget.startHidden) await _showWindow();
     if (mounted) {
       // The window that survives owns the Explorer entry (D-054): re-assert it
       // so a copy whose folder moved refreshes the path Explorer would launch.

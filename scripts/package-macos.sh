@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 # Package MICS for macOS: .app bundle -> DMG (default) and/or PKG.
 #
-# UNSIGNED by default. Signing + notarization need a paid Apple Developer
-# account and are release-owner steps; see docs/PLATFORM-PARITY.md
-# ("macOS signing and notarization") for the exact commands. If
-# MICS_MACOS_SIGN_IDENTITY is set, the .app (engine first, then bundle)
-# is codesigned with the hardened runtime before packaging; if
-# MICS_MACOS_INSTALLER_IDENTITY is set, the PKG is signed with it via
-# productbuild. Notarization stays a separate manual step because it
-# needs Apple credentials this script must never see.
+# UNSIGNED (ad-hoc) by default: the bundle is ad-hoc re-signed
+# inside-out so its signature is at least valid — thinning, the
+# bundled engine and the icon edit invalidate Xcode's signature, and
+# Apple Silicon refuses to launch arm64 code with a broken one.
+# Ad-hoc is still not a Developer ID: Gatekeeper blocks first launch
+# on other Macs and SMAppService will not register the helper.
+# Signing + notarization need a paid Apple Developer account and are
+# release-owner steps; see docs/PLATFORM-PARITY.md ("macOS signing
+# and notarization"). If MICS_MACOS_SIGN_IDENTITY is set, every
+# nested Mach-O/framework is codesigned inside-out with the hardened
+# runtime + Release.entitlements before packaging, and the DMG is
+# signed too; if MICS_MACOS_INSTALLER_IDENTITY is set, the PKG is
+# signed with it via productbuild. Notarization stays a separate
+# manual step because it needs Apple credentials this script must
+# never see.
 #
 # Architectures: --arch arm64 | x64 | universal (default: host arch).
 # `flutter build macos` normally produces a universal .app; this script
@@ -107,7 +114,17 @@ if [[ $SKIP_BUILD -eq 0 ]]; then
   flutter build macos --release --build-name="$VERSION"
 fi
 
-APP_SRC="$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | head -n1)"
+APP_SRC="build/macos/Build/Products/Release/MICS.app"
+if [[ ! -d "$APP_SRC" ]]; then
+  # Fall back to the only .app present; more than one is ambiguous
+  # (a stale scaffold-named bundle must not ship by accident).
+  APP_COUNT="$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | wc -l | tr -d ' ')"
+  if [[ "$APP_COUNT" == "1" ]]; then
+    APP_SRC="$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app')"
+  else
+    APP_SRC=""
+  fi
+fi
 if [[ -z "$APP_SRC" || ! -d "$APP_SRC" ]]; then
   echo "error: no .app under build/macos/Build/Products/Release." >&2
   echo "       Run without --skip-build, or check that macos/ exists" >&2
@@ -144,6 +161,10 @@ if [[ $UI_ONLY -eq 0 ]]; then
     fi
     lipo -create "$ARM_BIN" "$X64_BIN" -output "$ENGINE_OUT"
   elif [[ -n "${MICS_ENGINE_BIN:-}" ]]; then
+    if [[ ! -f "$MICS_ENGINE_BIN" ]]; then
+      echo "error: MICS_ENGINE_BIN=$MICS_ENGINE_BIN does not exist." >&2
+      exit 1
+    fi
     cp "$MICS_ENGINE_BIN" "$ENGINE_OUT"
   elif [[ $SKIP_BUILD -eq 0 ]]; then
     case "$ARCH" in
@@ -163,7 +184,15 @@ if [[ $UI_ONLY -eq 0 ]]; then
     exit 1
   fi
   chmod +x "$ENGINE_OUT"
-  echo "==> engine slices: $(lipo -archs "$ENGINE_OUT")"
+  ENGINE_ARCHS="$(lipo -archs "$ENGINE_OUT")"
+  echo "==> engine slices: $ENGINE_ARCHS"
+  # The artifact name must not lie: a stale or wrong-target engine
+  # (e.g. engine/target/release from the other arch) fails here.
+  case "$ARCH" in
+    arm64)     [[ "$ENGINE_ARCHS" == "arm64" ]] || { echo "error: --arch arm64 but engine slices are: $ENGINE_ARCHS" >&2; exit 1; } ;;
+    x64)       [[ "$ENGINE_ARCHS" == "x86_64" ]] || { echo "error: --arch x64 but engine slices are: $ENGINE_ARCHS" >&2; exit 1; } ;;
+    universal) for slice in arm64 x86_64; do case " $ENGINE_ARCHS " in *" $slice "*) ;; *) echo "error: --arch universal but engine slices are: $ENGINE_ARCHS" >&2; exit 1 ;; esac; done ;;
+  esac
 else
   echo "warning: --ui-only: packaging the UI without the engine." >&2
 fi
@@ -184,7 +213,7 @@ case "$ARCH" in
 esac
 if [[ "$ARCH" == "universal" ]]; then
   case " $UI_ARCHS " in
-    *" arm64 "*" x86_64 "*|*" x86_64 "*" arm64 "*) ;;
+    *" arm64 "*) case " $UI_ARCHS " in *" x86_64 "*) ;; *) echo "error: --arch universal but the UI binary is thin ($UI_ARCHS)." >&2; exit 1 ;; esac ;;
     *)
       echo "error: --arch universal but the UI binary is thin ($UI_ARCHS)." >&2
       echo "       Rebuild with flutter build macos (universal by default)" >&2
@@ -205,11 +234,14 @@ else
     # a fat framework inside a thin app is dead weight and confuses
     # codesign verification.
     echo "==> thinning bundle to $WANT_SLICE"
-    find "$APP/Contents" -type f | while read -r f; do
+    while IFS= read -r -d '' f; do
       if file "$f" | grep -q 'Mach-O universal'; then
-        lipo "$f" -thin "$WANT_SLICE" -output "$f.thin" && mv "$f.thin" "$f"
+        mode="$(stat -f '%Lp' "$f")"
+        lipo "$f" -thin "$WANT_SLICE" -output "$f.thin"
+        chmod "$mode" "$f.thin"
+        mv "$f.thin" "$f"
       fi
-    done
+    done < <(find "$APP/Contents" -type f -print0)
   fi
 fi
 
@@ -240,14 +272,15 @@ else
   echo "note: no packaging/macos/com.kullworks.mics.helper.plist yet."
 fi
 # Any extra SMAppService plists the platform work drops in, same home.
-if [[ -d "$ROOT/packaging/macos/LaunchDaemons" ]]; then
+if compgen -G "$ROOT/packaging/macos/LaunchDaemons/*.plist" >/dev/null; then
   mkdir -p "$APP/Contents/Library/LaunchDaemons"
   cp "$ROOT/packaging/macos/LaunchDaemons"/*.plist \
      "$APP/Contents/Library/LaunchDaemons/"
   echo "==> extra SMAppService plists: packaging/macos/LaunchDaemons/"
 fi
-[[ -f "$ENGINE_PLIST" ]] && HAS_AGENT=1
-[[ -f "$PF_SNIPPET" ]] && HAS_PF=1
+if [[ -f "$ENGINE_PLIST" ]]; then HAS_AGENT=1; fi
+if [[ -f "$PF_SNIPPET" ]]; then HAS_PF=1; fi
+UNINSTALL="$ROOT/packaging/macos/uninstall-macos.sh"
 if [[ $HAS_AGENT -eq 0 ]]; then
   echo "note: no packaging/macos/com.kullworks.mics.engine.plist yet;"
   echo "      no engine LaunchAgent is installed by the PKG."
@@ -259,28 +292,60 @@ if [[ $UI_ONLY -eq 0 ]]; then
   echo "==> bundled engine: Contents/MacOS/mics-engine"
 fi
 
-if [[ -n "${MICS_MACOS_SIGN_IDENTITY:-}" ]]; then
-  echo "==> codesign (hardened runtime): $MICS_MACOS_SIGN_IDENTITY"
-  # Sign nested code first, then the bundle. --options runtime is
-  # required for notarization; entitlements are added when the app
-  # needs them. Frameworks arrive signed by Xcode and are not re-signed
-  # here (that would strip their original signature for no gain).
-  if [[ -f "$APP/Contents/MacOS/mics-engine" ]]; then
+# --- Sign inside-out --------------------------------------------------
+# Thinning, the bundled engine, the helper plist and the icon edit
+# all invalidate Xcode's signature. Signing only the outer bundle
+# leaves nested frameworks with broken signatures (codesign --verify
+# --deep and notarization both refuse that), so every nested Mach-O
+# is signed first, deepest path first, then the engine, then the app
+# with its entitlements. Without a Developer ID identity this is
+# ad-hoc ("-"): valid signature, no hardened runtime (library
+# validation would reject ad-hoc frameworks), Gatekeeper still
+# blocks first launch elsewhere.
+SIGN_IDENTITY="${MICS_MACOS_SIGN_IDENTITY:--}"
+ENTITLEMENTS="$ROOT/macos/Runner/Release.entitlements"
+sign_one() {
+  if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --sign - "$1"
+  else
     codesign --force --options runtime --timestamp \
-      --sign "$MICS_MACOS_SIGN_IDENTITY" "$APP/Contents/MacOS/mics-engine"
+      --sign "$SIGN_IDENTITY" "$1"
   fi
-  codesign --force --options runtime --timestamp \
-    --sign "$MICS_MACOS_SIGN_IDENTITY" "$APP"
-  codesign --verify --deep --strict --verbose=2 "$APP"
-else
-  echo "==> UNSIGNED build (MICS_MACOS_SIGN_IDENTITY not set)."
-  echo "    Gatekeeper will block first launch on other Macs; this artifact"
-  echo "    is for local testing only. See docs/PLATFORM-PARITY.md."
+}
+echo "==> codesign inside-out (identity: $SIGN_IDENTITY)"
+while IFS= read -r -d '' f; do
+  # Skip the main executable and the engine; they are signed last /
+  # explicitly below. Framework bundle dirs are signed as bundles.
+  [[ "$f" == "$UI_EXE" ]] && continue
+  [[ "$f" == "$APP/Contents/MacOS/mics-engine" ]] && continue
+  if file "$f" | grep -q 'Mach-O'; then
+    sign_one "$f"
+  fi
+done < <(find "$APP/Contents" -depth -type f -print0)
+# Framework/app-extension bundles after their contents.
+while IFS= read -r -d '' bundle; do
+  sign_one "$bundle"
+done < <(find "$APP/Contents" -depth \( -name '*.framework' -o -name '*.appex' \) -type d -print0)
+if [[ -f "$APP/Contents/MacOS/mics-engine" ]]; then
+  sign_one "$APP/Contents/MacOS/mics-engine"
 fi
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP"
+  echo "==> AD-HOC signed (no Developer ID). Gatekeeper will block"
+  echo "    first launch on other Macs and the SMAppService helper"
+  echo "    will not register; this artifact is for local testing."
+  echo "    See docs/PLATFORM-PARITY.md."
+else
+  codesign --force --options runtime --timestamp \
+    --entitlements "$ENTITLEMENTS" \
+    --sign "$SIGN_IDENTITY" "$APP"
+fi
+codesign --verify --deep --strict --verbose=2 "$APP"
+echo "==> app slices: $(lipo -archs "$UI_EXE")"
 
 BASE="MICS-$VERSION-macos-$ARCH"
-[[ $UI_ONLY -eq 1 ]] && BASE="$BASE-ui-only"
-PRODUCED=""
+if [[ $UI_ONLY -eq 1 ]]; then BASE="$BASE-ui-only"; fi
+PRODUCED=()
 
 if [[ $WANT_DMG -eq 1 ]]; then
   DMG="$DIST/$BASE.dmg"
@@ -291,86 +356,118 @@ if [[ $WANT_DMG -eq 1 ]]; then
   # Beside the .app for manual install (the PKG does this properly):
   # the engine LaunchAgent and the pf anchor snippet. The helper
   # daemon plist is already inside the .app for SMAppService.
-  [[ $HAS_AGENT -eq 1 ]] && cp "$ENGINE_PLIST" "$DMG_ROOT/"
-  [[ $HAS_PF -eq 1 ]] && cp "$PF_SNIPPET" "$DMG_ROOT/"
-  true
+  if [[ $HAS_AGENT -eq 1 ]]; then cp "$ENGINE_PLIST" "$DMG_ROOT/"; fi
+  if [[ $HAS_PF -eq 1 ]]; then cp "$PF_SNIPPET" "$DMG_ROOT/"; fi
+  if [[ -f "$UNINSTALL" ]]; then cp "$UNINSTALL" "$DMG_ROOT/"; fi
   rm -f "$DMG"
   echo "==> hdiutil create $DMG"
   hdiutil create -volname "MICS $VERSION" -srcfolder "$DMG_ROOT" \
     -ov -format UDZO "$DMG"
-  PRODUCED="$PRODUCED $DMG"
+  if [[ "$SIGN_IDENTITY" != "-" ]]; then
+    codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+  fi
+  PRODUCED+=("$DMG")
 fi
 
 if [[ $WANT_PKG -eq 1 ]]; then
   PKG="$DIST/$BASE.pkg"
   rm -f "$PKG"
-  if [[ $HAS_AGENT -eq 1 || $HAS_PF -eq 1 ]]; then
-    # Component package over a root staging tree: the .app in
-    # /Applications, the engine agent in /Library/LaunchAgents, and a
-    # postinstall that references the pf anchor (backup + idempotent
-    # append + reload; never pfctl -e). The helper daemon is NOT
-    # installed here: it registers via SMAppService from inside the
-    # signed app, with user approval. productbuild wraps (and signs,
-    # when an installer identity is configured).
-    PKG_ROOT="$STAGE/pkgroot"
-    SCRIPTS="$STAGE/pkgscripts"
-    mkdir -p "$PKG_ROOT/Applications" "$SCRIPTS"
-    cp -R "$APP" "$PKG_ROOT/Applications/"
-    if [[ $HAS_AGENT -eq 1 ]]; then
-      mkdir -p "$PKG_ROOT/Library/LaunchAgents"
-      cp "$ENGINE_PLIST" "$PKG_ROOT/Library/LaunchAgents/"
-    fi
-    if [[ $HAS_PF -eq 1 ]]; then
-      mkdir -p "$PKG_ROOT/Library/Application Support/MICS"
-      cp "$PF_SNIPPET" "$PKG_ROOT/Library/Application Support/MICS/pf.conf.snippet"
-    fi
-    cat > "$SCRIPTS/postinstall" <<'EOF'
+  # Component package over a root staging tree: the .app in
+  # /Applications, the engine agent in /Library/LaunchAgents (all
+  # users, bootstrapped for the console user by postinstall), and
+  # /Library/Application Support/MICS/ carrying the pf snippet + the
+  # uninstaller. The helper daemon is NOT installed here: it
+  # registers via SMAppService from inside the signed app, with user
+  # approval (postinstall only kickstarts an already-registered one
+  # so an upgrade picks up the new binary). productbuild wraps (and
+  # signs, when an installer identity is configured).
+  PKG_ROOT="$STAGE/pkgroot"
+  SCRIPTS="$STAGE/pkgscripts"
+  mkdir -p "$PKG_ROOT/Applications" "$SCRIPTS" \
+    "$PKG_ROOT/Library/Application Support/MICS"
+  cp -R "$APP" "$PKG_ROOT/Applications/"
+  if [[ $HAS_AGENT -eq 1 ]]; then
+    mkdir -p "$PKG_ROOT/Library/LaunchAgents"
+    cp "$ENGINE_PLIST" "$PKG_ROOT/Library/LaunchAgents/"
+    chmod 644 "$PKG_ROOT/Library/LaunchAgents/com.kullworks.mics.engine.plist"
+  fi
+  if [[ $HAS_PF -eq 1 ]]; then
+    cp "$PF_SNIPPET" "$PKG_ROOT/Library/Application Support/MICS/pf.conf.snippet"
+  fi
+  if [[ -f "$UNINSTALL" ]]; then
+    cp "$UNINSTALL" "$PKG_ROOT/Library/Application Support/MICS/uninstall-macos.sh"
+    chmod 755 "$PKG_ROOT/Library/Application Support/MICS/uninstall-macos.sh"
+  fi
+  cat > "$SCRIPTS/postinstall" <<'EOF'
 #!/bin/sh
-# Reference the MICS pf anchor so pf evaluates it. Failure here must
-# not fail the install: the helper refuses to load rules into an
-# unreferenced anchor and says so, which is the honest state.
-SNIPPET="/Library/Application Support/MICS/pf.conf.snippet"
-if [ -f "$SNIPPET" ] && ! grep -q "com.kullworks.mics" /etc/pf.conf 2>/dev/null; then
-  cp /etc/pf.conf /etc/pf.conf.mics-bak 2>/dev/null || true
+# MICS postinstall. Every step is best-effort and idempotent: a
+# failure here must not fail the install, because the helper/UI
+# report the resulting state honestly (unreferenced anchor, helper
+# not registered, engine not running) instead of hiding it.
+SUPPORT="/Library/Application Support/MICS"
+mkdir -p "$SUPPORT"
+
+# The pf anchor file must exist before pf.conf references it:
+# `load anchor ... from "<file>"` with a missing file makes the
+# whole pf.conf load fail, at boot included.
+mkdir -p /etc/pf.anchors
+if [ ! -f /etc/pf.anchors/com.kullworks.mics ]; then
+  printf '# MICS-owned pf anchor — regenerated by the privileged helper.\n' \
+    > /etc/pf.anchors/com.kullworks.mics
+  chmod 644 /etc/pf.anchors/com.kullworks.mics
+fi
+
+# Reference the anchor so pf evaluates it (backup once, append once,
+# validate before reload). pf itself is not enabled here (no
+# pfctl -e): that is the user's explicit decision, and the helper
+# refuses to load rules while pf is disabled rather than pretend.
+SNIPPET="$SUPPORT/pf.conf.snippet"
+if [ -f "$SNIPPET" ] && ! grep -q '^anchor "com.kullworks.mics"' /etc/pf.conf 2>/dev/null; then
+  [ -f /etc/pf.conf.mics-bak ] || cp /etc/pf.conf /etc/pf.conf.mics-bak 2>/dev/null || true
   cat "$SNIPPET" >> /etc/pf.conf 2>/dev/null || true
+fi
+if pfctl -nf /etc/pf.conf 2>/dev/null; then
   pfctl -f /etc/pf.conf 2>/dev/null || true
 fi
-# NOTE: pf itself is not enabled here (no pfctl -e). That is the
-# user's explicit decision; see packaging/macos/README.md.
+
+# Record which account the helper may take mutations from (the
+# console user who installed). The helper checks peer uid against
+# this record; see engine/src/platform/unix/helper.rs.
+CONSOLE_USER="$(stat -f '%Su' /dev/console 2>/dev/null || true)"
+CONSOLE_UID=""
+[ -n "$CONSOLE_USER" ] && CONSOLE_UID="$(id -u "$CONSOLE_USER" 2>/dev/null || true)"
+if [ -n "$CONSOLE_UID" ] && [ "$CONSOLE_UID" != "0" ]; then
+  printf '%s\n' "$CONSOLE_UID" > "$SUPPORT/helper-authorized-uid"
+  chmod 644 "$SUPPORT/helper-authorized-uid"
+fi
+
+# Start the engine agent now instead of at next login, and restart
+# an already-registered helper so an upgrade runs the new binary.
+if [ -n "$CONSOLE_UID" ] && [ -f /Library/LaunchAgents/com.kullworks.mics.engine.plist ]; then
+  launchctl bootout "gui/$CONSOLE_UID/com.kullworks.mics.engine" 2>/dev/null || true
+  launchctl bootstrap "gui/$CONSOLE_UID" \
+    /Library/LaunchAgents/com.kullworks.mics.engine.plist 2>/dev/null || true
+fi
+launchctl kickstart -k system/com.kullworks.mics.helper 2>/dev/null || true
 exit 0
 EOF
-    chmod +x "$SCRIPTS/postinstall"
-    COMPONENT="$STAGE/mics-component.pkg"
-    pkgbuild --root "$PKG_ROOT" --scripts "$SCRIPTS" \
-      --identifier com.kullworks.mics --version "$VERSION" "$COMPONENT"
-    if [[ -n "${MICS_MACOS_INSTALLER_IDENTITY:-}" ]]; then
-      productbuild --package "$COMPONENT" \
-        --sign "$MICS_MACOS_INSTALLER_IDENTITY" "$PKG"
-    else
-      productbuild --package "$COMPONENT" "$PKG"
-    fi
+  chmod +x "$SCRIPTS/postinstall"
+  COMPONENT="$STAGE/mics-component.pkg"
+  pkgbuild --root "$PKG_ROOT" --scripts "$SCRIPTS" \
+    --ownership recommended \
+    --identifier com.kullworks.mics --version "$VERSION" "$COMPONENT"
+  if [[ -n "${MICS_MACOS_INSTALLER_IDENTITY:-}" ]]; then
+    productbuild --package "$COMPONENT" \
+      --sign "$MICS_MACOS_INSTALLER_IDENTITY" "$PKG"
   else
-    echo "==> pkgbuild $PKG"
-    # Unsigned component package. A distributable PKG additionally
-    # needs a "Developer ID Installer" identity + notarization;
-    # documented in docs/PLATFORM-PARITY.md, not guessed here. When
-    # the identity IS configured, productbuild signs the wrapper.
-    COMPONENT="$STAGE/mics-component.pkg"
-    pkgbuild --component "$APP" --install-location /Applications \
-      --identifier com.kullworks.mics --version "$VERSION" "$COMPONENT"
-    if [[ -n "${MICS_MACOS_INSTALLER_IDENTITY:-}" ]]; then
-      productbuild --package "$COMPONENT" \
-        --sign "$MICS_MACOS_INSTALLER_IDENTITY" "$PKG"
-    else
-      productbuild --package "$COMPONENT" "$PKG"
-    fi
+    productbuild --package "$COMPONENT" "$PKG"
   fi
-  PRODUCED="$PRODUCED $PKG"
+  PRODUCED+=("$PKG")
 fi
 
 SUMS="$DIST/SHA256SUMS-macos-$ARCH.txt"
 : > "$SUMS"
-for f in $PRODUCED; do
+for f in "${PRODUCED[@]}"; do
   (cd "$DIST" && shasum -a 256 "$(basename "$f")") >> "$SUMS"
 done
 echo "==> checksums: $SUMS"

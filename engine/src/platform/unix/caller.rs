@@ -314,7 +314,15 @@ pub fn installer_account() -> Option<String> {
     if !directory.exists() {
         return None;
     }
-    owner_sid(&directory).ok()
+    // A root-owned machine directory is the packaged install
+    // (StateDirectory=mics): root is not "the installer account" a
+    // user engine must match — the `mics` group gate on the helper
+    // socket is the record of who may drive it. Only a user-owned
+    // machine directory (portable/dev install) names one account.
+    match owner_sid(&directory).ok() {
+        Some(owner) if owner != "uid:0" => Some(owner),
+        _ => None,
+    }
 }
 
 fn same_path(left: &Path, right: &Path) -> bool {

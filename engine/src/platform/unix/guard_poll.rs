@@ -275,6 +275,12 @@ pub fn tree_pids(snapshot: &[ProcessInfo], root: u32) -> Result<Vec<u32>> {
             stack.extend(kids.iter().copied());
         }
     }
+    // The tree must not contain init or the engine itself (killing
+    // an ancestor of the engine would otherwise take the guard down
+    // with the target).
+    if order.iter().any(|pid| *pid <= 1 || *pid == std::process::id()) {
+        bail!("refusing to terminate a tree containing init or the engine itself");
+    }
     order.reverse(); // children first
     Ok(order)
 }

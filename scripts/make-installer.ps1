@@ -50,6 +50,11 @@ param(
   # compiles - it names the output, records the arch, and is checked against the
   # package's own binaries before anything is wrapped.
   [ValidateSet("x64", "arm64")][string]$Arch = "x64",
+  # Sign the setup exe with the release identity (scripts/signing-identity.ps1).
+  # The portable binaries were signed and the installer wrapping them was
+  # not, so the file a user actually downloads and elevates was the one
+  # Windows could not name a publisher for.
+  [switch]$Sign,
   [switch]$TestUser
 )
 
@@ -64,7 +69,12 @@ if (-not $Version) {
     throw "cannot read the version from engine\Cargo.toml - pass -Version"
   }
 }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') {
+  Write-Output "RESULT: FAIL - -Version '$Version' is not a three-part release version"
+  exit 1
+}
 if (-not $PackageDir) { $PackageDir = Join-Path $root "dist\MICS-portable" }
+$PackageDir = [IO.Path]::GetFullPath($PackageDir)
 if (-not (Test-Path $PackageDir)) {
   Write-Output "RESULT: FAIL - no package at $PackageDir"
   Write-Output "  run scripts\make-release.ps1 first (it builds and checks the folder)"
@@ -74,6 +84,11 @@ if (-not $Out) {
   $name = if ($TestUser) { "MICS-setup-$Version-$Arch-test.exe" } else { "MICS-setup-$Version-$Arch.exe" }
   $Out = Join-Path $root ("dist\" + $name)
 }
+$Out = [IO.Path]::GetFullPath($Out)
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
+# A stale setup from an earlier run must never be mistaken for this run's
+# output if makensis fails or writes nothing.
+if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Force }
 if (-not $Makensis) {
   $candidates = @()
   $onPath = Get-Command makensis.exe -ErrorAction SilentlyContinue
@@ -139,7 +154,7 @@ if ($TestUser) { $defines += "/DTESTUSER" }
 if ($HelperServiceKey) { $defines += "/DHELPER_SVC_KEY=$HelperServiceKey" }
 
 Write-Host "compiling $nsi with $Makensis ..."
-$log = Join-Path $env:TEMP "mics-nsis.log"
+$log = Join-Path $env:TEMP ("mics-nsis-" + [guid]::NewGuid().ToString("N") + ".log")
 & $Makensis /V2 /NOCD @defines $nsi 2>&1 | Tee-Object -FilePath $log | Out-Null
 $nsisExit = $LASTEXITCODE
 if ($nsisExit -ne 0 -or -not (Test-Path $Out)) {
@@ -148,6 +163,10 @@ if ($nsisExit -ne 0 -or -not (Test-Path $Out)) {
   exit 1
 }
 
+if ($Sign) {
+  . (Join-Path $PSScriptRoot "signing-identity.ps1")
+  Invoke-MicsSignFiles -Files @($Out) -ScriptRoot $PSScriptRoot
+}
 $hash = (Get-FileHash $Out -Algorithm SHA256).Hash
 $size = (Get-Item $Out).Length
 Write-Output ""

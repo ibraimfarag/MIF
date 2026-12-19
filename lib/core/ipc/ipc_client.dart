@@ -92,13 +92,21 @@ class EngineIpc {
   }
 
   /// Locates the engine executable: explicit env override, side-by-side with
-  /// the app binary (packaged layout), then the dev repo layout.
+  /// the app binary (packaged layout), then the dev repo layout. The
+  /// file name is per-platform: `mics-engine.exe` on Windows,
+  /// `mics-engine` on macOS/Linux — looking for the .exe on Linux
+  /// made every UI-spawned start report "engine missing".
   String resolveEnginePath() {
     final env = Platform.environment['MICS_ENGINE_PATH'];
     if (env != null && File(env).existsSync()) return env;
 
     final exeDir = File(Platform.resolvedExecutable).parent;
-    final beside = exeDir.uri.resolve('mics-engine.exe').toFilePath();
+    // The packaged engine sits beside the UI binary on every platform
+    // (Contents/MacOS/mics-engine in the .app); only Windows carries
+    // the .exe suffix. Looking for mics-engine.exe on macOS/Linux made
+    // a bundled engine unfindable and the UI reported it missing.
+    final engineName = Platform.isWindows ? 'mics-engine.exe' : 'mics-engine';
+    final beside = exeDir.uri.resolve(engineName).toFilePath();
     if (File(beside).existsSync()) return beside;
 
     // Dev layout: walk up from the app binary to the repo root and try
@@ -106,7 +114,7 @@ class EngineIpc {
     var dir = exeDir.parent;
     for (var i = 0; i < 6; i++) {
       final candidate =
-          dir.uri.resolve('engine/target/release/mics-engine.exe').toFilePath();
+          dir.uri.resolve('engine/target/release/$engineName').toFilePath();
       if (File(candidate).existsSync()) return candidate;
       final parent = dir.parent;
       if (parent.path == dir.path) break;
@@ -236,7 +244,7 @@ class EngineIpc {
     //    exits immediately, and `status.pid` below decides who owns the pipe.
     final path = resolveEnginePath();
     if (!File(path).existsSync()) {
-      _lastFailure = 'mics-engine.exe is not at $path';
+      _lastFailure = 'the engine binary is not at $path';
       _setState(EngineState.engineMissing);
       return false;
     }
@@ -547,7 +555,7 @@ enum EngineFailureKind {
   /// The engine ran but its data directory is not writable.
   dataDirUnwritable,
 
-  /// No `mics-engine.exe` where the app expects it.
+  /// No engine binary where the app expects it.
   engineMissing,
 
   /// The process could not be created at all.

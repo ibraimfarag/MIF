@@ -93,6 +93,13 @@ if [[ -z "$VERSION" ]]; then
   echo "error: could not read version from pubspec.yaml; set MICS_VERSION." >&2
   exit 1
 fi
+# The version lands in the DEB control file, the RPM spec and file
+# names; anything but a plain dotted number is refused rather than
+# escaped three different ways.
+if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+  echo "error: version '$VERSION' is not a plain dotted number." >&2
+  exit 1
+fi
 HOST_ARCH="$(uname -m)" # x86_64 or aarch64
 case "$HOST_ARCH" in
   x86_64)  ARCH=x64;   DEB_ARCH=amd64; RPM_ARCH=x86_64 ;;
@@ -114,18 +121,16 @@ fi
 
 BUNDLE="$ROOT/build/linux/$ARCH/release/bundle"
 if [[ ! -d "$BUNDLE" ]]; then
-  # Flutter names the dir by target arch; fall back to any release bundle.
-  FOUND="$(find build/linux -maxdepth 4 -type d -name bundle | head -n1 || true)"
-  BUNDLE="${FOUND:+$ROOT/$FOUND}"
-fi
-if [[ -z "${BUNDLE:-}" || ! -d "$BUNDLE" ]]; then
-  echo "error: no Linux bundle under build/linux/*/release/bundle." >&2
+  # No fallback to another arch's bundle: packaging an arm64 bundle
+  # under an x64 name is exactly the mislabelling this script refuses.
+  echo "error: no Linux bundle at build/linux/$ARCH/release/bundle." >&2
   echo "       Run without --skip-build, or check that linux/ exists" >&2
   echo "       (flutter create --platforms=linux .)." >&2
   exit 1
 fi
 # The UI executable is the bundle's namesake binary (mics_app by default).
-UI_BIN="$(find "$BUNDLE" -maxdepth 1 -type f -perm -u+x | head -n1)"
+UI_BIN="$BUNDLE/mics_app"
+[[ -x "$UI_BIN" ]] || UI_BIN="$(find "$BUNDLE" -maxdepth 1 -type f -perm -u+x | head -n1)"
 if [[ -z "$UI_BIN" ]]; then
   echo "error: no executable found in $BUNDLE" >&2
   exit 1
@@ -140,6 +145,31 @@ if [[ $UI_ONLY -eq 0 && ! -f "$ENGINE_BIN" ]]; then
   echo "       MICS_ENGINE_BIN, or pass --ui-only for a UI preview." >&2
   exit 1
 fi
+
+# Both binaries must be ELF for this host arch. A prebuilt engine of
+# the wrong arch (or a Windows .exe) would otherwise package cleanly
+# and fail only on the user's machine. e_machine is the u16 at
+# offset 18: 62 = x86_64, 183 = aarch64.
+elf_machine() {
+  local magic machine
+  magic="$(od -An -tx1 -N4 "$1" 2>/dev/null | tr -d ' \n')"
+  [[ "$magic" == "7f454c46" ]] || { echo "not-elf"; return; }
+  machine="$(od -An -tu2 -j18 -N2 "$1" 2>/dev/null | tr -d ' \n')"
+  echo "$machine"
+}
+case "$HOST_ARCH" in
+  x86_64) WANT_MACHINE=62 ;;
+  aarch64) WANT_MACHINE=183 ;;
+esac
+for bin in "$UI_BIN" ${ENGINE_BIN:+"$ENGINE_BIN"}; do
+  [[ $UI_ONLY -eq 1 && "$bin" == "$ENGINE_BIN" ]] && continue
+  [[ -f "$bin" ]] || continue
+  got="$(elf_machine "$bin")"
+  if [[ "$got" != "$WANT_MACHINE" ]]; then
+    echo "error: $bin is not a $HOST_ARCH ELF binary (e_machine=$got)." >&2
+    exit 1
+  fi
+done
 
 # Stage a payload tree shared by all formats:
 #   usr/lib/mics/…        UI bundle + mics-engine
@@ -238,6 +268,23 @@ if [[ $WANT_TAR -eq 1 ]]; then
   mkdir -p "$TAR_ROOT/MICS/share/applications" "$TAR_ROOT/MICS/share/icons"
   cp "$PAYLOAD/usr/share/applications/mics.desktop" "$TAR_ROOT/MICS/share/applications/"
   cp -R "$PAYLOAD/usr/share/icons"/. "$TAR_ROOT/MICS/share/icons/" 2>/dev/null || true
+  # The tarball cannot install the root helper; it carries the
+  # packaging files and says so, instead of looking like a full
+  # install that protects nothing.
+  mkdir -p "$TAR_ROOT/MICS/packaging/linux"
+  cp -R "$ROOT/packaging/linux"/. "$TAR_ROOT/MICS/packaging/linux/" 2>/dev/null || true
+  cat > "$TAR_ROOT/MICS/mics" <<EOF
+#!/bin/sh
+exec "\$(dirname "\$(readlink -f "\$0")")/$UI_NAME" "\$@"
+EOF
+  chmod +x "$TAR_ROOT/MICS/mics"
+  cat > "$TAR_ROOT/MICS/README-linux.txt" <<'EOF'
+MICS portable tarball: run ./mics. The engine beside the UI serves
+the app; the privileged helper (firewall/hosts/hardening
+enforcement) is NOT installed by this tarball. Install the DEB/RPM
+package for enforcement, or install packaging/linux/ by hand
+(see packaging/linux/README.md).
+EOF
   [[ -f "$ROOT/LICENSE" ]] && cp "$ROOT/LICENSE" "$TAR_ROOT/MICS/"
   OUT="$DIST/$BASE-portable.tar.gz"
   echo "==> tar $OUT"
@@ -251,6 +298,12 @@ if [[ $WANT_APPIMAGE -eq 1 ]]; then
     APPDIR="$STAGE/MICS.AppDir"
     mkdir -p "$APPDIR"
     cp -R "$PAYLOAD"/. "$APPDIR/"
+    # An AppImage cannot install units/polkit/autostart; carrying
+    # them inside only implies it did. The helper is DEB/RPM-only
+    # and the app says so when it is unreachable.
+    rm -rf "$APPDIR/etc" "$APPDIR/usr/lib/systemd" \
+           "$APPDIR/usr/share/polkit-1" "$APPDIR/usr/lib/sysusers.d" \
+           "$APPDIR/usr/lib/tmpfiles.d" "$APPDIR/usr/bin"
     # AppImage layout: AppRun + desktop file + icon at the AppDir root.
     cat > "$APPDIR/AppRun" <<EOF
 #!/bin/sh
@@ -294,7 +347,7 @@ Section: admin
 Priority: optional
 Architecture: $DEB_ARCH
 Maintainer: KullWorks
-Depends: libgtk-3-0, libblkid1, liblzma5, libayatana-appindicator3-1, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0
+Depends: libgtk-3-0, libblkid1, liblzma5, libayatana-appindicator3-1, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libssl3, nftables, polkitd | policykit-1, systemd
 Description: MICS - Machine Intel Cyber Security
  Posture, triage and response desktop app. Linux build: audit and
  detection collectors; firewall enforcement needs the privileged
@@ -313,25 +366,52 @@ if [ "$1" = "configure" ]; then
     systemctl restart mics-helper.service || true
     systemctl --global enable mics-engine.service || true
   fi
-  echo "MICS: add your user to the mics group to reach the helper:"
-  echo "  sudo usermod -aG mics \$USER   (then log in again)"
+  # The user who ran sudo apt joins the helper group now; anyone
+  # else is told how. Never guess a user when SUDO_USER is absent.
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    usermod -aG mics "$SUDO_USER" 2>/dev/null || true
+    echo "MICS: $SUDO_USER added to the mics group (log in again to use the helper)."
+  else
+    echo "MICS: add your user to the mics group to reach the helper:"
+    echo "  sudo usermod -aG mics \$USER   (then log in again)"
+  fi
 fi
 exit 0
 EOF
       cat > "$DEB_ROOT/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
-if { [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; } \
-   && command -v systemctl >/dev/null 2>&1; then
-  systemctl stop mics-helper.service || true
-  systemctl disable mics-helper.service || true
-  systemctl --global disable mics-engine.service || true
+if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
+  # Enforcement outlives the UI by design; uninstall must lift it or
+  # blocks stay with nothing left to remove them. Only MICS-owned
+  # objects: the inet mics table, the marked hosts section, the
+  # hardening drop-ins and the persisted firewall state.
+  nft delete table inet mics 2>/dev/null || true
+  if [ -f /etc/hosts ]; then
+    awk '/^# BEGIN MICS-IDS/{skip=1} !skip{print} /^# END MICS-IDS/{skip=0}' \
+      /etc/hosts > /etc/hosts.mics-uninstall 2>/dev/null \
+      && cat /etc/hosts.mics-uninstall > /etc/hosts \
+      && rm -f /etc/hosts.mics-uninstall || true
+  fi
+  rm -f /etc/ssh/sshd_config.d/01-mics.conf \
+        /etc/ssh/sshd_config.d/99-mics.conf \
+        /etc/sysctl.d/99-mics.conf \
+        /var/lib/mics/firewall-state.json
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl stop mics-helper.service || true
+    systemctl disable mics-helper.service || true
+    systemctl --global disable mics-engine.service || true
+  fi
 fi
 exit 0
 EOF
       cat > "$DEB_ROOT/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 set -e
+if [ "$1" = "purge" ]; then
+  rm -rf /var/lib/mics /run/mics
+  groupdel mics 2>/dev/null || true
+fi
 if command -v systemctl >/dev/null 2>&1; then
   systemctl daemon-reload || true
 fi
@@ -362,6 +442,16 @@ if [[ $WANT_RPM -eq 1 ]]; then
     # drift from what was staged.
     (cd "$PAYLOAD" && find . -type f -o -type l | sed 's|^\.|/|' | sort) \
       > "$STAGE/rpm-files.txt"
+    # Own our directories (else uninstall leaves them behind) and
+    # mark the autostart entry %config so local edits survive.
+    {
+      echo "%dir /usr/lib/mics"
+      echo "%dir /usr/lib/mics/data"
+      echo "%dir /usr/lib/mics/lib"
+      sed 's|^/etc/xdg/autostart/mics.desktop$|%config(noreplace) /etc/xdg/autostart/mics.desktop|' \
+        "$STAGE/rpm-files.txt"
+    } > "$STAGE/rpm-files-final.txt"
+    mv "$STAGE/rpm-files-final.txt" "$STAGE/rpm-files.txt"
     {
       cat <<EOF
 Name: mics
@@ -370,7 +460,7 @@ Release: 1
 Summary: MICS - Machine Intel Cyber Security
 License: GPL-3.0-or-later
 BuildArch: $RPM_ARCH
-Requires: gtk3, libayatana-appindicator-gtk3, gstreamer1, gstreamer1-plugins-base
+Requires: gtk3, libayatana-appindicator-gtk3, gstreamer1, gstreamer1-plugins-base, openssl-libs, nftables, polkit, systemd
 %global __os_install_post %{nil}
 %global _build_id_links none
 
@@ -395,16 +485,38 @@ if command -v systemctl >/dev/null 2>&1; then
   systemctl restart mics-helper.service || true
   systemctl --global enable mics-engine.service || true
 fi
-echo "MICS: add your user to the mics group: sudo usermod -aG mics \$USER (then log in again)"
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+  usermod -aG mics "$SUDO_USER" 2>/dev/null || true
+  echo "MICS: $SUDO_USER added to the mics group (log in again to use the helper)."
+else
+  echo "MICS: add your user to the mics group: sudo usermod -aG mics \$USER (then log in again)"
+fi
 
 %preun
-if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
-  systemctl stop mics-helper.service || true
-  systemctl disable mics-helper.service || true
-  systemctl --global disable mics-engine.service || true
+if [ "$1" -eq 0 ]; then
+  # Lift enforcement before the helper goes (see the DEB prerm).
+  nft delete table inet mics 2>/dev/null || true
+  if [ -f /etc/hosts ]; then
+    awk '/^# BEGIN MICS-IDS/{skip=1} !skip{print} /^# END MICS-IDS/{skip=0}' \
+      /etc/hosts > /etc/hosts.mics-uninstall 2>/dev/null \
+      && cat /etc/hosts.mics-uninstall > /etc/hosts \
+      && rm -f /etc/hosts.mics-uninstall || true
+  fi
+  rm -f /etc/ssh/sshd_config.d/01-mics.conf \
+        /etc/ssh/sshd_config.d/99-mics.conf \
+        /etc/sysctl.d/99-mics.conf \
+        /var/lib/mics/firewall-state.json
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl stop mics-helper.service || true
+    systemctl disable mics-helper.service || true
+    systemctl --global disable mics-engine.service || true
+  fi
 fi
 
 %postun
+if [ "$1" -eq 0 ]; then
+  rm -rf /var/lib/mics /run/mics
+fi
 if command -v systemctl >/dev/null 2>&1; then
   systemctl daemon-reload || true
 fi
@@ -430,10 +542,17 @@ if [[ ${#PRODUCED[@]} -eq 0 ]]; then
 fi
 
 SUMS="$DIST/SHA256SUMS-linux-$ARCH.txt"
-: > "$SUMS"
+# Merge with sums from earlier runs of other formats instead of
+# clobbering them; entries for artifacts produced now are replaced.
 for f in "${PRODUCED[@]}"; do
-  (cd "$DIST" && sha256sum "$(basename "$f")") >> "$SUMS"
+  name="$(basename "$f")"
+  if [[ -f "$SUMS" ]]; then
+    grep -v "  $name\$" "$SUMS" > "$SUMS.tmp" || true
+    mv "$SUMS.tmp" "$SUMS"
+  fi
+  (cd "$DIST" && sha256sum "$name") >> "$SUMS"
 done
+sort -k2 -o "$SUMS" "$SUMS"
 echo "==> checksums: $SUMS"
 cat "$SUMS"
 echo "Done. Artifacts in $DIST (unsigned; see docs/PLATFORM-PARITY.md)"

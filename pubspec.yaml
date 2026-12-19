@@ -76,6 +76,7 @@ flutter:
     - assets/sounds/
     - assets/models/
     - assets/icons/mics.ico
+    - assets/icons/mics.png
 
   fonts:
     - family: Cairo

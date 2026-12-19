@@ -58,7 +58,9 @@ impl ParentWatch {
 }
 
 fn exists(pid: u32) -> bool {
-    if pid == 0 {
+    // pid_t is signed: a huge --parent value would cast negative and
+    // kill(-1, 0) probes every process instead of one app.
+    if pid == 0 || pid > i32::MAX as u32 {
         return false;
     }
     // SAFETY: signal 0 only probes existence/permission.

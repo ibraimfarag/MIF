@@ -79,8 +79,13 @@ pub fn status() -> Result<IdsStatus> {
     let content = std::fs::read_to_string(hosts_path()).unwrap_or_default();
     let blocked = managed_section(&content)
         .lines()
-        .filter_map(|l| l.split_whitespace().nth(1))
-        .map(String::from)
+        .filter_map(|l| {
+            let mut parts = l.split_whitespace();
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some("0.0.0.0"), Some(domain), None) => Some(domain.to_string()),
+                _ => None,
+            }
+        })
         .collect();
     Ok(IdsStatus {
         blocked_domains: blocked,
@@ -151,10 +156,7 @@ fn marked_section(body: &str) -> String {
 /// Adds domains to the DNS blocklist (idempotent).
 pub fn add_domains(domains: &[String]) -> Result<usize> {
     let content = std::fs::read_to_string(hosts_path()).unwrap_or_default();
-    let mut existing: Vec<String> = managed_section(&content)
-        .lines()
-        .filter_map(|l| l.split_whitespace().nth(1).map(String::from))
-        .collect();
+    let mut existing: Vec<String> = status()?.blocked_domains;
     let mut added = 0;
     let mut lines = String::new();
     for d in domains {

@@ -15,12 +15,12 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 | JSON-RPC methods | 75 rows in `qa/methods.json` | 75 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
 | Contract cases | 74 declared in the registry, 17 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
 | Screens | 14 screens, 1 surface and the shell | every screen swept, `qa/ui/ledger.json` agrees | `test/ui_screens_test.dart` |
-| Controls | 145 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
+| Controls | 147 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
 | Languages | 2 languages, 40 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
 | Dart tests | 43 files | 248 declared cases (a floor: loops add more at run time) | `flutter.test` step |
-| Engine tests | 30 modules | 234 declared cases | `engine.test` step |
+| Engine tests | 48 modules | 305 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
 
@@ -141,13 +141,13 @@ Each of these is a recorded decision, not a gap: the class decides what the harn
 | `update.download` | `network` | downloads the configured update manifest |
 | `vuln.scan.start` | `network` | starts a durable job that queries NVD |
 
-## The screens: 14 screens and the shell, 145 controls
+## The screens: 14 screens and the shell, 147 controls
 
 The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with `qa/ui/ledger.json`. The ledger is a ratchet in both directions.
 
 - `screens.audit` - 4 controls
 - `screens.canaries` - 6 controls
-- `screens.dashboard` - 17 controls
+- `screens.dashboard` - 19 controls
 - `screens.guard` - 3 controls
 - `screens.hardening` - 3 controls
 - `screens.ids` - 5 controls
@@ -276,7 +276,25 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/lifecycle.rs` | 4 |
 | `engine/src/notify/alert.rs` | 13 |
 | `engine/src/notify/sound.rs` | 3 |
+| `engine/src/notify/sound_unix.rs` | 2 |
 | `engine/src/notify/toast.rs` | 6 |
+| `engine/src/platform/unix/caller.rs` | 4 |
+| `engine/src/platform/unix/firewall.rs` | 14 |
+| `engine/src/platform/unix/guard_poll.rs` | 6 |
+| `engine/src/platform/unix/hardening.rs` | 7 |
+| `engine/src/platform/unix/helper.rs` | 5 |
+| `engine/src/platform/unix/hosts.rs` | 6 |
+| `engine/src/platform/unix/integrity.rs` | 1 |
+| `engine/src/platform/unix/keystore.rs` | 1 |
+| `engine/src/platform/unix/mod.rs` | 8 |
+| `engine/src/platform/unix/parent.rs` | 2 |
+| `engine/src/platform/unix/pids.rs` | 1 |
+| `engine/src/platform/unix/pipe.rs` | 2 |
+| `engine/src/platform/unix/process.rs` | 2 |
+| `engine/src/platform/unix/service.rs` | 4 |
+| `engine/src/platform/unix/signature.rs` | 2 |
+| `engine/src/platform/unix/single_instance.rs` | 1 |
+| `engine/src/platform/unix/timing.rs` | 1 |
 | `engine/src/platform/windows/caller.rs` | 11 |
 | `engine/src/platform/windows/conns.rs` | 6 |
 | `engine/src/platform/windows/integrity.rs` | 2 |
@@ -293,9 +311,9 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/selfcheck.rs` | 10 |
 | `engine/src/settings.rs` | 10 |
 | `engine/src/tests.rs` | 61 |
-| `engine/src/update.rs` | 5 |
+| `engine/src/update.rs` | 7 |
 | `engine/src/watchdog.rs` | 5 |
-| **total** | **234** in 30 modules |
+| **total** | **305** in 48 modules |
 
 ## What runs where
 

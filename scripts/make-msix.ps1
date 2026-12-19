@@ -101,10 +101,22 @@ if ($StoreConfig) {
 function Find-SdkTool([string]$name) {
     $root = "C:\Program Files (x86)\Windows Kits\10\bin"
     if (-not (Test-Path $root)) { return $null }
-    return Get-ChildItem $root -Recurse -Filter $name -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match '\\x64\\' } |
-        Sort-Object FullName -Descending |
-        Select-Object -First 1
+    # Prefer the host architecture's tool: an ARM64 runner's SDK may carry
+    # only arm64 tools, and hard-coding x64 made packing there depend on
+    # emulation existing.
+    $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+    $tools = @(Get-ChildItem $root -Recurse -Filter $name -File -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending)
+    $tool = $tools | Where-Object { $_.FullName -match "\\$hostArch\\" } | Select-Object -First 1
+    if (-not $tool) { $tool = $tools | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1 }
+    return $tool
+}
+
+function ConvertTo-XmlText([string]$value) {
+    # Manifest tokens land in attributes and element text. A publisher or
+    # description carrying & or a quote used to produce invalid XML (or,
+    # crafted, extra manifest elements); escape instead of trusting input.
+    return [System.Security.SecurityElement]::Escape($value)
 }
 
 # --- inputs -------------------------------------------------------------------
@@ -136,7 +148,13 @@ function Get-PeMachine([string]$path) {
     return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
 }
 $expectedMachine = if ($Arch -eq "arm64") { 0xAA64 } else { 0x8664 }
-foreach ($exe in @("mics_app.exe", "mics-engine.exe")) {
+# Every PE in the package root, not only the two executables: a stray x64
+# flutter_windows.dll beside ARM64 executables packs fine and then fails
+# to load on the user's machine.
+$payloadPes = @(Get-ChildItem -LiteralPath $Source -File |
+    Where-Object { $_.Extension -in @(".exe", ".dll") } |
+    ForEach-Object { $_.Name })
+foreach ($exe in $payloadPes) {
     $machine = Get-PeMachine (Join-Path $Source $exe)
     if ($machine -ne $expectedMachine) {
         $actual = switch ($machine) { 0x8664 { "x64" } 0xAA64 { "arm64" } default { "0x{0:X4}" -f $machine } }
@@ -176,7 +194,21 @@ $stage = if ($StageDir) { [IO.Path]::GetFullPath($StageDir) } elseif ($Arch -eq 
 # The stage directory is deleted and recreated, so refuse anything that is not a
 # scratch path: the repository, its parent, a drive root, or the source itself.
 foreach ($forbidden in @($repo, (Split-Path $repo -Parent), [IO.Path]::GetPathRoot($repo), $Source)) {
-    if ($stage.TrimEnd('\') -eq ([IO.Path]::GetFullPath($forbidden)).TrimEnd('\')) { throw "Refusing to use '$stage' as the stage directory - it is not a scratch path" }
+    $bad = ([IO.Path]::GetFullPath($forbidden)).TrimEnd('\')
+    $stageFull = $stage.TrimEnd('\')
+    # Equality is not enough: a stage that contains the source (or the
+    # repo), or sits inside it, is deleted recursively below either way.
+    if ($stageFull -eq $bad -or $bad.StartsWith($stageFull + '\', [StringComparison]::OrdinalIgnoreCase) -or
+        ($stageFull.StartsWith($bad + '\', [StringComparison]::OrdinalIgnoreCase) -and $bad -eq $Source.TrimEnd('\'))) {
+        throw "Refusing to use '$stage' as the stage directory - it is not a scratch path"
+    }
+}
+if ((Test-Path -LiteralPath $stage) -and ((Get-Item -LiteralPath $stage -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw "Refusing to use '$stage' as the stage directory - it is a reparse point"
+}
+if ($Out.TrimEnd('\').StartsWith($stage.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or
+    $Out.TrimEnd('\').StartsWith($Source.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Refusing to write the package inside the stage or source directory: $Out"
 }
 if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
@@ -233,7 +265,7 @@ $tokens = [ordered]@{
     "__DESCRIPTION__"             = $Description
     "__ARCH__"                    = $Arch
 }
-foreach ($key in $tokens.Keys) { $manifest = $manifest.Replace($key, $tokens[$key]) }
+foreach ($key in $tokens.Keys) { $manifest = $manifest.Replace($key, (ConvertTo-XmlText $tokens[$key])) }
 if ($manifest -match '__[A-Z][A-Z_]*__') { throw "The manifest still contains an unreplaced token: $($Matches[0])" }
 
 # -ServiceMode None produces the other shape of the same product: a package that

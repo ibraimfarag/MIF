@@ -15,6 +15,12 @@
   <true/>
   <key>KeepAlive</key>
   <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>AssociatedBundleIdentifiers</key>
+  <array>
+    <string>com.kullworks.micsApp</string>
+  </array>
   <key>MachServices</key>
   <dict>
     <key>com.kullworks.mics.helper</key>

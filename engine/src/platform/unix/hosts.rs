@@ -10,10 +10,11 @@
 //!
 //! Unix specifics handled here:
 //!
-//! * The write is atomic (sibling temp + rename) with a
-//!   `hosts.mics-bak` copy of the previous document, and the file mode
-//!   is restored to `0644` (a hosts file only root can read breaks
-//!   every unelevated resolver).
+//! * The write is in place (preserving inode, mode and SELinux
+//!   context, and working on a bind-mounted file) with a
+//!   `hosts.mics-bak` copy of the previous document. The helper
+//!   re-renders only the managed section onto the current file;
+//!   submitted content outside the markers is ignored.
 //! * After the write the OS DNS cache is flushed best-effort
 //!   (`resolvectl flush-caches` on systemd-resolved Linux,
 //!   `dscacheutil -flushcache` + `mDNSResponder` HUP on macOS). A
@@ -41,8 +42,10 @@ pub const MAX_HOSTS_BYTES: usize = 4 * 1024 * 1024;
 /// the Windows IDS code.
 pub fn hosts_path() -> PathBuf {
     std::env::var("MICS_HOSTS_PATH")
+        .ok()
+        .filter(|path| !path.trim().is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/etc/hosts"))
+        .unwrap_or_else(|| PathBuf::from("/etc/hosts"))
 }
 
 /// A hostname that may enter the managed section: dot-separated labels
@@ -67,9 +70,11 @@ pub fn valid_hostname(name: &str) -> bool {
 }
 
 /// Validates a hosts document the helper is asked to write: size cap,
-/// marker present, and every non-comment line is `ip host [host...]`
-/// with valid hostnames. Anything else means the document was not built
-/// by the IDS code path.
+/// exactly one marked section, every non-comment line is
+/// `ip host [host...]` with valid hostnames, and inside the managed
+/// section every entry is exactly `0.0.0.0 <domain>` — the only shape
+/// the IDS code builds. Anything else means the document was not
+/// built by the IDS code path.
 pub fn validate_hosts_document(content: &str) -> Result<()> {
     if content.len() > MAX_HOSTS_BYTES {
         bail!(
@@ -77,11 +82,24 @@ pub fn validate_hosts_document(content: &str) -> Result<()> {
             content.len()
         );
     }
-    if !content.contains(HOSTS_MARKER) {
-        bail!("hosts document does not carry the {HOSTS_MARKER} marker; refusing to write it");
+    if content.matches(MARK_BEGIN).count() != 1 || content.matches(MARK_END).count() != 1 {
+        bail!("hosts document must carry exactly one {MARK_BEGIN} … {MARK_END} section; refusing to write it");
     }
-    for (index, line) in content.lines().enumerate() {
-        let line = line.split('#').next().unwrap_or("").trim();
+    let mut in_section = false;
+    for (index, raw_line) in content.lines().enumerate() {
+        let trimmed = raw_line.trim();
+        if trimmed == MARK_BEGIN {
+            in_section = true;
+            continue;
+        }
+        if trimmed == MARK_END {
+            if !in_section {
+                bail!("hosts line {} ends a MICS-IDS section that never began", index + 1);
+            }
+            in_section = false;
+            continue;
+        }
+        let line = raw_line.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
             continue;
         }
@@ -93,9 +111,11 @@ pub fn validate_hosts_document(content: &str) -> Result<()> {
                 index + 1
             );
         }
-        let mut names = 0;
-        for name in parts {
-            names += 1;
+        let names: Vec<&str> = parts.collect();
+        if names.is_empty() {
+            bail!("hosts line {} has an address but no hostname", index + 1);
+        }
+        for name in &names {
             if !valid_hostname(name) {
                 bail!(
                     "hosts line {} carries an invalid hostname: {name:?}",
@@ -103,9 +123,16 @@ pub fn validate_hosts_document(content: &str) -> Result<()> {
                 );
             }
         }
-        if names == 0 {
-            bail!("hosts line {} has an address but no hostname", index + 1);
+        if in_section && (addr != "0.0.0.0" || names.len() != 1) {
+            bail!(
+                "hosts line {} is inside the MICS-IDS section but is not \
+                 `0.0.0.0 <domain>`: {line:?}",
+                index + 1
+            );
         }
+    }
+    if in_section {
+        bail!("hosts document ends inside the MICS-IDS section; refusing to write it");
     }
     Ok(())
 }
@@ -114,8 +141,13 @@ pub fn validate_hosts_document(content: &str) -> Result<()> {
 pub fn blocked_domains(content: &str) -> Vec<String> {
     managed_section(content)
         .lines()
-        .filter_map(|l| l.split_whitespace().nth(1))
-        .map(String::from)
+        .filter_map(|l| {
+            let mut parts = l.split_whitespace();
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some("0.0.0.0"), Some(domain), None) => Some(domain.to_string()),
+                _ => None,
+            }
+        })
         .collect()
 }
 
@@ -219,39 +251,67 @@ pub fn clear_blocklist() -> Result<()> {
     apply_blocklist(&[]).map(|_| ())
 }
 
-/// Helper-side: write a validated document atomically, keep a backup,
-/// restore mode 0644, then flush the DNS cache best-effort.
+/// Helper-side: apply a validated document's managed section to the
+/// hosts file as it exists *now*.
+///
+/// The submitted document is never written wholesale: its content
+/// outside the markers is ignored and the section's domains are
+/// re-rendered onto the current file. That is the privilege
+/// boundary — a caller who can reach the helper can change which
+/// domains MICS blocks, but cannot rewrite the user's own hosts
+/// entries (redirect a bank, move localhost) by smuggling them
+/// outside the markers, and a stale engine snapshot cannot clobber
+/// edits made since it was taken.
 pub fn write_hosts_document(os: &str, content: &str, runner: &dyn CommandRunner) -> Result<()> {
     validate_hosts_document(content)?;
-    write_atomic(&hosts_path(), content)?;
+    let domains = blocked_domains(content);
+    let path = hosts_path();
+    let existing = std::fs::read_to_string(&path)
+        .with_context(|| format!("read {} before applying the MICS-IDS section", path.display()))?;
+    let document = render_hosts_document(&existing, &domains)?;
+    write_in_place(&path, &document)?;
     flush_dns_cache(os, runner);
     Ok(())
 }
 
-fn write_atomic(path: &Path, content: &str) -> Result<()> {
-    let directory = path
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("hosts path has no directory"))?;
-    let temp = directory.join("hosts.mics-new");
-    std::fs::write(&temp, content).with_context(|| format!("write {}", temp.display()))?;
-    set_mode_0644(&temp);
-    if path.exists() {
-        let backup = directory.join("hosts.mics-bak");
-        let _ = std::fs::copy(path, &backup);
+/// Writes `content` over `path` preserving the inode.
+///
+/// Rename-over would break a bind-mounted /etc/hosts (containers,
+/// some NetworkManager setups), reset its SELinux context to the
+/// temp file's, and needs write access to /etc itself — which the
+/// helper unit's sandbox deliberately does not grant (only the file
+/// is in ReadWritePaths). In-place truncation keeps owner, mode,
+/// context and mount; the previous document is kept as
+/// `hosts.mics-bak` beside it when the directory allows, else in
+/// the state directory.
+fn write_in_place(path: &Path, content: &str) -> Result<()> {
+    use std::io::Write;
+    if let Ok(previous) = std::fs::read(path) {
+        let sibling = path.with_file_name("hosts.mics-bak");
+        if std::fs::write(&sibling, &previous).is_err() {
+            let state = Path::new("/var/lib/mics");
+            if state.is_dir() {
+                let _ = std::fs::write(state.join("hosts.mics-bak"), &previous);
+            }
+        }
     }
-    std::fs::rename(&temp, path).with_context(|| format!("replace {}", path.display()))?;
-    set_mode_0644(path);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Never follow a symlink planted at the hosts path.
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options
+        .open(path)
+        .with_context(|| format!("open {} for writing", path.display()))?;
+    file.write_all(content.as_bytes())
+        .with_context(|| format!("write {}", path.display()))?;
+    file.sync_all()
+        .with_context(|| format!("sync {}", path.display()))?;
     Ok(())
 }
-
-#[cfg(unix)]
-fn set_mode_0644(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644));
-}
-
-#[cfg(not(unix))]
-fn set_mode_0644(_path: &Path) {}
 
 /// Best-effort cache flush. Failure is logged, not fatal: the section
 /// is written either way and takes effect as cached answers expire.
@@ -310,6 +370,29 @@ mod tests {
         assert_eq!(blocked_domains(&doc2), vec!["c.example"]);
         assert!(doc2.contains("nas.lan"), "{doc2}");
         assert_eq!(doc2.matches(MARK_BEGIN).count(), 1);
+    }
+
+    #[test]
+    fn section_entries_must_be_zero_address_domains() {
+        // A redirect smuggled inside the section is refused, and a
+        // second section is refused: the helper only ever applies
+        // `0.0.0.0 <domain>` lines from one marked section.
+        let redirect = format!("{MARK_BEGIN}\n203.0.113.9 bank.example\n{MARK_END}\n");
+        assert!(validate_hosts_document(&redirect).is_err());
+        let two = format!(
+            "{MARK_BEGIN}\n0.0.0.0 a.example\n{MARK_END}\n{MARK_BEGIN}\n0.0.0.0 b.example\n{MARK_END}\n"
+        );
+        assert!(validate_hosts_document(&two).is_err());
+        let alias = format!("{MARK_BEGIN}\n0.0.0.0 a.example b.example\n{MARK_END}\n");
+        assert!(validate_hosts_document(&alias).is_err());
+    }
+
+    #[test]
+    fn blocked_domains_reads_only_section_entries() {
+        let doc = format!(
+            "127.0.0.1 localhost\n{MARK_BEGIN}\n0.0.0.0 evil.example\n# a comment\n{MARK_END}\n"
+        );
+        assert_eq!(blocked_domains(&doc), vec!["evil.example"]);
     }
 
     #[test]

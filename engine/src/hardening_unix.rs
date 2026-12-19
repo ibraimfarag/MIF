@@ -4,10 +4,8 @@
 //!
 //! The snapshot the helper returns is stored in the same database
 //! table Windows uses, as JSON — the structured snapshot, never a
-//! script. `applied` is reported `false` until a state read exists
-//! for each action: claiming a fix is in place without measuring it
-//! is exactly what the Windows module refuses to do, and the audit
-//! findings carry the measured state in the meantime.
+//! script. `applied` is the recorded apply/rollback state; the audit
+//! findings carry the measured state.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -24,8 +22,13 @@ pub struct HardeningAction {
     pub applied: bool,
 }
 
-/// This OS's fixes, from the closed table.
+/// This OS's fixes, from the closed table. `applied` is the recorded
+/// state from the last apply/rollback this engine performed — not a
+/// live measurement (the audit findings carry that), but reporting
+/// `false` forever after a successful apply invited a second apply
+/// whose snapshot would then "roll back" to the hardened state.
 pub fn list_actions() -> Vec<HardeningAction> {
+    let storage = Storage::open().ok();
     unix_hardening::actions_for(std::env::consts::OS)
         .into_iter()
         .map(|action| HardeningAction {
@@ -33,8 +36,9 @@ pub fn list_actions() -> Vec<HardeningAction> {
             name: action.name.to_string(),
             name_ar: action.name_ar.to_string(),
             explanation: action.explanation.to_string(),
-            // Not measured here; see the module note.
-            applied: false,
+            applied: storage
+                .as_ref()
+                .is_some_and(|storage| storage.hardening_applied(action.id)),
         })
         .collect()
 }

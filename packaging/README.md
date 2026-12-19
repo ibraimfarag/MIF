@@ -21,11 +21,12 @@ as root is worse than no unit.
 | `mics.tmpfiles.conf` | `/usr/lib/tmpfiles.d/mics.conf` | `/run/mics`; maintainer scripts run `systemd-tmpfiles --create`. |
 | `mics.desktop` | `/etc/xdg/autostart/` | UI autostart (tray/notifications are the UI's). |
 
-AppImage/tar.gz carry these files in the payload tree but cannot
-install them (no root, no package manager) — the app must say the
-helper is not installed in that case. The engine binary is installed
+AppImage cannot install these files (no root, no package manager)
+and does not carry them; the portable tar.gz carries them under
+`packaging/linux/` with a README saying the helper is not
+installed. The app says the helper is unreachable in that case. The engine binary is installed
 at `/usr/lib/mics/mics-engine`, which is what the units' `ExecStart`
-names (`helper` / `serve` subcommands).
+names (`helper-service` / `service` subcommands; `serve` is stdio).
 
 ## macOS (`packaging/macos/`, see its README)
 
@@ -33,6 +34,7 @@ names (`helper` / `serve` subcommands).
 |---|---|---|
 | `com.kullworks.mics.helper.plist` | `<App>.app/Contents/Library/LaunchDaemons/` | SMAppService root helper. Registration + user approval are the app's runtime job; needs a Developer ID signed build. Packaging only places the file inside the bundle. |
 | `com.kullworks.mics.engine.plist` | PKG: `/Library/LaunchAgents/` · DMG: beside the `.app` (for `~/Library/LaunchAgents/`) | Unelevated engine agent. |
+| `uninstall-macos.sh` | DMG: beside the `.app` · PKG: `/Library/Application Support/MICS/` | Ordered removal: pf anchor + hosts section cleared before daemon/agent/app. |
 | `pf.conf.snippet` | PKG postinstall appends to `/etc/pf.conf` (backup `/etc/pf.conf.mics-bak`, idempotent, `pfctl -f` reload) · DMG: beside the `.app` | References the `com.kullworks.mics` pf anchor. The postinstall deliberately does **not** run `pfctl -e` — enabling pf is the user's explicit decision. |
 
 ## Honesty rule

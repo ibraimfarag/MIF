@@ -65,9 +65,14 @@ class PipeConnection {
   /// engine: a value containing `/` is a path, a bare name is a
   /// socket file in the runtime directory.
   static String unixSocketPath(String? name) {
-    final runtime = Platform.environment['XDG_RUNTIME_DIR'] ??
-        Platform.environment['TMPDIR'] ??
+    // Mirrors platform::unix::pipe::runtime_dir: a `mics`
+    // subdirectory of the runtime dir (the packaged user unit's
+    // RuntimeDirectory), ignoring empty values.
+    String? nonEmpty(String? v) => (v == null || v.isEmpty) ? null : v;
+    final base = nonEmpty(Platform.environment['XDG_RUNTIME_DIR']) ??
+        nonEmpty(Platform.environment['TMPDIR']) ??
         '/tmp';
+    final runtime = '$base/mics';
     if (name == null || name.trim().isEmpty) return '$runtime/mics_engine.sock';
     final trimmed = name.trim();
     if (trimmed.contains('/')) return trimmed;

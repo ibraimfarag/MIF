@@ -4,6 +4,9 @@
 // `helper.install` when the user presses the button. That single call is the one
 // UAC prompt the product ever shows.
 
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 
@@ -96,6 +99,19 @@ class HelperStatusNotifier extends AsyncNotifier<HelperStatus> {
   /// prompt), and a client that gave up first would report "timed out" while the
   /// install was still running.
   Future<HelperStatus> install() async {
+    // macOS: only the signed app can register the SMAppService
+    // daemon (MainFlutterWindow.swift); the engine's helper.install
+    // refuses there by design. Registration may land in
+    // requires_approval — the user approves in System Settings ->
+    // General -> Login Items, so open that pane for them.
+    if (Platform.isMacOS) {
+      const channel = MethodChannel('com.kullworks.mics/helper');
+      final status = await channel.invokeMethod<String>('register');
+      if (status == 'requires_approval') {
+        await channel.invokeMethod<void>('openLoginItems');
+      }
+      return refresh();
+    }
     final res = await ref
         .read(engineIpcProvider)
         .request('helper.install', null, _privilegedTimeout);
@@ -106,6 +122,11 @@ class HelperStatusNotifier extends AsyncNotifier<HelperStatus> {
 
   /// Stops and deletes the service (needs one prompt as well).
   Future<HelperStatus> remove() async {
+    if (Platform.isMacOS) {
+      const channel = MethodChannel('com.kullworks.mics/helper');
+      await channel.invokeMethod<String>('unregister');
+      return refresh();
+    }
     final res = await ref
         .read(engineIpcProvider)
         .request('helper.uninstall', null, _privilegedTimeout);

@@ -58,7 +58,7 @@ pub const ACTIONS: &[UnixHardeningAction] = &[
         os: "linux",
         name: "SSH: key-only login, no direct root password",
         name_ar: "SSH: دخول بالمفتاح فقط ومنع كلمة مرور الروت",
-        explanation: "Writes /etc/ssh/sshd_config.d/99-mics.conf (PasswordAuthentication no, \
+        explanation: "Writes /etc/ssh/sshd_config.d/01-mics.conf (PasswordAuthentication no, \
                       PermitRootLogin prohibit-password), validates with sshd -t and reloads \
                       sshd. WARNING: if no user has an authorized key installed, SSH login \
                       becomes impossible until the drop-in is removed locally. Existing \
@@ -158,14 +158,98 @@ pub fn validate_snapshot(action_id: &str, snapshot: &HardeningSnapshot) -> Resul
         "remote_login_off" => &["remote_login"],
         _ => &[],
     };
-    for (key, _) in &snapshot.values {
-        if !expected_keys.contains(&key.as_str()) {
-            bail!("snapshot for {action_id} carries unexpected key {key:?}; refusing rollback");
+    // Exact key set, no duplicates, none missing: a rollback that
+    // defaults a missing value ("off") is a change nobody asked for.
+    let mut keys: Vec<&str> = snapshot.values.iter().map(|(k, _)| k.as_str()).collect();
+    keys.sort_unstable();
+    let mut expected: Vec<&str> = expected_keys.to_vec();
+    expected.sort_unstable();
+    if keys != expected {
+        bail!(
+            "snapshot for {action_id} carries keys {keys:?}, expected {expected:?}; refusing rollback"
+        );
+    }
+    // File content is the privilege boundary: rollback writes it back
+    // as root into sshd_config.d / sysctl.d, where arbitrary content
+    // is arbitrary sshd directives (AuthorizedKeysFile, ForceCommand)
+    // or sysctl keys (kernel.core_pattern). Only the exact drop-in
+    // this module writes — or absence — may come back.
+    match action.id {
+        "ssh_hardening" => {
+            if let Some(content) = &snapshot.file_content {
+                if content != SSH_DROPIN_CONTENT {
+                    bail!("snapshot for {action_id} carries file content MICS did not write; refusing rollback");
+                }
+            }
+        }
+        "sysctl_hardening" => {
+            if let Some(content) = &snapshot.file_content {
+                if content != SYSCTL_CONTENT {
+                    bail!("snapshot for {action_id} carries file content MICS did not write; refusing rollback");
+                }
+            }
+            for (key, value) in &snapshot.values {
+                let parsed: i64 = value
+                    .parse()
+                    .map_err(|_| anyhow::anyhow!("snapshot value for {key} is not a number: {value:?}"))?;
+                let range = if *key == "kernel.randomize_va_space" { 0..=2 } else { 0..=1 };
+                if !range.contains(&parsed) {
+                    bail!("snapshot value for {key} is out of range: {parsed}");
+                }
+            }
+        }
+        "selinux_enforcing" => {
+            if snapshot.file_content.is_some() {
+                bail!("snapshot for {action_id} must not carry file content; refusing rollback");
+            }
+            let mode = snapshot
+                .values
+                .iter()
+                .find(|(k, _)| k == "mode")
+                .map(|(_, v)| v.as_str())
+                .unwrap_or("");
+            if !matches!(mode, "permissive" | "enforcing") {
+                bail!("snapshot mode for {action_id} is not permissive/enforcing: {mode:?}");
+            }
+            let config = snapshot
+                .values
+                .iter()
+                .find(|(k, _)| k == "config")
+                .map(|(_, v)| v.as_str())
+                .unwrap_or("");
+            validate_selinux_config(config)?;
+        }
+        _ => {
+            if snapshot.file_content.is_some() {
+                bail!("snapshot for {action_id} must not carry file content; refusing rollback");
+            }
         }
     }
-    if let Some(content) = &snapshot.file_content {
-        if content.len() > 64 * 1024 {
-            bail!("snapshot file content for {action_id} is implausibly large; refusing");
+    Ok(())
+}
+
+/// Only the shapes /etc/selinux/config legitimately carries: comments,
+/// blank lines, SELINUX=<mode> and SELINUXTYPE=<word>. Anything else
+/// in a rollback snapshot is not a config we restore as root.
+fn validate_selinux_config(config: &str) -> Result<()> {
+    if config.len() > 64 * 1024 {
+        bail!("snapshot SELinux config is implausibly large; refusing");
+    }
+    for line in config.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let ok = line
+            .strip_prefix("SELINUX=")
+            .is_some_and(|v| matches!(v, "enforcing" | "permissive" | "disabled"))
+            || line.strip_prefix("SELINUXTYPE=").is_some_and(|v| {
+                !v.is_empty()
+                    && v.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            });
+        if !ok {
+            bail!("snapshot SELinux config carries an unexpected line: {line:?}");
         }
     }
     Ok(())
@@ -211,7 +295,7 @@ fn path_under(parts: &[&str]) -> PathBuf {
 }
 
 fn ssh_dropin() -> PathBuf {
-    path_under(&["etc", "ssh", "sshd_config.d", "99-mics.conf"])
+    path_under(&["etc", "ssh", "sshd_config.d", "01-mics.conf"])
 }
 
 fn sysctl_dropin() -> PathBuf {
@@ -222,9 +306,17 @@ fn selinux_config() -> PathBuf {
     path_under(&["etc", "selinux", "config"])
 }
 
+/// Named 01- on purpose: sshd uses the *first* value obtained for
+/// most options and reads sshd_config.d in lexical order, so a
+/// 99- drop-in loses to the 50-cloud-init.conf many images ship
+/// with `PasswordAuthentication yes` — the fix would report success
+/// and change nothing. KbdInteractiveAuthentication is off too:
+/// PAM keyboard-interactive is a second password prompt that
+/// PasswordAuthentication alone does not close.
 const SSH_DROPIN_CONTENT: &str = "\
 # MICS hardening — remove this file (or use hardening rollback) to undo.
 PasswordAuthentication no
+KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 ";
 
@@ -265,7 +357,7 @@ pub fn apply(action_id: &str, os: &str, runner: &dyn CommandRunner) -> Result<Ha
     match action.id {
         "ssh_hardening" => {
             let snapshot = HardeningSnapshot {
-                file_content: read_optional(&ssh_dropin()),
+                file_content: known_dropin(&ssh_dropin(), SSH_DROPIN_CONTENT)?,
                 values: Vec::new(),
             };
             write_file(&ssh_dropin(), SSH_DROPIN_CONTENT)?;
@@ -276,6 +368,19 @@ pub fn apply(action_id: &str, os: &str, runner: &dyn CommandRunner) -> Result<Ha
                 return Err(
                     e.context("sshd refused the hardened config; the previous state was restored")
                 );
+            }
+            // Effective-config check: an earlier drop-in or a Match
+            // block can still win over ours. `sshd -T` prints what
+            // sshd will actually do; if it disagrees, say so and
+            // restore rather than report a fix that changed nothing.
+            if let Ok(out) = runner.run("sshd", &["-T"], None) {
+                if out.success && !sshd_effective_hardened(&out.stdout) {
+                    restore_file(&ssh_dropin(), &snapshot.file_content);
+                    bail!(
+                        "sshd's effective config still allows password login                          (an earlier sshd_config.d drop-in or Match block wins                          over {}); the previous state was restored",
+                        ssh_dropin().display()
+                    );
+                }
             }
             reload_sshd(runner)?;
             Ok(snapshot)
@@ -288,12 +393,17 @@ pub fn apply(action_id: &str, os: &str, runner: &dyn CommandRunner) -> Result<Ha
                 values.push((key.to_string(), out.stdout.trim().to_string()));
             }
             let snapshot = HardeningSnapshot {
-                file_content: read_optional(&sysctl_dropin()),
+                file_content: known_dropin(&sysctl_dropin(), SYSCTL_CONTENT)?,
                 values,
             };
             write_file(&sysctl_dropin(), SYSCTL_CONTENT)?;
             let path = sysctl_dropin();
-            run_checked(runner, "sysctl", &["-p", &path.to_string_lossy()], None)?;
+            if let Err(e) = run_checked(runner, "sysctl", &["-p", &path.to_string_lossy()], None) {
+                restore_file(&sysctl_dropin(), &snapshot.file_content);
+                return Err(e.context(
+                    "sysctl refused the hardened values; the previous drop-in was restored",
+                ));
+            }
             Ok(snapshot)
         }
         "selinux_enforcing" => {
@@ -315,21 +425,30 @@ pub fn apply(action_id: &str, os: &str, runner: &dyn CommandRunner) -> Result<Ha
                         ("mode".into(), mode),
                         (
                             "config".into(),
-                            read_optional(&selinux_config()).unwrap_or_default(),
+                            read_optional(&selinux_config())?.unwrap_or_default(),
                         ),
                     ],
                 });
             }
-            let config = read_optional(&selinux_config()).unwrap_or_default();
+            let config = read_optional(&selinux_config())?.unwrap_or_default();
+            validate_selinux_config(&config)?;
             let snapshot = HardeningSnapshot {
                 file_content: None,
                 values: vec![("mode".into(), mode), ("config".into(), config.clone())],
             };
             run_checked(runner, "setenforce", &["1"], None)?;
-            write_file(
+            if let Err(e) = write_file(
                 &selinux_config(),
                 &selinux_config_with_mode(&config, "enforcing"),
-            )?;
+            ) {
+                // Runtime enforcing with a permissive config would
+                // flip back at reboot while the UI shows the fix;
+                // put the runtime mode back and report the failure.
+                let _ = runner.run("setenforce", &["0"], None);
+                return Err(e.context(
+                    "SELinux config could not be written; runtime mode restored to permissive",
+                ));
+            }
             Ok(snapshot)
         }
         "app_firewall_on" => {
@@ -420,11 +539,22 @@ pub fn rollback(
             if value("mode") == "enforcing" {
                 return Ok(()); // apply was a no-op; rollback is too
             }
-            run_checked(runner, "setenforce", &["0"], None)?;
+            // Config first, runtime second: a failed config write
+            // must not leave a permissive runtime over an enforcing
+            // config that flips back at reboot.
             let config = value("config");
-            if !config.is_empty() {
+            if config.is_empty() {
+                // The snapshot recorded no config file; remove the
+                // one apply created rather than strand SELINUX=enforcing.
+                match std::fs::remove_file(selinux_config()) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e.into()),
+                }
+            } else {
                 write_file(&selinux_config(), config)?;
             }
+            run_checked(runner, "setenforce", &["0"], None)?;
             Ok(())
         }
         "app_firewall_on" => {
@@ -492,31 +622,106 @@ pub fn selinux_config_with_mode(config: &str, mode: &str) -> String {
 }
 
 fn reload_sshd(runner: &dyn CommandRunner) -> Result<()> {
-    // Debian/Ubuntu call the unit `ssh`, RHEL-family `sshd`. Try both;
-    // a reload failure after a validated config is reported, not hidden,
-    // because the drop-in then only takes effect at next restart.
+    // Debian/Ubuntu call the unit `ssh`, RHEL-family `sshd`. If
+    // neither is active there is nothing to reload: the validated
+    // drop-in takes effect when sshd next starts, and failing here
+    // would discard the snapshot for a fix that is correctly in
+    // place. If one is active and reload fails, that is reported.
+    let mut saw_active = false;
     for unit in ["ssh", "sshd"] {
+        let active = runner
+            .run("systemctl", &["is-active", unit], None)
+            .map(|out| out.success && out.stdout.trim() == "active")
+            .unwrap_or(false);
+        if !active {
+            continue;
+        }
+        saw_active = true;
         if let Ok(out) = runner.run("systemctl", &["reload", unit], None) {
             if out.success {
                 return Ok(());
             }
         }
     }
-    bail!(
-        "the hardened sshd config is written and valid, but neither \
-         `systemctl reload ssh` nor `systemctl reload sshd` succeeded; \
-         it takes effect at the next sshd restart"
-    )
+    if saw_active {
+        bail!(
+            "the hardened sshd config is written and valid, but reloading \
+             the running sshd failed; it takes effect at the next sshd restart"
+        );
+    }
+    Ok(())
 }
 
-fn read_optional(path: &PathBuf) -> Option<String> {
-    std::fs::read_to_string(path).ok()
+/// True when `sshd -T` output shows the hardened values in effect.
+fn sshd_effective_hardened(effective: &str) -> bool {
+    let value = |key: &str| {
+        effective.lines().find_map(|line| {
+            let mut parts = line.split_whitespace();
+            match (parts.next(), parts.next()) {
+                (Some(k), Some(v)) if k.eq_ignore_ascii_case(key) => {
+                    Some(v.to_ascii_lowercase())
+                }
+                _ => None,
+            }
+        })
+    };
+    value("passwordauthentication").as_deref() == Some("no")
+        && value("kbdinteractiveauthentication").as_deref() == Some("no")
+        && matches!(
+            value("permitrootlogin").as_deref(),
+            Some("prohibit-password") | Some("without-password") | Some("no")
+        )
+}
+
+/// Previous file content, distinguishing "absent" from "unreadable":
+/// treating an unreadable drop-in as absent would overwrite it and
+/// make rollback delete a file whose contents were never snapshotted.
+fn read_optional(path: &PathBuf) -> Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(content) => Ok(Some(content)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("read {} for the snapshot", path.display())),
+    }
+}
+
+/// The previous drop-in, but only when it is absent or exactly the
+/// content this module writes. A different file at our path is
+/// somebody else's configuration; overwriting it and later
+/// "restoring" arbitrary content as root is refused up front.
+fn known_dropin(path: &PathBuf, ours: &str) -> Result<Option<String>> {
+    match read_optional(path)? {
+        None => Ok(None),
+        Some(content) if content == ours => Ok(Some(content)),
+        Some(_) => bail!(
+            "{} already exists with content MICS did not write; refusing to \
+             overwrite it — remove or rename it first",
+            path.display()
+        ),
+    }
 }
 
 fn write_file(path: &PathBuf, content: &str) -> Result<()> {
+    use std::io::Write;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // A symlinked drop-in must not redirect a root write.
+        options.custom_flags(libc::O_NOFOLLOW).mode(0o644);
+        let mut file = options
+            .open(path)
+            .with_context(|| format!("write {}", path.display()))?;
+        file.write_all(content.as_bytes())
+            .with_context(|| format!("write {}", path.display()))?;
+        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o644));
+        file.sync_all().ok();
+        return Ok(());
+    }
+    #[allow(unreachable_code)]
     std::fs::write(path, content).with_context(|| format!("write {}", path.display()))
 }
 
@@ -576,7 +781,10 @@ mod tests {
     fn snapshot_shape_is_validated_against_the_action() {
         let good = HardeningSnapshot {
             file_content: None,
-            values: vec![("global".into(), "State = 0".into())],
+            values: vec![
+                ("global".into(), "State = 0".into()),
+                ("stealth".into(), "Stealth mode disabled".into()),
+            ],
         };
         assert!(validate_snapshot("app_firewall_on", &good).is_ok());
         let smuggled = HardeningSnapshot {
@@ -584,6 +792,47 @@ mod tests {
             values: vec![("command".into(), "id".into())],
         };
         assert!(validate_snapshot("app_firewall_on", &smuggled).is_err());
+    }
+
+    #[test]
+    fn rollback_refuses_arbitrary_file_content() {
+        // The snapshot comes back over the wire and is written as
+        // root into sshd_config.d / sysctl.d: only the exact drop-in
+        // MICS writes may return.
+        let evil_ssh = HardeningSnapshot {
+            file_content: Some("AuthorizedKeysFile /tmp/evil\n".into()),
+            values: Vec::new(),
+        };
+        assert!(validate_snapshot("ssh_hardening", &evil_ssh).is_err());
+        let evil_sysctl = HardeningSnapshot {
+            file_content: Some("kernel.core_pattern = |/tmp/evil\n".into()),
+            values: SYSCTL_KEYS
+                .iter()
+                .map(|k| (k.to_string(), "1".to_string()))
+                .collect(),
+        };
+        assert!(validate_snapshot("sysctl_hardening", &evil_sysctl).is_err());
+        let ours = HardeningSnapshot {
+            file_content: Some(SSH_DROPIN_CONTENT.to_string()),
+            values: Vec::new(),
+        };
+        assert!(validate_snapshot("ssh_hardening", &ours).is_ok());
+        // Missing/duplicate keys are refused, not defaulted.
+        let missing = HardeningSnapshot {
+            file_content: None,
+            values: vec![("global".into(), "State = 0".into())],
+        };
+        assert!(validate_snapshot("app_firewall_on", &missing).is_err());
+    }
+
+    #[test]
+    fn sshd_effective_check_reads_the_real_values() {
+        assert!(sshd_effective_hardened(
+            "passwordauthentication no\nkbdinteractiveauthentication no\npermitrootlogin prohibit-password\n"
+        ));
+        assert!(!sshd_effective_hardened(
+            "passwordauthentication yes\nkbdinteractiveauthentication no\npermitrootlogin prohibit-password\n"
+        ));
     }
 
     #[test]

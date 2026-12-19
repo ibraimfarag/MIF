@@ -637,10 +637,20 @@ fn linux_connections() -> Result<Vec<NetworkConnection>> {
                 process_path: owner.map(|p| p.exe.clone()).unwrap_or_default(),
                 protocol_number: number,
                 remote_port: raw.remote_port,
-                // No block spec: firewall mutation is unsupported here, so
-                // the UI must not offer a button that would fail (the same
-                // contract Windows rows follow when unblockable).
-                block: None,
+                // Blockable through the helper's nft table: protocol +
+                // peer port for all applications (the confirmation
+                // says so). A listener row (remote port 0) is not.
+                block: (raw.remote_port != 0).then(|| {
+                    crate::platform::traits::NetworkBlock {
+                        app: owner.map(|p| p.exe.clone()).unwrap_or_default(),
+                        port: raw.remote_port,
+                        protocol: number,
+                        note: owner
+                            .map(|p| p.name.clone())
+                            .filter(|name| !name.is_empty())
+                            .unwrap_or_else(|| "connection".to_string()),
+                    }
+                }),
             });
         }
     }
@@ -663,17 +673,31 @@ fn macos_connections() -> Result<Vec<NetworkConnection>> {
             local_address: c.local,
             remote_address: c.remote,
             protocol_number: if c.protocol == "UDP" { 17 } else { 6 },
-            protocol: c.protocol,
+            protocol: c.protocol.clone(),
             state: c.state,
             process_id: c.pid,
-            process_name: c.command,
+            process_name: c.command.clone(),
             country: String::new(),
             process_path: processes
                 .get(&c.pid)
                 .map(|p| p.exe.clone())
                 .unwrap_or_default(),
             remote_port: c.remote_port,
-            block: None,
+            block: (c.remote_port != 0).then(|| {
+                crate::platform::traits::NetworkBlock {
+                    app: processes
+                        .get(&c.pid)
+                        .map(|p| p.exe.clone())
+                        .unwrap_or_default(),
+                    port: c.remote_port,
+                    protocol: if c.protocol == "UDP" { 17 } else { 6 },
+                    note: if c.command.is_empty() {
+                        "connection".to_string()
+                    } else {
+                        c.command.clone()
+                    },
+                }
+            }),
         })
         .collect())
 }

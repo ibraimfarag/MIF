@@ -3,7 +3,14 @@
 //! via the rename trick (current exe -> .old) and relaunches the UI.
 //!
 //! The manifest shape is the section-6 contract:
-//! {version, url, sha256, size, notes_en, notes_ar}
+//! {version, arch, flavor, url, sha256, size, notes_en, notes_ar}
+//!
+//! `arch`/`flavor` are part of the contract, not decoration: one signed feed
+//! must never offer the modern x64 portable zip to an ARM64 install, a 32-bit
+//! legacy install, or a Windows 7 legacy install (the Flutter UI in that zip
+//! cannot run there, and replacing the engine with another architecture
+//! bricks the copy). A manifest that does not name this build's arch and
+//! flavor is refused, including an old manifest that names neither.
 //!
 //! The manifest is only read after the detached signature published beside it
 //! verifies against the certificate that signed this engine (D-047,
@@ -37,12 +44,126 @@ pub(crate) fn extract_call(zip_path: &str, out_dir: &str) -> ToolCall {
     )
     .args(["-NoProfile", "-Command"])
     .arg(format!(
-        "Expand-Archive -Path '{zip_path}' -DestinationPath '{out_dir}' -Force"
+        // Single quotes inside a PowerShell single-quoted string are escaped
+        // by doubling them; a staging path under a profile like O'Brien
+        // must not break (or bend) the command.
+        "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
+        zip_path.replace('\'', "''"),
+        out_dir.replace('\'', "''")
     ))
 }
 
 fn staging_dir() -> PathBuf {
     crate::settings::Settings::base_dir().join("update")
+}
+
+/// The architecture name this build publishes and accepts in a manifest.
+/// `cfg!(target_arch)` is the engine's own architecture, which is the one
+/// the replacement binaries must match.
+pub(crate) fn build_arch() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else if cfg!(target_arch = "x86") {
+        "x86"
+    } else {
+        "x64"
+    }
+}
+
+/// Which product shape this engine belongs to. The legacy (Windows 7)
+/// engine is the same crate built for a win7 target, which `cfg` cannot
+/// tell apart from a modern Windows build, so `scripts/make-legacy.ps1`
+/// stamps it at compile time. Anything unstamped is the modern build.
+pub(crate) fn build_flavor() -> &'static str {
+    match option_env!("MICS_BUILD_FLAVOR") {
+        Some("legacy") => "legacy",
+        _ => "modern",
+    }
+}
+
+/// The feed file this build reads by default. Modern x64 keeps the
+/// historic `update.json`; every other target gets its own file, so a
+/// release can publish all of them side by side and no install is ever
+/// offered another target's archive in the first place.
+pub(crate) fn feed_file_name() -> String {
+    match (build_flavor(), build_arch()) {
+        ("modern", "x64") => "update.json".to_string(),
+        ("legacy", arch) => format!("update-legacy-{arch}.json"),
+        (_, arch) => format!("update-{arch}.json"),
+    }
+}
+
+/// Refuse a manifest built for another architecture or product shape.
+/// Pure so the refusal matrix is unit-tested, not discovered by a user
+/// whose install was just overwritten with binaries it cannot run.
+fn check_manifest_target(manifest: &serde_json::Value) -> Result<()> {
+    let arch = manifest["arch"].as_str().unwrap_or_default();
+    if arch != build_arch() {
+        bail!(
+            "the update feed offers a {arch:?} build and this is a {} build - refusing it;              download the {} package from the release page instead",
+            build_arch(),
+            build_arch()
+        );
+    }
+    let flavor = manifest["flavor"].as_str().unwrap_or_default();
+    if flavor != build_flavor() {
+        bail!(
+            "the update feed offers the {flavor:?} product and this is the {} product -              refusing it; the {} package is a separate download on the release page",
+            build_flavor(),
+            build_flavor()
+        );
+    }
+    Ok(())
+}
+
+/// The COFF machine type a replacement PE must carry for this build.
+fn expected_machine() -> u16 {
+    if cfg!(target_arch = "aarch64") {
+        0xAA64
+    } else if cfg!(target_arch = "x86") {
+        0x014C
+    } else {
+        0x8664
+    }
+}
+
+/// Read a PE's machine type, refusing anything that is not a PE at all.
+/// The manifest check above trusts the feed's label; this checks the bytes
+/// that are about to replace the running binaries.
+fn pe_machine(path: &std::path::Path) -> Result<u16> {
+    let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    if bytes.len() < 0x40 || &bytes[0..2] != b"MZ" {
+        bail!("{} is not a PE executable", path.display());
+    }
+    let pe = u32::from_le_bytes([bytes[0x3C], bytes[0x3D], bytes[0x3E], bytes[0x3F]]) as usize;
+    if pe + 6 > bytes.len() || &bytes[pe..pe + 4] != b"PE\0\0" {
+        bail!("{} has no PE header", path.display());
+    }
+    Ok(u16::from_le_bytes([bytes[pe + 4], bytes[pe + 5]]))
+}
+
+/// True when this engine runs from an MSIX package (its files live under
+/// `WindowsApps`, owned and replaced by the package manager). Self-update
+/// must never overwrite a packaged install: the Store owns that copy's
+/// lifecycle, and writing into it either fails on ACLs or breaks the
+/// package's integrity for the next Store update.
+fn is_packaged_path(path: &std::path::Path) -> bool {
+    path.components().any(|c| {
+        c.as_os_str()
+            .to_str()
+            .is_some_and(|part| part.eq_ignore_ascii_case("WindowsApps"))
+    })
+}
+
+fn refuse_if_packaged() -> Result<()> {
+    if let Ok(exe) = std::env::current_exe()
+        && is_packaged_path(&exe)
+    {
+        bail!(
+            "this copy was installed as an MSIX package, so it updates through the                  Microsoft Store, not by replacing its own files"
+        );
+    }
+    Ok(())
 }
 
 /// Downloads the manifest and returns its parsed fields (update.check).
@@ -60,6 +181,7 @@ pub async fn check() -> Result<serde_json::Value> {
     bail!(
         "self-update is not available on this platform yet; update through          the package you installed from"
     );
+    refuse_if_packaged()?;
     let url = crate::settings::current().update_url();
     if crate::settings::update_checks_disabled(&url) {
         return Ok(json!({"status": "disabled",
@@ -73,6 +195,7 @@ pub async fn check() -> Result<serde_json::Value> {
     let verified = verify_manifest(&sm, &url, &raw).await?;
     let manifest: serde_json::Value =
         serde_json::from_slice(&raw).with_context(|| format!("{url} is not manifest json"))?;
+    check_manifest_target(&manifest)?;
     let current = env!("CARGO_PKG_VERSION");
     let latest = manifest["version"].as_str().unwrap_or(current);
     // The download URL is part of the signed manifest, but a signed manifest
@@ -87,6 +210,8 @@ pub async fn check() -> Result<serde_json::Value> {
         "status": if is_newer(latest, current) { "available" } else { "up_to_date" },
         "current": current,
         "latest": latest,
+        "arch": build_arch(),
+        "flavor": build_flavor(),
         "manifest_url": url,
         "download_url": manifest["url"].as_str(),
         "sha256": manifest["sha256"].as_str(),
@@ -228,6 +353,8 @@ pub async fn download_and_verify() -> Result<PathBuf> {
     let record = json!({
         "version": info["latest"].as_str().unwrap_or_default(),
         "sha256": actual,
+        "arch": build_arch(),
+        "flavor": build_flavor(),
     });
     std::fs::write(
         dir.join("staged.json"),
@@ -246,6 +373,7 @@ pub fn apply() -> Result<String> {
     bail!(
         "self-update is not available on this platform yet; update through          the package you installed from"
     );
+    refuse_if_packaged()?;
     // Only the archive download_and_verify staged, with its record intact:
     // a caller-supplied path would let any pipe client point apply at an
     // arbitrary zip, and the two-binary signature check below would not
@@ -261,6 +389,11 @@ pub fn apply() -> Result<String> {
     }
     let staged_bytes = std::fs::read(&staged_zip).context("read staged update")?;
     let staged_hash = hex::encode(Sha256::digest(&staged_bytes));
+    if record["arch"].as_str() != Some(build_arch())
+        || record["flavor"].as_str() != Some(build_flavor())
+    {
+        bail!("staged update was downloaded for a different architecture or product shape - refusing it");
+    }
     if record["sha256"].as_str() != Some(staged_hash.as_str()) {
         bail!("staged update does not match the verified download record - refusing it");
     }
@@ -305,7 +438,14 @@ pub fn apply() -> Result<String> {
     // installers have no place in a portable update at all.
     fn verify_tree(dir: &std::path::Path, pin: &Pin) -> Result<()> {
         for entry in std::fs::read_dir(dir)? {
-            let path = entry?.path();
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type().map(|t| t.is_symlink()).unwrap_or(false) {
+                bail!(
+                    "update payload refused: {} is a link, not a file this package owns",
+                    path.display()
+                );
+            }
             if path.is_dir() {
                 verify_tree(&path, pin)?;
                 continue;
@@ -316,10 +456,23 @@ pub fn apply() -> Result<String> {
                 .unwrap_or_default()
                 .to_ascii_lowercase();
             match ext.as_str() {
-                "exe" | "dll" => require_signed_by_pin(&path, pin).with_context(|| {
-                    format!("update payload refused: {}", path.display())
-                })?,
-                "bat" | "cmd" | "ps1" | "msi" | "com" | "scr" | "vbs" | "js" => {
+                "exe" | "dll" => {
+                    let machine = pe_machine(&path)?;
+                    if machine != expected_machine() {
+                        bail!(
+                            "update payload refused: {} is machine 0x{machine:04X},                              this {} build needs 0x{:04X}",
+                            path.display(),
+                            build_arch(),
+                            expected_machine()
+                        );
+                    }
+                    require_signed_by_pin(&path, pin).with_context(|| {
+                        format!("update payload refused: {}", path.display())
+                    })?
+                }
+                "bat" | "cmd" | "ps1" | "psm1" | "msi" | "msix" | "com" | "scr" | "vbs"
+                | "js" | "jse" | "wsf" | "wsh" | "hta" | "lnk" | "url" | "reg" | "inf"
+                | "sys" | "ocx" | "cpl" => {
                     bail!("update payload refused: {} is not a portable-update file", path.display())
                 }
                 _ => {}
@@ -365,11 +518,21 @@ fn copy_over(src: &PathBuf, dst: &PathBuf) -> Result<()> {
         }
         if to.exists() {
             // Rename trick: a running exe can be renamed but not deleted.
-            let old = to.with_extension("old");
+            // The backup name keeps the whole file name (`a.dll.old`, not
+            // `a.old`): `with_extension` made `mics_app.exe` and a sibling
+            // `mics_app.dll` fight over one backup. A file that cannot be
+            // renamed is a failed update, not a silent partial one - the
+            // caller must not report success over a mixed-version install.
+            let mut old_name = entry.file_name();
+            old_name.push(".old");
+            let old = dst.join(old_name);
             let _ = std::fs::remove_file(&old);
-            if std::fs::rename(&to, &old).is_err() {
-                continue; // locked and not renamable — skip
-            }
+            std::fs::rename(&to, &old).with_context(|| {
+                format!(
+                    "could not move the running {} aside - close MICS and apply the update again",
+                    to.display()
+                )
+            })?;
         }
         std::fs::copy(&from, &to).with_context(|| format!("copy {}", to.display()))?;
     }
@@ -399,6 +562,33 @@ mod tests {
         assert!(!is_newer("0.1.7", "0.2.0"));
         assert!(!is_newer("garbage", "0.2.0"));
         assert!(!is_newer("", "0.2.0"));
+    }
+
+    #[test]
+    fn a_manifest_for_another_arch_or_flavor_is_refused() {
+        let ours = json!({"arch": build_arch(), "flavor": build_flavor()});
+        assert!(check_manifest_target(&ours).is_ok());
+        for bad in [
+            json!({"arch": "sparc", "flavor": build_flavor()}),
+            json!({"arch": build_arch(), "flavor": "other"}),
+            json!({}),
+            json!({"version": "9.9.9"}),
+        ] {
+            assert!(
+                check_manifest_target(&bad).is_err(),
+                "must refuse {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_packaged_install_is_recognised_by_its_path() {
+        assert!(is_packaged_path(std::path::Path::new(
+            r"C:\Program Files\WindowsApps\MICS.Desktop_0.2.0.0_x64__abc\mics-engine.exe"
+        )));
+        assert!(!is_packaged_path(std::path::Path::new(
+            r"C:\Program Files\MICS\mics-engine.exe"
+        )));
     }
 
     #[test]

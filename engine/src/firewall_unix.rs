@@ -76,6 +76,24 @@ fn spec_for(req: &AddRuleRequest) -> Result<BlockSpec> {
              (nftables/pf cannot match an image path); block by protocol + port instead"
         );
     }
+    if !matches!(req.direction.as_str(), "in" | "out") {
+        bail!("a unix firewall rule direction is in or out, not {:?}", req.direction);
+    }
+    if !matches!(req.action.as_str(), "allow" | "block") {
+        bail!("a unix firewall rule action is allow or block, not {:?}", req.action);
+    }
+    // The spec's port is the peer port. An inbound rule naming only a
+    // local port (protect my ssh server) is a different match
+    // (dport, not sport) that this spec cannot express; refusing it
+    // beats silently blocking the peer port instead.
+    if req.direction == "in"
+        && req.remote_port.as_deref().is_none_or(|p| p.trim().is_empty())
+        && req.local_port.as_deref().is_some_and(|p| !p.trim().is_empty())
+    {
+        bail!(
+            "an inbound unix firewall rule matches the peer port;              local-port (server) rules are not expressible yet"
+        );
+    }
     let port = req
         .remote_port
         .as_deref()
@@ -101,7 +119,12 @@ fn spec_for(req: &AddRuleRequest) -> Result<BlockSpec> {
         } else {
             Direction::Out
         },
-        note: req.name.chars().take(40).collect(),
+        note: req
+            .name
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | ' ' | '_' | '.'))
+            .take(40)
+            .collect(),
     };
     spec.validate()?;
     Ok(spec)
@@ -128,11 +151,18 @@ impl FirewallManager {
         for (action, specs) in [("block", &state.blocks), ("allow", &state.allows)] {
             for spec in specs {
                 rules.push(FirewallRule {
+                    // The name is the removal key, so it must carry
+                    // the whole spec identity — including the peer
+                    // address, or removing a narrowed block would
+                    // unblock a wider spec and leave the rule live.
                     name: format!(
-                        "{RULE_PREFIX}{action}-{}-{}-{}",
+                        "{RULE_PREFIX}{action}-{}-{}-{}{}",
                         if spec.direction == Direction::In { "in" } else { "out" },
                         if spec.protocol == 6 { "tcp" } else { "udp" },
-                        spec.port
+                        spec.port,
+                        spec.remote
+                            .map(|ip| format!("-{ip}"))
+                            .unwrap_or_default()
                     ),
                     enabled: true,
                     direction: if spec.direction == Direction::In {
@@ -207,10 +237,20 @@ fn parse_rule_name(name: &str) -> Result<BlockSpec> {
         .next()
         .and_then(|p| p.parse().ok())
         .ok_or_else(|| anyhow::anyhow!("{name:?} is not a MI CS rule name"))?;
+    let rest: Vec<&str> = parts.collect();
+    let remote = if rest.is_empty() {
+        None
+    } else {
+        Some(
+            rest.join("-")
+                .parse()
+                .map_err(|_| anyhow::anyhow!("{name:?} is not a MI CS rule name"))?,
+        )
+    };
     let spec = BlockSpec {
         protocol,
         port,
-        remote: None,
+        remote,
         direction,
         note: String::new(),
     };
@@ -329,21 +369,23 @@ pub mod wfp {
 
         pub async fn block(spec: &FilterSpec) -> Result<BlockOutcome> {
             let block = block_spec(spec)?;
+            let before = owned_state().map(|s| s.blocks.len()).unwrap_or(0);
             helper::call(&UnixOp::FirewallBlock { spec: block })?;
             let filters = owned_state().map(|s| s.blocks.len()).unwrap_or(0);
             Ok(BlockOutcome {
                 key: format!("unix:{}:{}", spec.protocol.unwrap_or(6), spec.port.unwrap_or(0)),
-                added: true,
+                added: filters > before,
                 filters,
             })
         }
 
         pub async fn unblock(spec: &FilterSpec) -> Result<UnblockOutcome> {
             let block = block_spec(spec)?;
+            let before = owned_state().map(|s| s.blocks.len()).unwrap_or(0);
             helper::call(&UnixOp::FirewallUnblock { spec: block })?;
             let filters = owned_state().map(|s| s.blocks.len()).unwrap_or(0);
             Ok(UnblockOutcome {
-                removed: true,
+                removed: filters < before,
                 filters,
             })
         }

@@ -7,11 +7,16 @@ Type=simple
 ExecStart=/usr/lib/mics/mics-engine service
 Restart=on-failure
 RestartSec=2
+# The IPC socket lives in %t/mics (RuntimeDirectory), mirroring the
+# path the UI computes from XDG_RUNTIME_DIR.
+RuntimeDirectory=mics
+RuntimeDirectoryMode=0700
 NoNewPrivileges=true
-ProtectSystem=strict
-ReadWritePaths=%h/.local/share/mics %t/mics
-ProtectHome=read-only
-PrivateTmp=true
+# Not ProtectSystem=strict / ProtectHome=read-only: the engine's job
+# is scanning and quarantining the user's own files, which a
+# read-only home would silently break. /etc and /boot stay read-only.
+ProtectSystem=full
+ProtectHome=false
 
 [Install]
 WantedBy=default.target

@@ -33,10 +33,15 @@ pub fn acquire() -> Option<InstanceGuard> {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+    use std::os::unix::fs::OpenOptionsExt;
+    // O_NOFOLLOW: a symlinked lockfile in a shared runtime dir must
+    // not make the engine flock (and hold) somebody else's file.
     let file = OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
         .open(&path)
         .ok()?;
     // SAFETY: `file` is open for the whole call; LOCK_NB makes a held

@@ -56,6 +56,10 @@ param(
     # same identity on purpose: two places that decide what "the release key" means
     # would eventually disagree, and then the feed would be signed by a key the
     # shipped engine does not pin.
+    # Sign exactly these PE files (the installer, launcher and legacy
+    # setup/UI - artifacts that shipped unsigned because this script only
+    # knew the portable folder's layout).
+    [string[]]$Files = @(),
     [string]$DataFile,
     # Where the detached signature goes. Default: the data file's own name plus
     # `.sig` - which is where `scripts\verify-update.ps1` and the engine look.
@@ -69,15 +73,23 @@ $ErrorActionPreference = "Stop"
 # builds the feed, and `-DataFile` cannot be combined with the staging filters
 # because it names exactly one file that is already written.
 $dataMode = [bool]$DataFile
-if ($dataMode -and ($Only.Count -gt 0 -or $Except.Count -gt 0 -or $PSBoundParameters.ContainsKey("BuildDir"))) {
-    throw "-DataFile signs one file on its own; -BuildDir, -Only and -Except do not apply"
+if ($dataMode -and ($Only.Count -gt 0 -or $Except.Count -gt 0 -or $Files.Count -gt 0 -or $PSBoundParameters.ContainsKey("BuildDir"))) {
+    throw "-DataFile signs one file on its own; -BuildDir, -Only, -Except and -Files do not apply"
+}
+if ($Files.Count -gt 0 -and ($Only.Count -gt 0 -or $Except.Count -gt 0)) {
+    throw "-Files names the exact files to sign; -Only and -Except filter -BuildDir instead"
 }
 
 $signtool = $null
 if (-not $dataMode) {
-    $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
-        Where-Object { $_.DirectoryName -match "x64$" } |
-        Sort-Object FullName -Descending | Select-Object -First 1
+    # Prefer the host architecture's signtool: an ARM64 runner's SDK may
+    # carry only arm64 tools, and hard-coding x64 made signing there depend
+    # on emulation existing. x64 remains the fallback everywhere else.
+    $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+    $signtools = @(Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending)
+    $signtool = $signtools | Where-Object { $_.DirectoryName -match "$hostArch$" } | Select-Object -First 1
+    if (-not $signtool) { $signtool = $signtools | Where-Object { $_.DirectoryName -match "x64$" } | Select-Object -First 1 }
     if (-not $signtool) { throw "signtool.exe not found (install Windows SDK)" }
     $signtool = $signtool.FullName
     Write-Host "signtool: $signtool"
@@ -180,10 +192,23 @@ if ($dataMode) {
     exit 0
 }
 
-$targets = @(
-    "$BuildDir\mics_app.exe",
-    "$BuildDir\mics-engine.exe"
-) + (Get-ChildItem $BuildDir -Filter "*.dll" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+if ($Files.Count -gt 0) {
+    $targets = @($Files | ForEach-Object {
+        if (-not (Test-Path -LiteralPath $_)) { throw "no file to sign at $_" }
+        (Resolve-Path -LiteralPath $_).Path
+    })
+} else {
+    $targets = @(
+        "$BuildDir\mics_app.exe",
+        "$BuildDir\mics-engine.exe"
+    ) + (Get-ChildItem $BuildDir -Filter "*.dll" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    # The two named binaries are the product: a missing one is a broken
+    # package, not a shorter signing list. This used to `continue` past a
+    # missing mics_app.exe and still report PASS over whatever remained.
+    foreach ($required in @("$BuildDir\mics_app.exe", "$BuildDir\mics-engine.exe")) {
+        if (-not (Test-Path -LiteralPath $required)) { throw "no file to sign at $required - this is not a portable build" }
+    }
+}
 
 # `-Only` narrows the list to the leaves it names and `-Except` drops the leaves it
 # names. Both are filters, never additions: a file that is not a signable target in
@@ -208,7 +233,6 @@ if ($Except.Count -gt 0) {
 }
 
 foreach ($file in $targets) {
-    if (-not (Test-Path $file)) { continue }
     Write-Host "Signing $(Split-Path $file -Leaf) ..."
     & $signtool sign /fd SHA256 @timestampArg @certArg `
         /d "Machine Intel Cyber Security" /du "https://github.com/ibraimfarag/MIF" `
@@ -220,7 +244,6 @@ Write-Host ""
 Write-Host "Verifying:"
 $failed = 0
 foreach ($file in $targets) {
-    if (-not (Test-Path $file)) { continue }
     $sig = Get-AuthenticodeSignature $file
     $status = $sig.Status
     $signer = $sig.SignerCertificate.Subject

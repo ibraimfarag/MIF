@@ -24,7 +24,7 @@ or a green Actions run.
 | Tray / Quick Control | Real (UI, `tray_manager`) | UI-owned; plugin supports macOS, unverified | UI-owned; plugin support varies by desktop, unverified |
 | Notifications | Engine toast + UI alert window | UI-owned only; engine toast is Windows-only | UI-owned only; engine toast is Windows-only |
 | Engine IPC | Named pipe (Windows) | Unix socket transport implemented (parallel platform work), pending verification | Unix socket transport implemented (parallel platform work), pending verification |
-| Privileged helper | LocalSystem service, ACL'd pipe | SMAppService/LaunchDaemon helper implemented (parallel platform work); packaging installs `packaging/macos/` daemon files when present; pending verification | polkit/systemd helper implemented (parallel platform work); packaging installs `packaging/linux/` unit/policy when present; pending verification |
+| Privileged helper | LocalSystem service, ACL'd pipe | SMAppService/LaunchDaemon helper implemented; app registers it (macOS 13+, Developer ID build), peer-uid+image checked socket; pending verification | polkit/systemd helper implemented (parallel platform work); packaging installs `packaging/linux/` unit/policy when present; pending verification |
 | Process snapshot | Real (sysinfo + Win32) | Real (`platform::unix::process_snapshot`, sysinfo) | Real (same) |
 | Connections list | Real (IP Helper tables, owner pid) | Real via `lsof -F` parsing; other users' processes limited unelevated | Real via `/proc/net/*` + inode→pid; other users' rows have pid 0 unelevated |
 | Interface counters | Real (`GetIfTable2`) | sysinfo counters + `ifconfig` UP state; no link speed (reported 0 = unknown) | Real (`/sys/class/net`, incl. link speed) |
@@ -39,16 +39,16 @@ or a green Actions run.
 | Startup inventory | Real | LaunchAgents (user + system) | XDG autostart `.desktop` (user + system) |
 | Scheduled inventory | Task Scheduler | LaunchDaemons + user crontab | systemd timers + `/etc/crontab` + user crontab |
 | Software inventory | Registry uninstall hives | `/Applications` (+ version when Info.plist is XML; binary plists give empty version) | `dpkg-query` or `rpm`; other distros refused with an error |
-| Firewall rules / default-deny | Real (COM + WFP persistent filters) | **Refused** until the helper is verified owning the pf anchor on a real Mac | **Refused** until the helper is verified owning the nft table on a real Linux machine |
-| One-click connection block | Real (`fw.wfp.block`) | **Refused**; connection rows carry no block spec | **Refused**; same |
-| Hardening fixes | Real (snapshot + reversible) | **Missing** (findings carry `fix_available: false`) | **Missing** (same) |
-| Guard (process rules) | ETW + sysinfo poll | **Missing** (poll design is portable; not wired) | **Missing** (same) |
+| Firewall rules / default-deny | Real (COM + WFP persistent filters) | Implemented via helper-owned pf anchor; refused while pf disabled/unreferenced; pending real-Mac verification | Implemented via helper-owned nft table; pending real-machine verification |
+| One-click connection block | Real (`fw.wfp.block`) | Implemented (protocol+port+address, all applications — not per-app); pending verification | Implemented (same scope); pending verification |
+| Hardening fixes | Real (snapshot + reversible) | Implemented via helper (App Firewall+stealth, Gatekeeper, Remote Login off; FileVault/SIP have no fix by design); pending verification | Implemented via helper; pending verification |
+| Guard (process rules) | ETW + sysinfo poll | Poll-based guard implemented; pending verification | Poll-based guard implemented; pending verification |
 | Canaries / correlator | Real | Portable logic; unix wiring pending verification | Same |
 | Scanner (YARA/IOC) | Real | Portable crates; unix wiring pending verification, quarantine key is DPAPI (see below) | Same |
 | Quarantine / secrets at rest | DPAPI machine scope | **Missing** — needs Keychain (macOS) | **Missing** — needs Secret Service / keyring |
 | Signature verification | WinTrust/Authenticode | **Missing** — needs `codesign` verification | **Missing** — distro-dependent |
-| Single instance | Named mutex/object | **Missing** — needs lockfile/flock design | **Missing** — same |
-| Auto-update | Real (signed manifest) | **Missing** | **Missing** |
+| Single instance | Named mutex/object | Implemented (flock beside the IPC socket); pending verification | Implemented (same); pending verification |
+| Auto-update | Real (signed manifest) | **Refused** in-engine (`update.check`/`apply` bail); update by installing the newer DMG/PKG — no signed macOS feed yet | **Refused** in-engine; update via package |
 | App icon | `assets/icons/mics.ico` | `assets/icons/mics.icns` + AppIcon asset catalog, generated from `Desktop.png` by `scripts/make-icons.sh` | hicolor PNG set `assets/icons/png/mics-<size>.png`, same generator |
 | Packaging | Installer / MSIX / portable | `scripts/package-macos.sh`: DMG/PKG for arm64, x64 and universal, engine bundled (required, `--ui-only` is explicit), **unsigned** by default; pending verification | `scripts/package-linux.sh`: AppImage/DEB/RPM/portable tar.gz for x64 and arm64, engine bundled (required, `--ui-only` is explicit), **unsigned**; pending verification |
 | Signing | Self-signed today; Store/MSIX path separate | Developer ID + notarization: manual, §4 | GPG repo signing: manual, §5 |
@@ -119,9 +119,10 @@ Implemented is not verified. In dependency order:
    removes exactly our rules/unit/daemon and nothing else. Parser unit
    tests on Windows and green runners are necessary, not sufficient.
 3. **Privileged enforcement.** Firewall rules / default-deny and
-   one-click block stay **Refused** in the matrix until the helper
-   owns the pf anchor / nft table on a real machine with the same
-   "only our rules, removable on uninstall" contract as WFP.
+   one-click block are implemented but stay **pending verification**
+   until the helper owns the pf anchor / nft table on a real machine
+   with the same "only our rules, removable on uninstall" contract
+   as WFP.
 4. **Secrets at rest.** Keychain / Secret Service replacement for DPAPI
    before quarantine or stored credentials ship on unix.
 5. **Hardening fixes, guard, scanner wiring, signature verification,
@@ -138,30 +139,47 @@ Prerequisites: paid Apple Developer Program membership; a
 a **Developer ID Installer** certificate, both in the build Mac's keychain;
 an app-specific password or App Store Connect API key for `notarytool`.
 
+The script signs inside-out (nested frameworks/dylibs, engine, then
+the app with `macos/Runner/Release.entitlements` — no App Sandbox:
+the app must reach `/var/run/mics/helper.sock`, spawn the engine and
+scan the disk) with hardened runtime + timestamp, and signs the DMG.
+Without an identity it ad-hoc signs instead, so the signature is
+valid but Gatekeeper/SMAppService still refuse it.
+
 ```sh
 # 1. Sign during packaging (hardened runtime is set by the script):
 MICS_MACOS_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
-  scripts/package-macos.sh --dmg
+MICS_MACOS_INSTALLER_IDENTITY="Developer ID Installer: <Name> (<TEAMID>)" \
+  scripts/package-macos.sh --dmg --pkg --arch universal
 
-# 2. Notarize the DMG (credentials via a stored keychain profile, never
-#    in the repo or CI logs):
+# 2. Notarize (credentials via a stored keychain profile, never in
+#    the repo or CI logs). Submit the DMG and the PKG separately:
 xcrun notarytool store-credentials mics-notary \
   --apple-id <apple-id> --team-id <TEAMID>   # prompts for app password
 xcrun notarytool submit dist/macos/MICS-<version>-macos-<arch>.dmg \
   --keychain-profile mics-notary --wait
+xcrun notarytool submit dist/macos/MICS-<version>-macos-<arch>.pkg \
+  --keychain-profile mics-notary --wait
 
-# 3. Staple the ticket so Gatekeeper works offline, then verify:
+# 3. Staple both tickets so Gatekeeper works offline, then verify.
+#    Note the app inside a stapled DMG carries no ticket of its own
+#    once copied out; Gatekeeper then checks online. Stapling the
+#    .app itself requires notarizing a zip of the app before DMG
+#    creation — do that if offline first-launch from the DMG matters.
 xcrun stapler staple dist/macos/MICS-<version>-macos-<arch>.dmg
+xcrun stapler staple dist/macos/MICS-<version>-macos-<arch>.pkg
 spctl --assess --type open --context context:primary-signature -v \
   dist/macos/MICS-<version>-macos-<arch>.dmg
+spctl --assess --type install -v dist/macos/MICS-<version>-macos-<arch>.pkg
+codesign --verify --deep --strict --verbose=2 /Applications/MICS.app
 ```
 
 PKG variant: set `MICS_MACOS_INSTALLER_IDENTITY` and the script signs
 the product archive with `productbuild --sign`; then notarize + staple
 the `.pkg` the same way. Notarization itself is deliberately not in
 the script: it needs Apple credentials, which is a release decision.
-Unsigned artifacts trigger Gatekeeper blocks and are for local testing
-only. Universal is a first-class artifact now
+Ad-hoc artifacts trigger Gatekeeper blocks, cannot register the
+SMAppService helper, and are for local testing only. Universal is a first-class artifact now
 (`scripts/package-macos.sh --arch universal`): the engine is built for
 both targets and lipo'd, and the script verifies with `lipo -archs`
 that the UI binary really is fat before naming anything universal —

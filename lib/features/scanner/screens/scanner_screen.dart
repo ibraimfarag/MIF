@@ -387,7 +387,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
     super.initState();
     final handed = ref.read(handedScanProvider)?.path;
     _pathController.text =
-        handed ?? '${Platform.environment['USERPROFILE'] ?? ''}\\Downloads';
+        handed ??
+        (Platform.isWindows
+            ? '${Platform.environment['USERPROFILE'] ?? ''}\\Downloads'
+            : '${Platform.environment['HOME'] ?? ''}/Downloads');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(scannerProvider.notifier).refreshQuarantine();
       // A scan may already be running (engine restart or the service resuming
@@ -470,15 +473,24 @@ class _ScanTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final report = st.report;
-    final profile = Platform.environment['USERPROFILE'] ?? '';
+    final profile = Platform.environment['USERPROFILE'] ??
+        Platform.environment['HOME'] ??
+        '';
+    final sep = Platform.isWindows ? '\\' : '/';
     final presets = <(String, String, String)>[
       // (title key, kind key, the real folder the card points the scan at)
-      ('scanner.presetDownloads', 'scanner.quickScan', '$profile\\Downloads'),
-      ('scanner.presetDesktop', 'scanner.quickScan', '$profile\\Desktop'),
+      (
+        'scanner.presetDownloads',
+        'scanner.quickScan',
+        '$profile${sep}Downloads'
+      ),
+      ('scanner.presetDesktop', 'scanner.quickScan', '$profile${sep}Desktop'),
       (
         'scanner.presetFullDrive',
         'scanner.deepScan',
-        '${Platform.environment['SystemDrive'] ?? 'C:'}\\',
+        Platform.isWindows
+            ? '${Platform.environment['SystemDrive'] ?? 'C:'}\\'
+            : '/',
       ),
     ];
     return Column(

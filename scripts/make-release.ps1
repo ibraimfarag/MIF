@@ -825,12 +825,17 @@ $lines | Set-Content -Path $sums -Encoding ASCII
 # describes the bytes about to be published rather than the ones that were built -
 # and it is what `releases/latest/download/update.json` serves once a human
 # publishes the draft this workflow uploads.
-Write-Host "writing the update manifest..."
+# One feed file per target: modern x64 keeps update.json, ARM64 gets
+# update-arm64.json (engine/src/update.rs feed_file_name). Writing every
+# arch to update.json meant the last leg to publish owned the only feed.
+$feedName = if ($Arch -eq "x64") { "update.json" } else { "update-$Arch.json" }
+$feedPath = Join-Path $root "dist\$feedName"
+Write-Host "writing the update manifest ($feedName)..."
 $stopPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
   & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "update-manifest.ps1") `
-    -Zip $zip -Version $Version -Arch $Arch -Out (Join-Path $root "dist\update.json")
+    -Zip $zip -Version $Version -Arch $Arch -Flavor modern -Out $feedPath
   $manifestExit = $LASTEXITCODE
 } finally {
   $ErrorActionPreference = $stopPreference
@@ -849,22 +854,22 @@ if ($manifestExit -ne 0) {
 # URL worth pointing at.
 if ($signedRequest) {
   Write-Host "signing the update manifest with $signIdentity..."
-  $manifestSig = Join-Path $root "dist\update.json.sig"
+  $manifestSig = "$feedPath.sig"
   $stopPreference = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "sign.ps1") @signArgs `
-      -DataFile (Join-Path $root "dist\update.json") -DataSignature $manifestSig
+      -DataFile $feedPath -DataSignature $manifestSig
     $manifestSignExit = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $stopPreference
   }
   if ($manifestSignExit -ne 0 -or -not (Test-Path -LiteralPath $manifestSig)) {
-    Write-Output "RESULT: FAIL - dist\update.json has no signature; a shipped engine would refuse it (D-047)"
+    Write-Output "RESULT: FAIL - dist\$feedName has no signature; a shipped engine would refuse it (D-047)"
     exit 1
   }
 } else {
-  Write-Output "note: no signing identity was selected, so dist\update.json ships without update.json.sig"
+  Write-Output "note: no signing identity was selected, so dist\$feedName ships without $feedName.sig"
   Write-Output "      and a shipped engine refuses an unsigned manifest - this build is for local use (D-047)"
 }
 
@@ -924,9 +929,9 @@ Write-Output ("  symbols: {0}  (kept out of the package on purpose)" -f $symbols
 Write-Output ("  engine name: {0}" -f $engineName)
 Write-Output ("  manifest: {0} file(s) described by the MICS_MANIFEST resource in the engine" -f $manifestFiles.Count)
 if ($signedRequest) {
-  Write-Output ("  feed   : dist\update.json + update.json.sig (detached PKCS#7 by the identity above)")
+  Write-Output ("  feed   : dist\$feedName + $feedName.sig (detached PKCS#7 by the identity above)")
 } else {
-  Write-Output "  feed   : dist\update.json with no signature - publish it only for a local feed"
+  Write-Output "  feed   : dist\$feedName with no signature - publish it only for a local feed"
 }
 if ($signature -eq "Valid") {
   Write-Output "  signed : $signature - $signer"

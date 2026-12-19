@@ -16,9 +16,7 @@
     <key>SuccessfulExit</key>
     <false/>
   </dict>
-  <key>StandardOutPath</key>
-  <string>/tmp/mics-engine.log</string>
-  <key>StandardErrorPath</key>
-  <string>/tmp/mics-engine.log</string>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
 </dict>
 </plist>

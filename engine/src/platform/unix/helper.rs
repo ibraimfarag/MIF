@@ -28,29 +28,49 @@
 //! `firewall.reset` removes exactly those firewall objects and nothing
 //! else, so uninstall can always undo enforcement.
 //!
+//! Caller gate, in layers: the socket directory is `0750 root:mics`
+//! and the socket `0660 root:mics`, so only root and the `mics` group
+//! can connect; on top of that the helper checks the peer credentials
+//! the kernel reports (`SO_PEERCRED` / `getpeereid`, see
+//! `super::caller`) and only answers root or this product's own engine
+//! image for the recorded installer account. A group member running
+//! some other binary gets a refusal, not the op set.
+//!
 //! Honest limits of this module as shipped:
 //!
-//! * The daemon entry point ([`serve_forever`]) exists, but wiring it to
-//!   a binary subcommand and installing the unit/plist is packaging work
-//!   outside this module; until then [`call`] fails with "helper not
-//!   installed" and no enforcement happens. Nothing here pretends
-//!   otherwise.
-//! * Peer-credential checking (`SO_PEERCRED` on Linux, `getpeereid` on
-//!   macOS) needs a `libc` dependency the engine does not carry yet.
-//!   Until it lands, the gate is filesystem permissions: the socket
-//!   directory is `0750 root:mics` and the socket `0660`, so only root
-//!   and the `mics` group (the engine's user) can connect at all. That
-//!   is weaker than the Windows pipe ACL — any process running as the
-//!   engine's user can ask for these ops — and it is stated here rather
-//!   than papered over. The closed op set bounds the damage: the worst
-//!   a same-user caller can do is block/unblock ports, toggle
-//!   default-deny, rewrite the MICS hosts section, or run a listed
-//!   hardening fix, all of which are reversible and audit-logged.
+//! * The daemon entry point ([`serve_forever`]) is the
+//!   `helper-service` subcommand; installing/registering it is the
+//!   package's job (SMAppService on macOS, systemd on Linux). Until
+//!   that has happened [`call`] fails with "helper not installed" and
+//!   no enforcement happens. Nothing here pretends otherwise.
+//! * Who may ask: on Linux the socket is `0660 root:mics` in a
+//!   `0750 root:mics` directory (the package creates the group and
+//!   the unit chowns both); on macOS, where no `mics` group exists,
+//!   it is world-connectable (`0666` in a `0755` directory). Either
+//!   way the authorization gate is the peer
+//!   check in `handle_connection`: kernel peer credentials
+//!   (`SO_PEERCRED` / `getpeereid`, see `super::caller`) name the uid
+//!   and pid, the peer image must be this very engine binary, and
+//!   when the installer recorded an authorized uid
+//!   (`helper-authorized-uid` in the machine data directory, written
+//!   by the PKG postinstall) the peer uid must be that uid or root.
+//!   `ping`/`version` answer any peer so a mis-installed helper can
+//!   be diagnosed; every mutation and `firewall.status` need the
+//!   full check. Residual gap, stated plainly: with no authorized-uid
+//!   record (the DMG path), another local user who runs the installed
+//!   engine/UI passes the image check — the closed, reversible,
+//!   audit-logged op set bounds that, it does not erase it.
 //! * Per-application blocking is **not** expressible in nftables/pf
 //!   without cgroup-per-app plumbing (Linux) or a NetworkExtension
 //!   (macOS). A block matches protocol + peer port (+ peer address when
 //!   known) for *all* applications. The UI must say so; see
 //!   [`super::firewall::BlockSpec`].
+//! * The engine image check is path identity, not a code signature:
+//!   there is no signed-package story on unix yet (see
+//!   `super::signature`), so a same-user process that can write the
+//!   installed engine path could impersonate it — but that user could
+//!   already replace the helper's own binary, so the boundary that
+//!   matters (other users, other binaries) is the one enforced.
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -76,7 +96,9 @@ pub const HELPER_GROUP: &str = "mics";
 /// on Windows.
 pub fn socket_path() -> PathBuf {
     if let Ok(path) = std::env::var("MICS_HELPER_SOCKET") {
-        return PathBuf::from(path);
+        if !path.trim().is_empty() {
+            return PathBuf::from(path.trim());
+        }
     }
     match std::env::consts::OS {
         "macos" => PathBuf::from(MACOS_SOCKET),
@@ -268,7 +290,15 @@ pub struct SystemRunner;
 
 impl CommandRunner for SystemRunner {
     fn run(&self, program: &str, args: &[&str], stdin: Option<&str>) -> Result<ToolOutput> {
-        use std::io::Write;
+        use std::io::{Read, Write};
+        // A privileged tool that hangs (systemctl waiting on a stuck
+        // unit, nft on a wedged netlink) must not wedge the helper
+        // forever: bounded wait, then kill. Stdout/stderr are drained
+        // on their own threads so a chatty tool cannot deadlock
+        // against a full pipe while we feed it stdin, and each stream
+        // is capped so output cannot exhaust the root daemon's memory.
+        const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+        const CAP: u64 = 4 * 1024 * 1024;
         let mut command = Command::new(program);
         command
             .args(args)
@@ -282,21 +312,52 @@ impl CommandRunner for SystemRunner {
         let mut child = command
             .spawn()
             .with_context(|| format!("launch {program}"))?;
+        let drain = |pipe: Option<std::process::ChildStdout>| {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                if let Some(mut pipe) = pipe {
+                    let _ = pipe.by_ref().take(CAP).read_to_end(&mut buf);
+                }
+                buf
+            })
+        };
+        let stdout_thread = drain(child.stdout.take());
+        let stderr_pipe = child.stderr.take();
+        let stderr_thread = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = stderr_pipe {
+                let _ = pipe.by_ref().take(CAP).read_to_end(&mut buf);
+            }
+            buf
+        });
         if let Some(document) = stdin {
-            child
+            let mut input = child
                 .stdin
                 .take()
-                .ok_or_else(|| anyhow::anyhow!("{program} stdin unavailable"))?
-                .write_all(document.as_bytes())
-                .with_context(|| format!("feed {program} its document"))?;
+                .ok_or_else(|| anyhow::anyhow!("{program} stdin unavailable"))?;
+            // A tool that refuses early closes stdin; that is its
+            // error to report on stderr, not a write failure here.
+            let _ = input.write_all(document.as_bytes());
+            drop(input);
         }
-        let output = child
-            .wait_with_output()
-            .with_context(|| format!("wait for {program}"))?;
+        let deadline = std::time::Instant::now() + TIMEOUT;
+        let status = loop {
+            match child.try_wait().with_context(|| format!("wait for {program}"))? {
+                Some(status) => break status,
+                None if std::time::Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    bail!("{program} did not finish within {}s and was killed", TIMEOUT.as_secs());
+                }
+                None => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        };
+        let stdout = stdout_thread.join().unwrap_or_default();
+        let stderr = stderr_thread.join().unwrap_or_default();
         Ok(ToolOutput {
-            success: output.status.success(),
-            stdout: String::from_utf8_lossy(&output.stdout).to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+            success: status.success(),
+            stdout: String::from_utf8_lossy(&stdout).to_string(),
+            stderr: String::from_utf8_lossy(&stderr).to_string(),
         })
     }
 }
@@ -325,6 +386,15 @@ pub fn run_checked(
 /// macOS asks `id -u`. Anything unreadable is "not root" — the helper
 /// must refuse mutations rather than guess it is privileged.
 pub fn is_root(runner: &dyn CommandRunner) -> bool {
+    // Effective uid is the one access checks use; the real uid in
+    // /proc/self/status would misjudge a setuid/sudo invocation.
+    #[cfg(unix)]
+    {
+        let _ = runner;
+        // SAFETY: geteuid takes no arguments and cannot fail.
+        return unsafe { libc::geteuid() == 0 };
+    }
+    #[allow(unreachable_code)]
     match std::env::consts::OS {
         "linux" => std::fs::read_to_string("/proc/self/status")
             .map(|status| parse_proc_uid(&status) == Some(0))
@@ -422,10 +492,21 @@ pub fn execute(op: &UnixOp, os: &str, runner: &dyn CommandRunner) -> Result<serd
 #[cfg(unix)]
 mod transport {
     use super::*;
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::io::AsRawFd;
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::time::Duration;
+
+    /// Largest request line accepted. The biggest legitimate op is a
+    /// hosts document (4 MB cap, JSON-escaped); anything past this is
+    /// a client trying to exhaust the root daemon's memory.
+    const MAX_REQUEST_BYTES: u64 = 8 * 1024 * 1024;
+
+    /// Ops are serialized: firewall/hosts/hardening are
+    /// read-modify-write against machine state, and two concurrent
+    /// clients must not interleave them into a lost update.
+    static OP_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// Sends one op to the helper and returns its `data` payload.
     ///
@@ -450,6 +531,7 @@ mod transport {
         writeln!(stream, "{}", encode(op)?).context("send op to helper")?;
         let mut line = String::new();
         BufReader::new(stream)
+            .take(MAX_REQUEST_BYTES)
             .read_line(&mut line)
             .context("read helper response")?;
         if line.trim().is_empty() {
@@ -458,24 +540,135 @@ mod transport {
         parse_response(&line)
     }
 
-    /// Runs the helper daemon: bind the socket `0660` inside a `0750`
-    /// directory, then serve one JSON line per connection, forever.
+    /// The gid of the `mics` group, from /etc/group. The socket and
+    /// its directory are group-owned by it; without the chown they
+    /// would be root:root and the engine user could never connect,
+    /// group membership notwithstanding.
+    fn helper_gid() -> Option<u32> {
+        let group = std::fs::read_to_string("/etc/group").ok()?;
+        group.lines().find_map(|line| {
+            let mut fields = line.split(':');
+            if fields.next()? == HELPER_GROUP {
+                fields.next()?;
+                fields.next()?.parse().ok()
+            } else {
+                None
+            }
+        })
+    }
+
+    fn chown_group(path: &std::path::Path, gid: u32) {
+        // SAFETY: path is NUL-free (it is our socket path); chown with
+        // uid -1 changes only the group.
+        if let Ok(cpath) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) {
+            unsafe { libc::chown(cpath.as_ptr(), u32::MAX, gid) };
+        }
+    }
+
+    /// Whether `pid` carries the mics group (primary or
+    /// supplementary), from /proc. Unreadable is "no".
+    fn peer_in_helper_group(pid: u32) -> bool {
+        let Some(gid) = helper_gid() else { return false };
+        let Ok(status) = std::fs::read_to_string(format!("/proc/{pid}/status")) else {
+            return false;
+        };
+        status.lines().any(|line| {
+            (line.starts_with("Groups:") || line.starts_with("Gid:"))
+                && line
+                    .split_whitespace()
+                    .skip(1)
+                    .any(|field| field.parse::<u32>() == Ok(gid))
+        })
+    }
+
+    /// Who may drive the helper: root, or this product's own engine
+    /// image running for the recorded installer account. The socket
+    /// permissions already kept other users out; this keeps a group
+    /// member's *other* binaries out. When the helper itself runs
+    /// unelevated (helper-console diagnostics), a same-uid engine
+    /// image is accepted and mutations are still refused per-op.
+    fn authorize_peer(stream: &UnixStream) -> Result<crate::platform::caller::Caller> {
+        let caller = crate::platform::caller::identify_socket(stream.as_raw_fd());
+        if caller.is_administrator {
+            return Ok(caller);
+        }
+        // The installed engine beside the helper, or an engine image
+        // run by a member of the mics group (the AppImage/tar engine
+        // driving the packaged helper): group membership is the
+        // admin-granted record, the image name keeps other binaries
+        // of that user out.
+        let identity_ok = crate::platform::caller::engine_identity_ok(&caller.image)
+            || (crate::platform::caller::is_engine_image(&caller.image)
+                && peer_in_helper_group(caller.pid));
+        let installer = crate::platform::caller::installer_account();
+        match crate::platform::caller::judge(&caller, identity_ok, installer.as_deref()) {
+            crate::platform::caller::Verdict::Allowed => Ok(caller),
+            verdict => bail!(
+                "refused helper connection from pid {} image {} uid {:?}: {verdict:?}",
+                caller.pid,
+                caller.image.display(),
+                caller.sid
+            ),
+        }
+    }
+
+    /// Runs the helper daemon: bind the socket `0660 root:mics` inside
+    /// a `0750 root:mics` directory, then serve one JSON line per
+    /// connection, forever.
     ///
-    /// Every op is audit-logged (summary only, never payloads) before
-    /// and after execution. Peer-credential verification is the known
-    /// gap documented at the top of this module; the directory/socket
-    /// permissions are the interim gate.
+    /// Every op is audit-logged (summary only, never payloads) with
+    /// the peer's pid/uid, after validation. On Linux as root the
+    /// persisted firewall state is re-applied first, so a reboot does
+    /// not silently drop enforcement.
     pub fn serve_forever() -> Result<()> {
         let path = socket_path();
         let dir = path
             .parent()
-            .ok_or_else(|| anyhow::anyhow!("helper socket path has no directory"))?;
-        std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o750))?;
+            .ok_or_else(|| anyhow::anyhow!("helper socket path has no directory"))?
+            .to_path_buf();
+        // Never chmod/chown a directory we do not own the meaning of:
+        // a custom MICS_HELPER_SOCKET=/tmp/x.sock must not turn /tmp
+        // into 0750. Only our own runtime directory (or one we just
+        // created) gets the group treatment, and a symlinked socket
+        // directory is refused outright.
+        let created = !dir.exists();
+        std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+        let meta = std::fs::symlink_metadata(&dir)?;
+        if meta.file_type().is_symlink() {
+            bail!("helper socket directory {} is a symlink; refusing", dir.display());
+        }
+        let ours = created
+            || dir == std::path::Path::new("/run/mics")
+            || dir == std::path::Path::new("/var/run/mics");
+        if ours {
+            // Linux: 0750 root:mics (group grant from the package).
+            // macOS: no mics group exists, so 0755 and the peer check
+            // is the gate; traversal is not authorization.
+            #[cfg(target_os = "linux")]
+            {
+                std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o750))?;
+                if let Some(gid) = helper_gid() {
+                    chown_group(&dir, gid);
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))?;
+        }
         // A stale socket from a crashed helper must not block startup;
         // a live one must not be stolen. Connecting is the only honest
-        // liveness test.
+        // liveness test. A non-socket file at the path is not ours to
+        // delete.
         if path.exists() {
+            use std::os::unix::fs::FileTypeExt;
+            let is_socket = std::fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_socket())
+                .unwrap_or(false);
+            if !is_socket {
+                bail!(
+                    "{} exists and is not a socket; refusing to remove it",
+                    path.display()
+                );
+            }
             if UnixStream::connect(&path).is_ok() {
                 bail!(
                     "another privileged helper is already listening on {}",
@@ -487,12 +680,37 @@ mod transport {
         }
         let listener =
             UnixListener::bind(&path).with_context(|| format!("bind {}", path.display()))?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660))?;
+        #[cfg(target_os = "linux")]
+        {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660))?;
+            if let Some(gid) = helper_gid() {
+                chown_group(&path, gid);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666))?;
         tracing::info!("privileged helper listening on {}", path.display());
+        if is_root(&SystemRunner) {
+            match crate::platform::unix::firewall::restore_persisted(std::env::consts::OS, &SystemRunner) {
+                Ok(true) => tracing::info!("re-applied persisted firewall state after restart"),
+                Ok(false) => {}
+                Err(e) => tracing::warn!("persisted firewall state not re-applied: {e:#}"),
+            }
+        }
         for connection in listener.incoming() {
             match connection {
                 Ok(stream) => {
-                    std::thread::spawn(move || handle_connection(stream));
+                    // Bounded concurrency: a local process must not be
+                    // able to exhaust the root daemon with idle sockets.
+                    if ACTIVE.load(std::sync::atomic::Ordering::SeqCst) >= 32 {
+                        tracing::warn!("helper connection refused: 32 already active");
+                        continue;
+                    }
+                    ACTIVE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    std::thread::spawn(move || {
+                        handle_connection(stream);
+                        ACTIVE.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    });
                 }
                 Err(e) => tracing::warn!("helper accept failed: {e}"),
             }
@@ -500,7 +718,55 @@ mod transport {
         Ok(())
     }
 
+    static ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    /// The uid the installer authorized, when it recorded one
+    /// (`helper-authorized-uid` beside the machine state). Absent on
+    /// the DMG path; the image check then stands alone (module docs).
+    fn authorized_uid() -> Option<u32> {
+        let record = crate::settings::machine_dir().join("helper-authorized-uid");
+        std::fs::read_to_string(record)
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
+    }
+
+    /// Whether this peer may run mutations: root, or the authorized
+    /// uid (when recorded) running this very engine binary. An
+    /// unidentifiable peer is refused, never waved through.
+    fn peer_authorized(fd: std::os::unix::io::RawFd) -> std::result::Result<(u32, u32), String> {
+        let (pid, uid) = crate::platform::caller::peer_credentials(fd);
+        let uid = uid.ok_or("the helper could not read the caller's uid")?;
+        let pid = pid.unwrap_or(0);
+        if uid == 0 {
+            return Ok((pid, uid));
+        }
+        if let Some(expected) = authorized_uid() {
+            if uid != expected {
+                return Err(format!(
+                    "uid {uid} is not the account MICS was installed for (uid {expected})"
+                ));
+            }
+        }
+        let image = crate::platform::caller::describe(pid)
+            .map(|caller| caller.image)
+            .map_err(|e| format!("the helper could not identify the caller process: {e:#}"))?;
+        if !crate::platform::caller::engine_identity_ok(&image) {
+            return Err(format!(
+                "the caller image {} is not the MICS engine",
+                image.display()
+            ));
+        }
+        Ok((pid, uid))
+    }
+
     fn handle_connection(stream: UnixStream) {
+        use std::os::unix::io::AsRawFd;
+        let fd = stream.as_raw_fd();
+        // A silent or slow peer holds its thread for seconds, not
+        // forever.
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
         let mut reader = BufReader::new(match stream.try_clone() {
             Ok(clone) => clone,
             Err(e) => {
@@ -509,16 +775,73 @@ mod transport {
             }
         });
         let mut line = String::new();
-        let response = match reader.read_line(&mut line) {
+        // One request line, capped: the largest legitimate op is a
+        // hosts document.
+        let response = match reader.by_ref().take(MAX_REQUEST_BYTES).read_line(&mut line) {
             Ok(0) | Err(_) => return,
+            Ok(_) if line.len() as u64 >= MAX_REQUEST_BYTES && !line.ends_with('\n') => {
+                serde_json::json!({"ok": false, "error": "request line over the size limit"})
+            }
             Ok(_) => match serde_json::from_str::<UnixOp>(line.trim()) {
                 Ok(op) => {
-                    tracing::info!("helper op: {}", op.audit_summary());
-                    match execute(&op, std::env::consts::OS, &SystemRunner) {
-                        Ok(data) => serde_json::json!({ "ok": true, "data": data }),
-                        Err(e) => {
-                            tracing::warn!("helper op {} failed: {e:#}", op.audit_summary());
-                            serde_json::json!({ "ok": false, "error": format!("{e:#}") })
+                    // ping/version diagnose a mis-install for anyone;
+                    // everything else needs the peer check. Either
+                    // gate passing is enough: the recorded-uid/image
+                    // check, or the group/installer-account check
+                    // (the AppImage/tar engine driving the packaged
+                    // helper). Validate before the audit line, so a
+                    // malformed payload cannot inject log text.
+                    let diagnosis = matches!(op, UnixOp::Ping | UnixOp::Version);
+                    let peer: std::result::Result<(u32, String), String> = if diagnosis {
+                        let (pid, uid) = crate::platform::caller::peer_credentials(fd);
+                        Ok((pid.unwrap_or(0), format!("uid:{}", uid.unwrap_or(u32::MAX))))
+                    } else if let Ok((pid, uid)) = peer_authorized(fd) {
+                        Ok((pid, format!("uid:{uid}")))
+                    } else {
+                        authorize_peer(&stream)
+                            .map(|caller| {
+                                (
+                                    caller.pid,
+                                    caller.sid.clone().unwrap_or_else(|| "uid:?".to_string()),
+                                )
+                            })
+                            .map_err(|e| format!("{e:#}"))
+                    };
+                    match peer {
+                        Ok((pid, who)) => {
+                            if let Err(e) = op.validate() {
+                                serde_json::json!({"ok": false, "error": format!("{e:#}")})
+                            } else {
+                                tracing::info!(
+                                    "helper op from pid {pid} {who}: {}",
+                                    op.audit_summary()
+                                );
+                                let _guard = OP_LOCK
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                match execute(&op, std::env::consts::OS, &SystemRunner) {
+                                    Ok(data) => {
+                                        serde_json::json!({ "ok": true, "data": data })
+                                    }
+                                    Err(e) => {
+                                        tracing::warn!(
+                                            "helper op {} failed: {e:#}",
+                                            op.audit_summary()
+                                        );
+                                        serde_json::json!({
+                                            "ok": false,
+                                            "error": format!("{e:#}"),
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                        Err(reason) => {
+                            tracing::warn!("helper op {} refused: {reason}", op.audit_summary());
+                            serde_json::json!({
+                                "ok": false,
+                                "error": "the privileged helper refused the caller",
+                            })
                         }
                     }
                 }

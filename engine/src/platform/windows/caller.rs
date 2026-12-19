@@ -143,14 +143,22 @@ pub fn configured_engine_path() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The only image name the engine hands the app's handover to.
-const APP_IMAGE: &str = "mics_app.exe";
+/// The image names the engine hands the app's handover to: the modern
+/// Flutter UI and the legacy (Windows 7) UI. The legacy UI was missing
+/// here, so an unsigned legacy copy in a Low-integrity folder - exactly
+/// the folder this check exists for - was refused every mutating method
+/// and `app.activate`, while the modern UI beside it was allowed.
+const APP_IMAGES: [&str; 2] = ["mics_app.exe", "MICS-Legacy.exe"];
 
 /// True when `path` names the app, comparing only the file name.
 pub fn is_app_image(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.eq_ignore_ascii_case(APP_IMAGE))
+        .is_some_and(|name| {
+            APP_IMAGES
+                .iter()
+                .any(|app| name.eq_ignore_ascii_case(app))
+        })
 }
 
 /// The app path a caller recorded, if any. `MICS_APP_PATH` mirrors what
@@ -721,6 +729,8 @@ mod tests {
         )));
         assert!(is_app_image(Path::new(r"mics_app.exe")));
         assert!(is_app_image(Path::new(r"C:\MI CS\MICS_APP.EXE")));
+        assert!(is_app_image(Path::new(r"C:\MI CS Legacy\MICS-Legacy.exe")));
+        assert!(!is_app_image(Path::new(r"C:\MI CS\mics-legacy.exe.bak")));
     }
 
     /// The handover reaches the user's screen, so "not this product" has to be the

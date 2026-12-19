@@ -5,13 +5,29 @@
 <policyconfig>
   <vendor>KullWorks</vendor>
   <vendor_url>https://kullworks.com</vendor_url>
-  <action id="com.kullworks.mics.helper.manage">
-    <description>Start or stop the MICS privileged helper</description>
-    <message>Authentication is required to manage the MICS privileged helper</message>
+  <!-- pkexec matches these annotations: only this exact binary with
+       this exact first argument gets this action; anything else
+       falls back to the default pkexec action. -->
+  <action id="com.kullworks.mics.helper.install">
+    <description>Install and start the MICS privileged helper</description>
+    <message>Authentication is required to install the MICS privileged helper</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/mics/mics-engine</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install-helper</annotate>
+  </action>
+  <action id="com.kullworks.mics.helper.uninstall">
+    <description>Stop and remove the MICS privileged helper</description>
+    <message>Authentication is required to remove the MICS privileged helper</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/mics/mics-engine</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">uninstall-helper</annotate>
   </action>
 </policyconfig>

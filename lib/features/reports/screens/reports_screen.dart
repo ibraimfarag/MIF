@@ -41,8 +41,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   bool _copied = false;
 
   /// Where the engine writes reports (the path `reports.paths` names).
-  String get _reportsFolder =>
-      '${Platform.environment['USERPROFILE'] ?? ''}\\Documents\\MICS-Reports';
+  String get _reportsFolder {
+    final home = Platform.environment['USERPROFILE'] ??
+        Platform.environment['HOME'] ??
+        '';
+    final sep = Platform.isWindows ? '\\' : '/';
+    return '$home${sep}Documents${sep}MICS-Reports';
+  }
 
   Future<void> _export() async {
     setState(() {
@@ -74,7 +79,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       final folder = Directory(_reportsFolder);
       await folder.create(recursive: true);
       if (Platform.environment.containsKey('FLUTTER_TEST')) return;
-      await Process.start('explorer.exe', <String>[folder.path]);
+      await Process.start(
+          Platform.isWindows
+              ? 'explorer.exe'
+              : Platform.isMacOS
+                  ? 'open'
+                  : 'xdg-open',
+          <String>[folder.path]);
     } catch (e) {
       if (!mounted) return;
       setState(() => _failure = e.toString());

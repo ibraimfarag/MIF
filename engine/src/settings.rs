@@ -764,21 +764,28 @@ pub(crate) fn primary_subtag(tag: &str) -> String {
 /// says that rather than pretending to be up to date (§0.6 row 1 is the publish
 /// click, row 5 carries the measurement).
 pub const DEFAULT_UPDATE_MANIFEST_URL_STABLE: &str =
-    "https://github.com/ibraimfarag/MIF/releases/latest/download/update.json";
+    "https://github.com/ibraimfarag/MIF/releases/latest/download/";
 
 /// The `beta` channel's feed: the release behind the rolling `beta` tag, which is
 /// where a build newer than stable can live without becoming "latest" (D-046).
 pub const DEFAULT_UPDATE_MANIFEST_URL_BETA: &str =
-    "https://github.com/ibraimfarag/MIF/releases/download/beta/update.json";
+    "https://github.com/ibraimfarag/MIF/releases/download/beta/";
 
 /// The feed a channel reads when the user named none. Anything but `beta` is
 /// `stable`, the same rule `settings.set` applies to the channel itself.
-pub fn default_update_manifest_url(channel: &str) -> &'static str {
-    if channel.eq_ignore_ascii_case("beta") {
+pub fn default_update_manifest_url(channel: &str) -> String {
+    // One feed file per target (arch + flavor): the modern x64 feed is
+    // `update.json`, ARM64 reads `update-arm64.json`, legacy reads
+    // `update-legacy-<arch>.json`. A single shared feed offered every
+    // install the modern x64 zip, which an ARM64 or Windows 7 copy must
+    // never apply; the engine also refuses a manifest whose arch/flavor
+    // are not its own, so a mis-published feed fails closed.
+    let base = if channel.eq_ignore_ascii_case("beta") {
         DEFAULT_UPDATE_MANIFEST_URL_BETA
     } else {
         DEFAULT_UPDATE_MANIFEST_URL_STABLE
-    }
+    };
+    format!("{base}{}", crate::update::feed_file_name())
 }
 
 /// Where `update.check` looks, from the three inputs that can decide it (D-046).
@@ -799,7 +806,7 @@ pub fn resolve_update_url(env: Option<&str>, setting: &str, channel: &str) -> St
     if !saved.is_empty() {
         return saved.to_string();
     }
-    default_update_manifest_url(channel).to_string()
+    default_update_manifest_url(channel)
 }
 
 /// True for the one value that means "do not check at all".
@@ -992,21 +999,28 @@ mod tests {
     #[test]
     fn the_compiled_in_update_feed_passes_the_same_gate_as_a_typed_one() {
         for url in [
-            DEFAULT_UPDATE_MANIFEST_URL_STABLE,
-            DEFAULT_UPDATE_MANIFEST_URL_BETA,
+            default_update_manifest_url("stable"),
+            default_update_manifest_url("beta"),
         ] {
-            let parsed = reqwest::Url::parse(url).unwrap_or_else(|e| panic!("{url}: {e}"));
+            let parsed = reqwest::Url::parse(&url).unwrap_or_else(|e| panic!("{url}: {e}"));
             assert_eq!(parsed.scheme(), "https", "{url} must not be reachable in cleartext");
             assert!(!host_is_loopback(&parsed), "{url} must not be loopback");
-            check_url("update_manifest_url", url)
+            check_url("update_manifest_url", &url)
                 .unwrap_or_else(|e| panic!("the default {url} fails the settings gate: {e}"));
         }
-        assert_eq!(default_update_manifest_url("stable"), DEFAULT_UPDATE_MANIFEST_URL_STABLE);
-        assert_eq!(default_update_manifest_url("beta"), DEFAULT_UPDATE_MANIFEST_URL_BETA);
-        assert_eq!(default_update_manifest_url("BETA"), DEFAULT_UPDATE_MANIFEST_URL_BETA);
-        assert_eq!(default_update_manifest_url(""), DEFAULT_UPDATE_MANIFEST_URL_STABLE);
+        assert!(default_update_manifest_url("stable")
+            .ends_with(&crate::update::feed_file_name()));
+        assert_eq!(
+            default_update_manifest_url("BETA"),
+            default_update_manifest_url("beta")
+        );
+        assert_eq!(
+            default_update_manifest_url(""),
+            default_update_manifest_url("stable")
+        );
         assert_ne!(
-            DEFAULT_UPDATE_MANIFEST_URL_STABLE, DEFAULT_UPDATE_MANIFEST_URL_BETA,
+            default_update_manifest_url("stable"),
+            default_update_manifest_url("beta"),
             "the two channels must not read the same file"
         );
         // The sentinel is a word nobody can type into the URL field by accident:
@@ -1025,8 +1039,8 @@ mod tests {
         // A URL the user saved wins over the default — on either channel.
         assert_eq!(resolve_update_url(None, own, "beta"), own);
         // Blank means "nothing saved", so the channel's default is read.
-        assert_eq!(resolve_update_url(None, "", "stable"), DEFAULT_UPDATE_MANIFEST_URL_STABLE);
-        assert_eq!(resolve_update_url(None, "   ", "beta"), DEFAULT_UPDATE_MANIFEST_URL_BETA);
+        assert_eq!(resolve_update_url(None, "", "stable"), default_update_manifest_url("stable"));
+        assert_eq!(resolve_update_url(None, "   ", "beta"), default_update_manifest_url("beta"));
         // The environment wins over both, and is trimmed.
         assert_eq!(resolve_update_url(Some(""), own, "stable"), "");
         assert_eq!(resolve_update_url(Some("  https://mirror.test/u.json  "), "", "beta"),
@@ -1035,10 +1049,10 @@ mod tests {
         // environment variable set, which would decide it instead.
         if std::env::var_os("MICS_UPDATE_MANIFEST_URL").is_none() {
             let mut s = Settings::default();
-            assert_eq!(s.update_url(), DEFAULT_UPDATE_MANIFEST_URL_STABLE);
+            assert_eq!(s.update_url(), default_update_manifest_url("stable"));
             s.apply_patch(&json!({"update_channel": "beta"}))
                 .expect("beta is a valid channel");
-            assert_eq!(s.update_url(), DEFAULT_UPDATE_MANIFEST_URL_BETA);
+            assert_eq!(s.update_url(), default_update_manifest_url("beta"));
         }
     }
 

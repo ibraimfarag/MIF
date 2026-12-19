@@ -11,3 +11,5 @@ assets/fonts/OFL-1.1.txt text eol=lf
 # Shell packaging scripts run on macOS/Linux; CRLF would break the shebang
 # and every line. Pin LF regardless of the checkout machine.
 scripts/*.sh text eol=lf
+
+packaging/**/*.sh text eol=lf

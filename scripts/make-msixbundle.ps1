@@ -25,10 +25,12 @@ $repo = Split-Path -Parent $PSScriptRoot
 function Find-SdkTool([string]$name) {
     $root = "C:\Program Files (x86)\Windows Kits\10\bin"
     if (-not (Test-Path $root)) { return $null }
-    return Get-ChildItem $root -Recurse -Filter $name -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match '\\x64\\' } |
-        Sort-Object FullName -Descending |
-        Select-Object -First 1
+    $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+    $tools = @(Get-ChildItem $root -Recurse -Filter $name -File -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending)
+    $tool = $tools | Where-Object { $_.FullName -match "\\$hostArch\\" } | Select-Object -First 1
+    if (-not $tool) { $tool = $tools | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1 }
+    return $tool
 }
 
 if ($Packages.Count -lt 2) {
@@ -86,14 +88,29 @@ if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir -Forc
 
 # makeappx bundle takes a directory (or a mapping file); stage copies so the
 # input folder never picks up unrelated packages sitting next to the inputs.
-$stage = Join-Path $repo "build\msixbundle-stage"
+# Two inputs with the same leaf name would overwrite each other in the
+# stage and bundle one architecture twice under two manifest reads.
+$leaves = @($infos | ForEach-Object { Split-Path $_.Path -Leaf })
+if (($leaves | Sort-Object -Unique).Count -ne $leaves.Count) {
+    throw "Bundle refused: two packages share a file name ($($leaves -join ', ')); rename one so the stage cannot overwrite it"
+}
+foreach ($info in $infos) {
+    if ([string]::Equals($Out, $info.Path, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Bundle refused: -Out names one of the input packages ($Out)"
+    }
+}
+$stage = Join-Path ([IO.Path]::GetTempPath()) ("mics-msixbundle-" + [guid]::NewGuid().ToString("N"))
 if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 foreach ($info in $infos) { Copy-Item -LiteralPath $info.Path -Destination $stage }
 
 if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Force }
-& $makeappx.FullName bundle /o /d $stage /p $Out /bv $first.Version
-if ($LASTEXITCODE -ne 0) { throw "makeappx bundle failed with exit code $LASTEXITCODE" }
+try {
+    & $makeappx.FullName bundle /o /d $stage /p $Out /bv $first.Version
+    if ($LASTEXITCODE -ne 0) { throw "makeappx bundle failed with exit code $LASTEXITCODE" }
+} finally {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 $hash = (Get-FileHash -LiteralPath $Out -Algorithm SHA256).Hash
 $sizeMb = [Math]::Round((Get-Item $Out).Length / 1MB, 2)

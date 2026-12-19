@@ -2,7 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>com.apple.security.app-sandbox</key>
+	<!-- Developer ID distribution, not the Mac App Store: the app must
+	     reach the helper socket in /var/run, spawn the bundled engine
+	     and read the whole disk for scans, none of which the App
+	     Sandbox permits. Hardened runtime (set at codesign time in
+	     scripts/package-macos.sh) is the containment here. -->
+	<key>com.apple.security.network.client</key>
 	<true/>
 </dict>
 </plist>

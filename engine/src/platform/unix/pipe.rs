@@ -43,10 +43,14 @@ pub const PIPE_NAME: &str = SOCKET_NAME;
 fn runtime_dir() -> PathBuf {
     for var in ["XDG_RUNTIME_DIR", "TMPDIR"] {
         if let Some(dir) = std::env::var_os(var).filter(|v| !v.is_empty()) {
-            return PathBuf::from(dir);
+            // Our own subdirectory: the packaged user unit creates it
+            // via RuntimeDirectory=mics, and a 0700 directory of ours
+            // is what makes the socket's 0600 meaningful even when
+            // the parent is a shared /tmp.
+            return PathBuf::from(dir).join("mics");
         }
     }
-    PathBuf::from("/tmp")
+    PathBuf::from("/tmp/mics")
 }
 
 /// The socket path for a configured name. A value containing `/` is a
@@ -100,18 +104,50 @@ const BACKOFF: std::time::Duration = std::time::Duration::from_millis(300);
 /// honest answer.
 fn bind(path: &std::path::Path) -> Result<UnixListener> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        let created = !parent.exists();
         std::fs::create_dir_all(parent)
             .with_context(|| format!("create {}", parent.display()))?;
+        if std::fs::symlink_metadata(parent)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            anyhow::bail!(
+                "engine socket directory {} is a symlink; refusing",
+                parent.display()
+            );
+        }
+        if created {
+            let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+        }
     }
     match UnixListener::bind(path) {
         Ok(listener) => Ok(listener),
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
             // Someone may be serving, or a crash left the file. Ask.
+            use std::os::unix::fs::FileTypeExt;
+            let is_socket = std::fs::symlink_metadata(path)
+                .map(|m| m.file_type().is_socket())
+                .unwrap_or(false);
+            if !is_socket {
+                anyhow::bail!(
+                    "{} exists and is not a socket; refusing to remove it",
+                    path.display()
+                );
+            }
             match std::os::unix::net::UnixStream::connect(path) {
                 Ok(_) => anyhow::bail!(
                     "another engine is already serving {} — refusing to take its socket",
                     path.display()
                 ),
+                // Permission denied means a live socket owned by
+                // somebody else; unlinking it would steal their
+                // endpoint. Only a refused connection is stale.
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    anyhow::bail!(
+                        "engine socket {} belongs to another user; refusing to take it",
+                        path.display()
+                    )
+                }
                 Err(_) => {
                     std::fs::remove_file(path)
                         .with_context(|| format!("remove stale socket {}", path.display()))?;
@@ -133,6 +169,9 @@ pub async fn run_pipe_server() -> Result<()> {
         warn!("engine socket permissions not tightened ({e}) — relying on the runtime directory");
     }
     info!("Starting unix socket server on {}", path.display());
+    // Bounded clients: each connection spawns tasks and a writer
+    // queue, so an unbounded accept loop is a local memory DoS.
+    let clients = std::sync::Arc::new(tokio::sync::Semaphore::new(64));
     loop {
         if crate::lifecycle::requested() {
             break;
@@ -141,8 +180,14 @@ pub async fn run_pipe_server() -> Result<()> {
             accepted = listener.accept() => {
                 match accepted {
                     Ok((stream, _addr)) => {
+                        let Ok(permit) = clients.clone().try_acquire_owned() else {
+                            warn!("socket client refused: too many connections");
+                            drop(stream);
+                            continue;
+                        };
                         info!("client connected to socket");
                         tokio::spawn(async move {
+                            let _permit = permit;
                             if let Err(e) = handle_client(stream).await {
                                 warn!("socket client ended: {e:#}");
                             }
@@ -173,8 +218,16 @@ async fn handle_client(stream: UnixStream) -> Result<()> {
     // dispatcher's caller gate needs the client's uid and image, and
     // an unidentifiable peer is below Medium, never a permission.
     let peer = super::caller::identify_socket(stream.as_raw_fd());
+    // Push traffic (alert cards, guard events) is the user's private
+    // state: only a same-uid or root peer receives it. A foreign uid
+    // that somehow reached the socket gets request/response reads
+    // the dispatcher allows, never the notification stream.
+    let may_receive_push = peer.is_administrator
+        || peer
+            .integrity
+            .is_some_and(|level| level >= super::integrity::MEDIUM);
     let (rd, wr) = tokio::io::split(stream);
-    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
+    let (out_tx, mut out_rx) = mpsc::channel::<String>(256);
 
     // One writer owns the write half: responses and pushed
     // notifications are serialized here so two tasks can never
@@ -199,19 +252,30 @@ async fn handle_client(stream: UnixStream) -> Result<()> {
     // replayed first; subscribing first keeps a later card from
     // being both live and replayed.
     let mut events = crate::jobs::subscribe();
-    for card in crate::notify::alert::take_pending() {
-        let _ = out_tx.send(crate::jobs::envelope(
-            crate::notify::alert::CARD_METHOD,
-            card,
-        ));
+    if may_receive_push {
+        for card in crate::notify::alert::take_pending() {
+            let _ = out_tx.try_send(crate::jobs::envelope(
+                crate::notify::alert::CARD_METHOD,
+                card,
+            ));
+        }
     }
     let notify_tx = out_tx.clone();
     let notify_task = tokio::spawn(async move {
         loop {
             match events.recv().await {
                 Ok(msg) => {
-                    if notify_tx.send(msg).is_err() {
-                        break;
+                    if !may_receive_push {
+                        continue;
+                    }
+                    // A slow client drops notifications rather than
+                    // growing an unbounded queue in the engine.
+                    match notify_tx.try_send(msg) {
+                        Ok(()) => {}
+                        Err(mpsc::error::TrySendError::Full(_)) => {
+                            warn!("socket client too slow; dropping a notification");
+                        }
+                        Err(mpsc::error::TrySendError::Closed(_)) => break,
                     }
                 }
                 Err(broadcast::error::RecvError::Lagged(n)) => {
@@ -252,7 +316,7 @@ async fn handle_client(stream: UnixStream) -> Result<()> {
                         "id": req.id,
                         "error": { "code": -32000, "message": "engine busy: too many requests in flight" },
                     });
-                    let _ = out_tx.send(err.to_string());
+                    let _ = out_tx.try_send(err.to_string());
                     continue;
                 };
                 let tx = out_tx.clone();
@@ -262,7 +326,7 @@ async fn handle_client(stream: UnixStream) -> Result<()> {
                     let resp =
                         crate::dispatcher::Dispatcher::handle_request(req, Some(&peer)).await;
                     if let Ok(text) = serde_json::to_string(&resp) {
-                        let _ = tx.send(text);
+                        let _ = tx.send(text).await;
                     }
                 });
             }
@@ -272,7 +336,7 @@ async fn handle_client(stream: UnixStream) -> Result<()> {
                     "id": null,
                     "error": { "code": -32700, "message": format!("parse error: {e}") },
                 });
-                let _ = out_tx.send(err.to_string());
+                let _ = out_tx.try_send(err.to_string());
             }
         }
     }

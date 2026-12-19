@@ -724,6 +724,17 @@ impl Storage {
         Ok(())
     }
 
+    pub fn hardening_applied(&self, action_id: &str) -> bool {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT applied FROM hardening_state WHERE action_id=?1",
+            [action_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|applied| applied != 0)
+        .unwrap_or(false)
+    }
+
     pub fn latest_hardening_snapshot(&self, action_id: &str) -> Result<Option<String>> {
         let conn = self.conn.lock().unwrap();
         let v: Option<String> = conn

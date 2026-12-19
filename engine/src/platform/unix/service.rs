@@ -42,19 +42,35 @@ Type=simple
 ExecStart=/usr/lib/mics/mics-engine helper-service
 Restart=on-failure
 RestartSec=2
+# Group mics owns the socket directory/file, so group members (the
+# engine's user) can connect; the helper additionally checks peer
+# credentials and the engine image per connection.
+Group=mics
+RuntimeDirectory=mics
+RuntimeDirectoryMode=0750
+# Persisted firewall state + hosts backup; re-applied at startup so
+# enforcement survives a reboot.
+StateDirectory=mics
+StateDirectoryMode=0700
 # The helper needs CAP_NET_ADMIN for nft and root for /etc/hosts and the
 # hardening drop-ins; everything else is taken away.
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_OVERRIDE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_OVERRIDE CAP_CHOWN CAP_MAC_ADMIN CAP_SYS_ADMIN
 AmbientCapabilities=CAP_NET_ADMIN
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/etc/hosts /etc/ssh/sshd_config.d /etc/sysctl.d /etc/selinux /run/mics
+ReadWritePaths=/etc/hosts /etc/ssh/sshd_config.d /etc/sysctl.d /etc/selinux /run/mics /var/lib/mics
 ProtectHome=true
 PrivateTmp=true
+PrivateDevices=true
 ProtectKernelTunables=false
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectClock=true
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 LockPersonality=true
 MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target
@@ -85,14 +101,30 @@ pub const LINUX_POLKIT_POLICY: &str = "\
 <policyconfig>
   <vendor>KullWorks</vendor>
   <vendor_url>https://kullworks.com</vendor_url>
-  <action id=\"com.kullworks.mics.helper.manage\">
-    <description>Start or stop the MICS privileged helper</description>
-    <message>Authentication is required to manage the MICS privileged helper</message>
+  <!-- pkexec matches these annotations: only this exact binary with
+       this exact first argument gets this action; anything else
+       falls back to the default pkexec action. -->
+  <action id=\"com.kullworks.mics.helper.install\">
+    <description>Install and start the MICS privileged helper</description>
+    <message>Authentication is required to install the MICS privileged helper</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
+    <annotate key=\"org.freedesktop.policykit.exec.path\">/usr/lib/mics/mics-engine</annotate>
+    <annotate key=\"org.freedesktop.policykit.exec.argv1\">install-helper</annotate>
+  </action>
+  <action id=\"com.kullworks.mics.helper.uninstall\">
+    <description>Stop and remove the MICS privileged helper</description>
+    <message>Authentication is required to remove the MICS privileged helper</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key=\"org.freedesktop.policykit.exec.path\">/usr/lib/mics/mics-engine</annotate>
+    <annotate key=\"org.freedesktop.policykit.exec.argv1\">uninstall-helper</annotate>
   </action>
 </policyconfig>
 ";
@@ -110,11 +142,16 @@ Type=simple
 ExecStart=/usr/lib/mics/mics-engine service
 Restart=on-failure
 RestartSec=2
+# The IPC socket lives in %t/mics (RuntimeDirectory), mirroring the
+# path the UI computes from XDG_RUNTIME_DIR.
+RuntimeDirectory=mics
+RuntimeDirectoryMode=0700
 NoNewPrivileges=true
-ProtectSystem=strict
-ReadWritePaths=%h/.local/share/mics %t/mics
-ProtectHome=read-only
-PrivateTmp=true
+# Not ProtectSystem=strict / ProtectHome=read-only: the engine's job
+# is scanning and quarantining the user's own files, which a
+# read-only home would silently break. /etc and /boot stay read-only.
+ProtectSystem=full
+ProtectHome=false
 
 [Install]
 WantedBy=default.target
@@ -151,12 +188,18 @@ pub const MACOS_HELPER_PLIST: &str = "\
   <key>ProgramArguments</key>
   <array>
     <string>mics-engine</string>
-    <string>helper</string>
+    <string>helper-service</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
   <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>AssociatedBundleIdentifiers</key>
+  <array>
+    <string>com.kullworks.micsApp</string>
+  </array>
   <key>MachServices</key>
   <dict>
     <key>com.kullworks.mics.helper</key>
@@ -182,7 +225,7 @@ pub const MACOS_ENGINE_PLIST: &str = "\
   <key>ProgramArguments</key>
   <array>
     <string>/Applications/MICS.app/Contents/MacOS/mics-engine</string>
-    <string>serve</string>
+    <string>service</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
@@ -191,10 +234,8 @@ pub const MACOS_ENGINE_PLIST: &str = "\
     <key>SuccessfulExit</key>
     <false/>
   </dict>
-  <key>StandardOutPath</key>
-  <string>/tmp/mics-engine.log</string>
-  <key>StandardErrorPath</key>
-  <string>/tmp/mics-engine.log</string>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
 </dict>
 </plist>
 ";
@@ -279,7 +320,7 @@ pub fn install_plan(os: &str) -> Vec<InstallStep> {
             },
             InstallStep {
                 source: "packaging/macos/com.kullworks.mics.engine.plist",
-                destination: "~/Library/LaunchAgents/com.kullworks.mics.engine.plist",
+                destination: "/Library/LaunchAgents/com.kullworks.mics.engine.plist (PKG) or ~/Library/LaunchAgents/ (DMG, manual)",
                 mode: "0644",
                 removal: "launchctl bootout gui/$UID/com.kullworks.mics.engine; delete file",
             },
@@ -344,6 +385,17 @@ mod tests {
             MACOS_ENGINE_PLIST,
         );
         assert_packaging_matches("packaging/macos/pf.conf.snippet", MACOS_PF_CONF_SNIPPET);
+    }
+
+    #[test]
+    fn macos_plists_run_the_real_subcommands() {
+        // `serve` is stdio and `helper` does not exist: either spelling
+        // here is a daemon that exits at once and restart-loops.
+        assert!(MACOS_HELPER_PLIST.contains("<string>helper-service</string>"));
+        assert!(MACOS_ENGINE_PLIST.contains("<string>service</string>"));
+        assert!(!MACOS_ENGINE_PLIST.contains("<string>serve</string>"));
+        assert!(MACOS_ENGINE_PLIST
+            .contains("/Applications/MICS.app/Contents/MacOS/mics-engine"));
     }
 
     #[test]
