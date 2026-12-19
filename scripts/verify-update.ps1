@@ -31,8 +31,10 @@
        refused by the SHA-256 check, so the signature did not replace it;
     7. the same honest feed under the *wrong* pin is refused: the pin is what is
        compared, not merely "somebody signed this";
-    8. a development engine - no signature of its own - falls back to the signer's
-       name and reports the weaker check as weaker, and refuses a stranger's name;
+    8. with no environment pin, a freshly minted certificate carrying the
+       release name is still refused as `[update-signer-untrusted]`, naming
+       its own thumbprint and both compiled-in transition thumbprints: the
+       name is never the fallback, signed engine or not;
     9. a cleartext feed that is not loopback is refused by `settings.set`, so the
        compiled-in default can never be downgraded by a typo.
 
@@ -287,7 +289,8 @@ Add-Type -AssemblyName System.Security
 # written to a certificate store: what has to be proved is that the engine
 # compares a signer against the pin it was given, not that this machine can be
 # persuaded to trust a certificate. The two names are the release name and a
-# stranger's, because that is the fallback for an engine with no pin of its own.
+# stranger's, because part 8 proves the release name alone trusts nobody:
+# only a pinned thumbprint does.
 function New-ProbeCertificate([string]$CommonName) {
   $key = [System.Security.Cryptography.RSA]::Create(2048)
   $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
@@ -373,7 +376,7 @@ try {
 } catch { $elevated = $false }
 Note ("engine: $EngineExe")
 Note ("this shell: elevated=$elevated (the update path needs no elevation)")
-Note ("pinned key for parts 2-6: $pinOurs (minted by this probe, in memory)")
+Note ("pinned key for parts 2-7: $pinOurs (minted by this probe, in memory)")
 
 $a = $null; $b = $null; $c = $null; $d = $null; $e = $null; $feed = $null
 try {
@@ -491,34 +494,64 @@ try {
   Check ($whyPin -match $pinStranger) "the refusal names the pin"
   Check (-not (Test-Path (Join-Path $d.data "update\update.zip"))) "the wrongly pinned feed staged nothing"
 
-  # ---- 8. an engine with no certificate of its own ----------------------------
+  # ---- 8. no environment pin: compiled-in thumbprints, never the name --------
   Write-Output ""
-  Write-Output "== part 8 - an engine that carries no signature of its own"
-  $engineSignature = Get-AuthenticodeSignature -LiteralPath $EngineExe
-  if ($engineSignature.Status -ne "NotSigned") {
-    # A signed engine pins its own certificate, and this probe cannot re-sign it,
-    # so the fallback cannot be reached from here. Say so rather than pretend.
-    Skip ("the name fallback needs an unsigned engine binary; this one is " + $engineSignature.Status)
-  } else {
-    # A cargo build: nothing to pin, so the release name is the contract and the
-    # answer has to report the weaker check as weaker (D-047).
-    $e = Start-Engine -pipeName "mics-update-e" -extra @{} -tag "e"
-    $null = Invoke-Rpc -pipeName "mics-update-e" -method "settings.set" -params @{ update_manifest_url = $goodUrl } -id 16
-    $byName = Invoke-Rpc -pipeName "mics-update-e" -method "update.check" -params $null -id 17
-    if ($byName -and $null -ne $byName.result) {
-      Check ($byName.result.signature -eq "verified") "the signature is verified even when there is nothing to pin it to"
-      Check ($byName.result.pinned -eq $false) "the answer reports the name check instead of claiming a pin"
-      Check (("" + $byName.result.signer_thumbprint) -eq $pinOurs) "the answer still names the certificate that signed"
-    } else { Check $false "an unsigned engine read a manifest signed under the release name" }
+  Write-Output "== part 8 - no environment pin: the compiled-in thumbprints decide"
+  # The dual transition pin is read from the engine source, so this asserts
+  # exactly the thumbprints the binary was built to trust - and that there are
+  # still two of them, so widening or narrowing the list is a deliberate edit
+  # here too, not a silent drift. A signed engine may add its own certificate
+  # to the refusal's list; both transition thumbprints must always be named.
+  $signatureSource = Get-Content -LiteralPath `
+    (Join-Path $root "engine\src\platform\windows\signature.rs") -Raw
+  $transitionBlock = [regex]::Match($signatureSource,
+    'TRANSITION_THUMBPRINTS: \[&str; 2\] = \[(?<body>.*?)\];', 'Singleline')
+  $transitionThumbprints = @(
+    [regex]::Matches($transitionBlock.Groups["body"].Value, '"([0-9a-f]{40})"') |
+      ForEach-Object { $_.Groups[1].Value })
+  Check ($transitionBlock.Success -and $transitionThumbprints.Count -eq 2) `
+    "the engine source pins exactly two transition thumbprints"
 
-    $null = Invoke-Rpc -pipeName "mics-update-e" -method "settings.set" -params @{ update_manifest_url = $otherUrl } -id 18
-    $strangerName = Invoke-Rpc -pipeName "mics-update-e" -method "update.check" -params $null -id 19
-    $whyName = "no answer"
-    if ($null -ne $strangerName -and $null -ne $strangerName.error) { $whyName = $strangerName.error.message }
-    Check ($null -ne $strangerName -and $null -ne $strangerName.error) "a manifest signed under another name is refused when there is no pin"
-    Check ($whyName -match "MI CS Code Signing") ("the refusal names the name it expects: " + $whyName)
-    Check (-not (Test-Path (Join-Path $e.data "update\update.zip"))) "the stranger's manifest staged nothing"
+  # No MICS_UPDATE_SIGNER_THUMBPRINT: Start-Engine clears it, so the compiled-in
+  # pin is the only one in play. The minted certificate carries the release
+  # name, which used to be the fallback for an unsigned engine; now the name
+  # decides nothing and its unpinned thumbprint is refused, signed or not.
+  $e = Start-Engine -pipeName "mics-update-e" -extra @{} -tag "e"
+  $null = Invoke-Rpc -pipeName "mics-update-e" -method "settings.set" -params @{ update_manifest_url = $goodUrl } -id 16
+  $sameName = Invoke-Rpc -pipeName "mics-update-e" -method "update.check" -params $null -id 17
+  $whySameName = "no answer"
+  if ($null -ne $sameName -and $null -ne $sameName.error) { $whySameName = $sameName.error.message }
+  Check ($null -ne $sameName -and $null -ne $sameName.error) `
+    "a same-name certificate that is not pinned is refused with no environment pin"
+  Check ($whySameName -match '\[update-signer-untrusted\]') `
+    ("the refusal carries the untrusted-signer tag: " + $whySameName)
+  Check ($whySameName -match "MI CS Code Signing") `
+    "the refusal names the same-name signer it found"
+  Check ($whySameName -match $pinOurs) `
+    "the refusal names the untrusted thumbprint that signed"
+  foreach ($pinned in $transitionThumbprints) {
+    Check ($whySameName -match $pinned) `
+      "the refusal names pinned transition thumbprint $pinned"
   }
+  Check (-not (Test-Path (Join-Path $e.data "update\update.zip"))) `
+    "the same-name manifest staged nothing"
+
+  $null = Invoke-Rpc -pipeName "mics-update-e" -method "settings.set" -params @{ update_manifest_url = $otherUrl } -id 18
+  $strangerName = Invoke-Rpc -pipeName "mics-update-e" -method "update.check" -params $null -id 19
+  $whyName = "no answer"
+  if ($null -ne $strangerName -and $null -ne $strangerName.error) { $whyName = $strangerName.error.message }
+  Check ($null -ne $strangerName -and $null -ne $strangerName.error) `
+    "a manifest signed under another name is refused with no environment pin"
+  Check ($whyName -match '\[update-signer-untrusted\]') `
+    ("the stranger refusal carries the untrusted-signer tag: " + $whyName)
+  Check ($whyName -match $pinStranger) `
+    "the stranger refusal names the thumbprint that signed"
+  foreach ($pinned in $transitionThumbprints) {
+    Check ($whyName -match $pinned) `
+      "the stranger refusal names pinned transition thumbprint $pinned"
+  }
+  Check (-not (Test-Path (Join-Path $e.data "update\update.zip"))) `
+    "the stranger's manifest staged nothing"
 
   # ---- 9. the cleartext gate: the default can never be downgraded by a typo ---
   Write-Output ""
