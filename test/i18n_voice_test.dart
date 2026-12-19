@@ -194,6 +194,8 @@ void main() {
     'CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'BENIGN', 'INFO',
     // Auth material a feed may ask for, and the header it travels in.
     'Auth-Key', 'API', 'URL', 'ID', 'UTC',
+    // The local part of the KullWorks reception address shown in Settings.
+    'reception',
   };
 
   /// A file name, an environment variable, a CVE id, a dotted key name or a

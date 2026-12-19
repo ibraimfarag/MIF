@@ -84,6 +84,9 @@ const List<SettingsFieldRef> settingsSearchIndex = <SettingsFieldRef>[
   SettingsFieldRef('closeToTray', SettingsSection.general,
       'settings.closeToTray',
       hintKey: 'settings.closeToTrayHint', words: <String>['tray', 'close']),
+  SettingsFieldRef('guidedTour', SettingsSection.general, 'settings.tour',
+      hintKey: 'settings.tourHint',
+      words: <String>['tour', 'guide', 'welcome', 'help']),
   SettingsFieldRef('autoResume', SettingsSection.general,
       'settings.autoResume',
       hintKey: 'settings.autoResumeHint', words: <String>['resume', 'scan']),
@@ -173,6 +176,10 @@ const List<SettingsFieldRef> settingsSearchIndex = <SettingsFieldRef>[
       'settingsFile', SettingsSection.engine, 'settings.settingsFile',
       words: <String>['settings', 'json', 'file', 'programdata']),
   // diagnostics
+  SettingsFieldRef(
+      'reportBug', SettingsSection.diagnostics, 'feedback.title',
+      hintKey: 'feedback.hint',
+      words: <String>['bug', 'report', 'feedback', 'rating', 'email', 'support']),
   SettingsFieldRef(
       'crashReports', SettingsSection.diagnostics, 'settings.diagnostics',
       hintKey: 'settings.diagnosticsHint',

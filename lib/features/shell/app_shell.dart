@@ -65,6 +65,8 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   /// True while the first-run welcome is up. It opens once, from the stored
   /// preference, and every exit marks it shown (see `_closeWelcome`).
   bool _welcomeOpen = false;
+  bool _welcomeNeedsLanguage = false;
+  String? _tourHighlight;
 
   /// Ids run from the palette this session, most recent first.
   final List<String> _recent = <String>[];
@@ -109,7 +111,8 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
       setState(() {
         _sidebarCollapsed = prefs.sidebarCollapsed;
         _collapsedGroups = prefs.collapsedGroups;
-        _welcomeOpen = !prefs.onboarded;
+        _welcomeNeedsLanguage = !prefs.languageChosen;
+        _welcomeOpen = !prefs.onboarded || _welcomeNeedsLanguage;
       });
     } catch (_) {
       // No preference store (a locked-down profile, a widget test): expanded and
@@ -132,6 +135,14 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   @override
   Widget build(BuildContext context) {
     final rtl = ref.watch(rtlProvider);
+    ref.listen<int>(welcomeReplayProvider, (prev, next) {
+      if (prev != null && next != prev && mounted) {
+        setState(() {
+          _welcomeNeedsLanguage = false;
+          _welcomeOpen = true;
+        });
+      }
+    });
     ref.listen(updateWatcherProvider, (prev, offer) {
       if (offer == null || !mounted) return;
       final arabic = rtl;
@@ -216,7 +227,22 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
               // be open on the start it appears on, and every exit marks it
               // shown.
               if (_welcomeOpen)
-                Positioned.fill(child: WelcomeFlow(onClose: _closeWelcome)),
+                Positioned.fill(
+                  child: WelcomeFlow(
+                    onClose: _closeWelcome,
+                    onNavigate: _go,
+                    onHighlight: (route) {
+                      if (mounted && _tourHighlight != route) {
+                        setState(() => _tourHighlight = route);
+                      }
+                    },
+                    needsLanguageChoice: _welcomeNeedsLanguage,
+                    onLanguageChosen: () {
+                      _welcomeNeedsLanguage = false;
+                      _remember(ShellPrefs.saveLanguageChosen());
+                    },
+                  ),
+                ),
             ],
           ),
         ),
@@ -242,6 +268,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
                       collapsedGroups: _collapsedGroups,
                       onNavigate: _go,
                       onToggleGroup: _toggleGroup,
+                      highlightedRoute: _tourHighlight,
                     ),
                     if (!compact)
                       PositionedDirectional(
@@ -446,7 +473,10 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   /// welcome at the next start, not the click.
   void _closeWelcome() {
     if (!_welcomeOpen) return;
-    setState(() => _welcomeOpen = false);
+    setState(() {
+      _welcomeOpen = false;
+      _tourHighlight = null;
+    });
     _rootFocus.requestFocus();
     _remember(ShellPrefs.saveOnboarded());
   }

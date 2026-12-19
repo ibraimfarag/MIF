@@ -491,7 +491,7 @@ fn sample_locked(mon: &mut Monitor, settings: &Settings, apply_actions: bool) ->
 
     if settings.perf_enabled {
         learn(&mut mon.learned, &metrics, temp_trend);
-        if mon.learned.samples % 12 == 0 {
+        if mon.learned.samples.is_multiple_of(12) {
             save_learned(&mon.learned);
         }
     }
@@ -622,21 +622,21 @@ fn apply(
             mon.own_priority_lowered = true;
             decision.actions_taken.push("lower_own_priority".into());
         }
-    } else if !decision.lower_own_priority && mon.own_priority_lowered {
-        if set_own_priority(false) {
-            mon.own_priority_lowered = false;
-            decision.actions_taken.push("restore_own_priority".into());
-        }
+    } else if !decision.lower_own_priority
+        && mon.own_priority_lowered
+        && set_own_priority(false)
+    {
+        mon.own_priority_lowered = false;
+        decision.actions_taken.push("restore_own_priority".into());
     }
     if decision.trim_own_memory
         && mon
             .last_trim
             .is_none_or(|at| at.elapsed() >= TRIM_COOLDOWN)
+        && trim_own_working_set()
     {
-        if trim_own_working_set() {
-            mon.last_trim = Some(Instant::now());
-            decision.actions_taken.push("trim_own_memory".into());
-        }
+        mon.last_trim = Some(Instant::now());
+        decision.actions_taken.push("trim_own_memory".into());
     }
     if decision.enforce_background
         && mon
@@ -708,13 +708,12 @@ fn cpu_temperature() -> (Option<f32>, String) {
     let mut best: Option<f32> = None;
     for component in components.iter() {
         let label = component.label().to_ascii_lowercase();
-        if label.contains("cpu") || label.contains("core") || label.contains("package") {
-            if let Some(temp) = component.temperature()
+        if (label.contains("cpu") || label.contains("core") || label.contains("package"))
+            && let Some(temp) = component.temperature()
                 && temp > 0.0
                 && temp < 130.0
-            {
-                best = Some(best.map_or(temp, |b: f32| b.max(temp)));
-            }
+        {
+            best = Some(best.map_or(temp, |b: f32| b.max(temp)));
         }
     }
     if best.is_some() {
@@ -734,7 +733,8 @@ fn cpu_temperature() -> (Option<f32>, String) {
 /// reported, never estimated.
 #[cfg(windows)]
 fn windows_acpi_temperature() -> Option<f32> {
-    static CACHE: OnceLock<Mutex<Option<(Instant, Option<f32>)>>> = OnceLock::new();
+    type TempCache = OnceLock<Mutex<Option<(Instant, Option<f32>)>>>;
+    static CACHE: TempCache = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(None));
     let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, value)) = *guard
@@ -844,20 +844,21 @@ fn windows_cim_gpus() -> Vec<GpuInfo> {
     Vec::new()
 }
 
-fn run_hidden(program: &str, args: &[&str]) -> Option<String> {
-    let mut command = std::process::Command::new(program);
-    command.args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let output = command.output().ok()?;
-    if !output.status.success() {
+fn run_hidden(program: &'static str, args: &[&str]) -> Option<String> {
+    // Vendor/sensor tools go through the one deadline-enforcing spawn path:
+    // a hung nvidia-smi or PowerShell must never stall the monitor thread.
+    let output = crate::platform::process::ToolCall::new(
+        "performance sensor tool",
+        program,
+        Duration::from_secs(5),
+    )
+    .args(args.iter().copied())
+    .run()
+    .ok()?;
+    if !output.success {
         return None;
     }
-    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    Some(output.text)
 }
 
 
@@ -1187,13 +1188,18 @@ fn set_ecoqos(pid: u32) -> bool {
         control_mask: u32,
         state_mask: u32,
     }
+    // SetProcessInformation is Windows 8+; a static import would stop the
+    // Legacy engine loading at all on Windows 7, so resolve it at runtime
+    // and simply skip EcoQoS where it does not exist.
+    type SetProcessInformationFn = unsafe extern "system" fn(
+        isize,
+        i32,
+        *const std::ffi::c_void,
+        u32,
+    ) -> i32;
     unsafe extern "system" {
-        fn SetProcessInformation(
-            process: isize,
-            class: i32,
-            info: *const std::ffi::c_void,
-            size: u32,
-        ) -> i32;
+        fn GetModuleHandleW(name: *const u16) -> isize;
+        fn GetProcAddress(module: isize, name: *const u8) -> usize;
     }
     unsafe {
         let Ok(handle) = OpenProcess(PROCESS_SET_INFORMATION, false, pid) else {
@@ -1201,7 +1207,20 @@ fn set_ecoqos(pid: u32) -> bool {
         };
         // ProcessPowerThrottling = 4, EXECUTION_SPEED = 0x1.
         let state = PowerThrottlingState { version: 1, control_mask: 1, state_mask: 1 };
-        let ok = SetProcessInformation(
+        let kernel32: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
+        let module = GetModuleHandleW(kernel32.as_ptr());
+        if module == 0 {
+            let _ = CloseHandle(handle);
+            return false;
+        }
+        let addr = GetProcAddress(module, b"SetProcessInformation\0".as_ptr());
+        if addr == 0 {
+            let _ = CloseHandle(handle);
+            return false;
+        }
+        let set_process_information: SetProcessInformationFn =
+            std::mem::transmute(addr);
+        let ok = set_process_information(
             handle.0 as isize,
             4,
             &state as *const _ as *const std::ffi::c_void,
@@ -1243,14 +1262,14 @@ fn purge_standby_list() -> anyhow::Result<()> {
             let _ = CloseHandle(token);
             anyhow::bail!("privilege lookup failed");
         }
-        let mut privileges = TOKEN_PRIVILEGES {
+        let privileges = TOKEN_PRIVILEGES {
             PrivilegeCount: 1,
             Privileges: [windows::Win32::Security::LUID_AND_ATTRIBUTES {
                 Luid: luid,
                 Attributes: SE_PRIVILEGE_ENABLED,
             }],
         };
-        let adjusted = AdjustTokenPrivileges(token, false, Some(&mut privileges), 0, None, None);
+        let adjusted = AdjustTokenPrivileges(token, false, Some(&privileges), 0, None, None);
         let _ = CloseHandle(token);
         adjusted.map_err(|e| anyhow::anyhow!("adjust privilege: {e}"))?;
         // SystemMemoryListInformation = 80, MemoryPurgeStandbyList = 4.

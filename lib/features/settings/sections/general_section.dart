@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:mics_app/core/theme/tokens.dart';
+import 'package:mics_app/features/shell/shell_prefs.dart';
 import 'package:mics_app/widgets/widgets.dart';
 import '../settings_sections.dart';
 import '../widgets/settings_layout.dart';
@@ -31,6 +34,33 @@ class GeneralSection extends ConsumerWidget {
             captionKey: 'settings.closeToTrayHint',
             value: s.closeToTray,
             onChanged: notifier.setCloseToTray,
+          ),
+        ),
+        settingsField(
+          id: 'guidedTour',
+          highlight: highlight,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AppText.subtitle(context.tr('settings.tour')),
+                    AppSpace.gapXs,
+                    AppText.caption(context.tr('settings.tourHint'),
+                        color: AppColors.muted),
+                  ],
+                ),
+              ),
+              AppSpace.gapMd,
+              AppButton.secondary(
+                context.tr('settings.tourReplay'),
+                icon: Icons.explore_outlined,
+                onPressed: () => ref
+                    .read(welcomeReplayProvider.notifier)
+                    .request(),
+              ),
+            ],
           ),
         ),
         settingsField(

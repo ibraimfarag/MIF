@@ -1373,6 +1373,8 @@ namespace MicsLegacy
                 Call("notify.test", delegate { Host.SetStatus(L.T("done"), false); });
             });
             AddButton("restartEngine", false, delegate { Host.RestartEngine(); });
+            AddButton("tourReplay", false, delegate { Host.ShowGuidedTour(); });
+            AddButton("reportBug", false, delegate { Host.ShowReportBug(); });
 
             var s = host.Settings;
             var scroll = new Panel

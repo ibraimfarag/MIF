@@ -77,10 +77,15 @@
   "shell.welcome.s2Body": "Protection watches processes as they run, and decoy files alert you the moment anything touches them.",
   "shell.welcome.s3Title": "Scanning files and vulnerabilities",
   "shell.welcome.s3Body": "Scan files and folders with a local rules engine, and find installed software with known vulnerabilities.",
-  "shell.welcome.s4Title": "One-step hardening you can undo",
-  "shell.welcome.s4Body": "Apply a hardening checklist in one step and roll back any change whenever you like; watch the network and deny outbound connections by default if you want.",
+  "shell.welcome.s4Title": "Settings, help and Report Bug",
+  "shell.welcome.s4Body": "Change language and theme, replay this tour, rate MICS, or report a bug to KullWorks reception from Settings.",
   "card.dismiss": "Dismiss notification",
   "card.open": "Open app",
   "card.dismissAction": "Dismiss",
-  "card.crashNotSent": "The report has not been sent anywhere."
+  "card.crashNotSent": "The report has not been sent anywhere.",
+  "shell.welcome.back": "Back",
+  "shell.welcome.s5Title": "Network connections",
+  "shell.welcome.s5Body": "See which programs connect out, review firewall rules, and block a connection when you need to.",
+  "shell.welcome.s6Title": "Auto Performance",
+  "shell.welcome.s6Body": "MICS watches RAM, CPU, GPU and temperatures, and can calm background work so the computer stays responsive."
 }

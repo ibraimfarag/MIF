@@ -12,29 +12,29 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 
 | Surface | Registered | Proven by | Enforced by |
 |---|---|---|---|
-| JSON-RPC methods | 75 rows in `qa/methods.json` | 75 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
-| Contract cases | 74 declared in the registry, 17 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
+| JSON-RPC methods | 78 rows in `qa/methods.json` | 78 dispatched by `engine/src/dispatcher.rs` | `test/qa_registry_test.dart` |
+| Contract cases | 77 declared in the registry, 17 classified not to run | every method has a case that runs here, or a recorded reason; the harness adds its own scenarios | `engine.contract`, `qa/contract.dart` |
 | Screens | 14 screens, 1 surface and the shell | every screen swept, `qa/ui/ledger.json` agrees | `test/ui_screens_test.dart` |
-| Controls | 147 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
-| Languages | 2 languages, 40 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
+| Controls | 159 in the ledger | the sweep fails when a control appears or disappears unannounced | `qa/ui/harness.dart`, `qa/ui/ledger.dart` |
+| Languages | 2 languages, 42 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
-| Dart tests | 43 files | 248 declared cases (a floor: loops add more at run time) | `flutter.test` step |
-| Engine tests | 48 modules | 305 declared cases | `engine.test` step |
+| Dart tests | 45 files | 258 declared cases (a floor: loops add more at run time) | `flutter.test` step |
+| Engine tests | 49 modules | 318 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
 
-## The pipe: 75 methods
+## The pipe: 78 methods
 
 The UI speaks JSON-RPC and nothing else, so this is the product's whole public surface. Cases are the rows of `qa/methods.json` that make the harness call the engine; a method with none must carry a recorded reason instead.
 
 | Class | Methods | With a case | Classified not to run |
 |---|---|---|---|
 | `desktop` | 2 | 0 | 2 |
-| `mutating` | 24 | 13 | 11 |
+| `mutating` | 26 | 15 | 11 |
 | `network` | 4 | 0 | 4 |
 | `pure` | 5 | 5 | 0 |
-| `read` | 27 | 27 | 0 |
+| `read` | 28 | 28 | 0 |
 | `sandbox` | 13 | 13 | 0 |
 
 ### Every method
@@ -95,6 +95,9 @@ The UI speaks JSON-RPC and nothing else, so this is the product's whole public s
 | `noise.stats` | `read` | 1 |  |
 | `noise.unmute` | `sandbox` | 2 |  |
 | `notify.test` | `desktop` | 0 | yes |
+| `performance.lower_priority` | `mutating` | 1 |  |
+| `performance.snapshot` | `read` | 1 |  |
+| `performance.trim_process` | `mutating` | 1 |  |
 | `ping` | `pure` | 1 |  |
 | `quarantine.add` | `mutating` | 1 |  |
 | `quarantine.delete` | `mutating` | 2 |  |
@@ -141,7 +144,7 @@ Each of these is a recorded decision, not a gap: the class decides what the harn
 | `update.download` | `network` | downloads the configured update manifest |
 | `vuln.scan.start` | `network` | starts a durable job that queries NVD |
 
-## The screens: 14 screens and the shell, 147 controls
+## The screens: 14 screens and the shell, 159 controls
 
 The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with `qa/ui/ledger.json`. The ledger is a ratchet in both directions.
 
@@ -157,16 +160,16 @@ The sweep mounts each screen the way the router does, taps every control once ag
 - `screens.network` - 8 controls
 - `screens.reports` - 2 controls
 - `screens.scanner` - 12 controls
-- `screens.settings` - 41 controls
+- `screens.settings` - 52 controls
 - `screens.vulns` - 2 controls
-- `shell` - 26 controls (rail, window buttons, command box)
+- `shell` - 27 controls (rail, window buttons, command box)
 
 ## The languages: 2
 
 | Language | Packs | Bundled in pubspec.yaml |
 |---|---|---|
-| `ar` | 20 | yes |
-| `en` | 20 | yes |
+| `ar` | 21 | yes |
+| `en` | 21 | yes |
 
 The direction of a language, and its name in its own script, live in `lib/core/i18n/app_i18n.dart`, which the registry test reads; this table is the packs on disk. A language directory that is not listed under `assets:` is not shipped, so the report test fails when the two sets disagree.
 
@@ -217,6 +220,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | Test file | Declared cases |
 |---|---|
 | `test/alert_card_test.dart` | 2 |
+| `test/alert_cards_test.dart` | 8 |
 | `test/audit_merge_test.dart` | 7 |
 | `test/byte_format_test.dart` | 14 |
 | `test/canary_status_test.dart` | 4 |
@@ -224,7 +228,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/crash_report_model_test.dart` | 3 |
 | `test/dark_contrast_audit_test.dart` | 0 |
 | `test/dashboard_layout_test.dart` | 3 |
-| `test/desktop_alerts_test.dart` | 7 |
+| `test/desktop_alerts_test.dart` | 8 |
 | `test/engine_failure_card_test.dart` | 6 |
 | `test/engine_refusal_test.dart` | 3 |
 | `test/handoff_test.dart` | 13 |
@@ -246,6 +250,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/package_integrity_test.dart` | 4 |
 | `test/qa_registry_test.dart` | 9 |
 | `test/qa_report_test.dart` | 5 |
+| `test/report_bug_test.dart` | 2 |
 | `test/sbom_test.dart` | 22 |
 | `test/settings_integrity_test.dart` | 2 |
 | `test/settings_model_test.dart` | 10 |
@@ -257,9 +262,9 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/version_agreement_test.dart` | 2 |
 | `test/vuln_model_test.dart` | 3 |
 | `test/vuln_screen_test.dart` | 2 |
-| `test/welcome_flow_test.dart` | 3 |
+| `test/welcome_flow_test.dart` | 2 |
 | `test/widget_test.dart` | 1 |
-| **total** | **248** in 43 files |
+| **total** | **258** in 45 files |
 
 ### Engine: the modules under engine/src with tests
 
@@ -269,7 +274,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/firewall/watch.rs` | 10 |
 | `engine/src/firewall/wfp.rs` | 10 |
 | `engine/src/guard/canary.rs` | 6 |
-| `engine/src/guard/mod.rs` | 3 |
+| `engine/src/guard/mod.rs` | 4 |
 | `engine/src/ids/mod.rs` | 1 |
 | `engine/src/jobs.rs` | 4 |
 | `engine/src/lab.rs` | 1 |
@@ -278,6 +283,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/notify/sound.rs` | 3 |
 | `engine/src/notify/sound_unix.rs` | 2 |
 | `engine/src/notify/toast.rs` | 6 |
+| `engine/src/performance.rs` | 11 |
 | `engine/src/platform/unix/caller.rs` | 4 |
 | `engine/src/platform/unix/firewall.rs` | 14 |
 | `engine/src/platform/unix/guard_poll.rs` | 6 |
@@ -306,14 +312,14 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `engine/src/platform/windows/timing.rs` | 1 |
 | `engine/src/scanner/mod.rs` | 11 |
 | `engine/src/scanner/quarantine.rs` | 1 |
-| `engine/src/scanner/yara_engine.rs` | 4 |
+| `engine/src/scanner/yara_engine.rs` | 5 |
 | `engine/src/secrets.rs` | 5 |
 | `engine/src/selfcheck.rs` | 10 |
 | `engine/src/settings.rs` | 10 |
 | `engine/src/tests.rs` | 61 |
 | `engine/src/update.rs` | 7 |
 | `engine/src/watchdog.rs` | 5 |
-| **total** | **305** in 48 modules |
+| **total** | **318** in 49 modules |
 
 ## What runs where
 

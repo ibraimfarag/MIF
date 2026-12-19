@@ -10,7 +10,18 @@
 // window chrome, not policy, so they live in `shared_preferences` beside the
 // settings cache rather than in the engine's document.
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Incremented from Settings to replay the guided tour in the shell.
+class WelcomeReplayNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+  void request() => state++;
+}
+
+final welcomeReplayProvider =
+    NotifierProvider<WelcomeReplayNotifier, int>(WelcomeReplayNotifier.new);
 
 /// The shell's own persisted state.
 class ShellPrefs {
@@ -18,6 +29,7 @@ class ShellPrefs {
     this.sidebarCollapsed = false,
     this.collapsedGroups = const <String>{},
     this.onboarded = false,
+    this.languageChosen = false,
   });
 
   /// True when the sidebar is folded to the icons-only rail.
@@ -30,9 +42,15 @@ class ShellPrefs {
   /// operator walked it, skipped it, or closed it).
   final bool onboarded;
 
+  /// True once the user explicitly picked Arabic or English on first run.
+  /// Existing installs that already completed onboarding are treated as
+  /// having chosen, so an upgrade never nags them again.
+  final bool languageChosen;
+
   static const _sidebarKey = 'shell.sidebarCollapsed';
   static const _groupsKey = 'shell.collapsedGroups';
   static const _onboardedKey = 'shell.onboarded';
+  static const _languageChosenKey = 'shell.languageChosen';
 
   /// Reads the stored state, falling back to an expanded, all-open sidebar
   /// whose welcome has not been shown.
@@ -43,6 +61,8 @@ class ShellPrefs {
       collapsedGroups:
           (prefs.getStringList(_groupsKey) ?? const <String>[]).toSet(),
       onboarded: prefs.getBool(_onboardedKey) ?? false,
+      languageChosen: (prefs.getBool(_languageChosenKey) ?? false) ||
+          (prefs.getBool(_onboardedKey) ?? false),
     );
   }
 
@@ -60,5 +80,10 @@ class ShellPrefs {
   static Future<void> saveOnboarded() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_onboardedKey, true);
+  }
+
+  static Future<void> saveLanguageChosen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_languageChosenKey, true);
   }
 }

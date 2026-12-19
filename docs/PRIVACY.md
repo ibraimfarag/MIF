@@ -9,7 +9,7 @@ Store.
 MICS has **no accounts, no telemetry and no cloud**. Everything it learns about this
 computer stays on this computer, except the short list in §3: two public threat feeds
 it fetches every six hours by default, one vulnerability lookup you start yourself, a
-payload-free connectivity probe, and an update check that has no default address.
+payload-free connectivity probe, an update check that has no default address, and one thing only you can start: a Report Bug mail draft in your own mail app (§3).
 
 ## 1. Who is responsible
 
@@ -44,6 +44,7 @@ shared. Contact:
 | `services.nvd.nist.gov` | the installed product identifiers being looked up (CPE/keyword), and an API key if you gave one | a vulnerability scan you start |
 | `dns.google` and `1.1.1.1` | a payload-free HEAD/GET probe | the "is this machine online?" check, cached 30 s |
 | an update-manifest URL | a GET | only if you configure one — **there is no default address today** |
+| your own mail app (`mailto:` draft to `reception@kullworks.com`) | only what you type (category, 0–5 rating, description, steps) plus, if you leave the switch on, app/version, language, OS name/version and engine-connected state | only when you press **Open mail app** in Settings → Report Bug, and it is sent only if you then press Send in your mail app — MICS sends nothing itself |
 
 The two feed addresses are built into the engine (`engine/src/sync/mod.rs`), so a
 fresh install does fetch them; `sync_interval_hours` sets the interval (6 by default)

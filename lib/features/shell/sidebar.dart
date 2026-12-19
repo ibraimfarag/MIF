@@ -33,6 +33,7 @@ class AppSidebar extends StatefulWidget {
     required this.collapsedGroups,
     required this.onNavigate,
     required this.onToggleGroup,
+    this.highlightedRoute,
   });
 
   /// The route the router is showing, so its module can be marked active.
@@ -46,6 +47,9 @@ class AppSidebar extends StatefulWidget {
 
   final ValueChanged<String> onNavigate;
   final ValueChanged<String> onToggleGroup;
+
+  /// Route spotlighted by the guided tour, if any.
+  final String? highlightedRoute;
 
   @override
   State<AppSidebar> createState() => _AppSidebarState();
@@ -90,6 +94,7 @@ class _AppSidebarState extends State<AppSidebar> {
                   destination: destination,
                   active: destination.route == widget.activeRoute,
                   hovered: destination.route == _hoveredRoute,
+                  highlighted: destination.route == widget.highlightedRoute,
                   collapsed: collapsed,
                   onHoverChanged: (hovering) =>
                       _setHovered(destination.route, hovering),
@@ -155,6 +160,7 @@ class _SidebarItem extends StatelessWidget {
     required this.destination,
     required this.active,
     required this.hovered,
+    required this.highlighted,
     required this.collapsed,
     required this.onHoverChanged,
     required this.onTap,
@@ -163,6 +169,7 @@ class _SidebarItem extends StatelessWidget {
   final NavDestination destination;
   final bool active;
   final bool hovered;
+  final bool highlighted;
   final bool collapsed;
   final ValueChanged<bool> onHoverChanged;
   final VoidCallback onTap;
@@ -176,15 +183,16 @@ class _SidebarItem extends StatelessWidget {
     // surfaceRaised is near-white on the white rail, so the hover read as
     // vanishing once the pointer stopped. The wash stays visible in both
     // modes and still sits below the active row's full wash.
-    final ground = active
+    final ground = highlighted || active
         ? AppColors.accentWash
         : (hovered
             ? Color.alphaBlend(
                 AppColors.accentWash.withValues(alpha: 0.55),
                 AppColors.surface)
             : Colors.transparent);
-    final ink =
-        active ? AppColors.cyan : (hovered ? AppColors.text : AppColors.muted);
+    final ink = highlighted || active
+        ? AppColors.cyan
+        : (hovered ? AppColors.text : AppColors.muted);
 
     final row = GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -233,7 +241,11 @@ class _SidebarItem extends StatelessWidget {
 
     // On the icons-only rail the label has nowhere to sit, so it becomes the
     // tooltip instead of disappearing.
-    return collapsed ? Tooltip(message: label, child: row) : row;
+    final keyed = KeyedSubtree(
+      key: ValueKey<String>('sidebar-${destination.route}'),
+      child: row,
+    );
+    return collapsed ? Tooltip(message: label, child: keyed) : keyed;
   }
 }
 

@@ -945,7 +945,7 @@ jobs:
             runner: ubuntu-24.04-arm
             appimage_arch: aarch64
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cd38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # Flutter Linux desktop toolchain + the native libraries the plugins
       # in pubspec.yaml link against: GTK for the runner, ayatana-appindicator

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -387,7 +389,133 @@ namespace MicsLegacy
                     Go("scanner", false);
                 }
                 else _screens[_current].OnShow();
+                MaybeFirstRun();
             });
+        }
+
+
+        private static string OnboardedMarker()
+        {
+            string root = Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(root, "MICS", "legacy-onboarded.txt");
+        }
+
+        private void MaybeFirstRun()
+        {
+            try { if (File.Exists(OnboardedMarker())) return; }
+            catch { return; }
+            using (var form = new Form())
+            {
+                form.Text = "MICS";
+                form.Size = new Size(460, 240);
+                form.StartPosition = FormStartPosition.CenterParent;
+                form.FormBorderStyle = FormBorderStyle.FixedDialog;
+                form.MaximizeBox = false;
+                form.MinimizeBox = false;
+                form.BackColor = Ui.P.Panel;
+                var label = Ui.Label(
+                    "اختر لغتك · Choose your language\n" +
+                    "ستكون هذه هي اللغة الافتراضية. · This will be the default language.",
+                    Ui.Body, Ui.P.Text);
+                label.Location = new Point(24, 24);
+                label.Size = new Size(400, 70);
+                label.AutoSize = false;
+                form.Controls.Add(label);
+                var arabic = Ui.Button("العربية", true);
+                arabic.Location = new Point(24, 120);
+                arabic.Size = new Size(180, 44);
+                arabic.Click += delegate { L.Lang = "ar"; form.DialogResult = DialogResult.OK; };
+                var english = Ui.Button("English", true);
+                english.Location = new Point(224, 120);
+                english.Size = new Size(180, 44);
+                english.Click += delegate { L.Lang = "en"; form.DialogResult = DialogResult.OK; };
+                form.Controls.Add(arabic);
+                form.Controls.Add(english);
+                if (form.ShowDialog(this) != DialogResult.OK) return;
+            }
+            Settings["lang"] = L.Lang;
+            RebuildShell(true);
+            PersistAppearance();
+            ShowGuidedTour();
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(OnboardedMarker()));
+                File.WriteAllText(OnboardedMarker(), L.Lang);
+            }
+            catch { }
+        }
+
+        public void ShowGuidedTour()
+        {
+            string[][] steps =
+            {
+                new[] { "dashboard", "tourDashboard" },
+                new[] { "scanner", "tourScanner" },
+                new[] { "guard", "tourGuard" },
+                new[] { "network", "tourNetwork" },
+                new[] { "settings", "tourSettings" },
+            };
+            foreach (string[] step in steps)
+            {
+                Go(step[0], false);
+                Refresh();
+                if (MessageBox.Show(this, L.T(step[1]), L.T("tour"),
+                        MessageBoxButtons.OKCancel, MessageBoxIcon.Information)
+                    == DialogResult.Cancel) break;
+            }
+        }
+
+        public void ShowReportBug()
+        {
+            using (var form = new Form())
+            {
+                form.Text = L.T("reportBug");
+                form.Size = new Size(560, 520);
+                form.StartPosition = FormStartPosition.CenterParent;
+                form.BackColor = Ui.P.Panel;
+                form.RightToLeft = L.Rtl ? RightToLeft.Yes : RightToLeft.No;
+                var hint = Ui.Label(L.T("feedbackHint"), Ui.Small, Ui.P.Muted);
+                hint.Location = new Point(20, 16); hint.Size = new Size(500, 42); hint.AutoSize = false;
+                var ratingLabel = Ui.Label(L.T("rating"), Ui.Body, Ui.P.Text);
+                ratingLabel.Location = new Point(20, 66);
+                var rating = new NumericUpDown { Minimum = 0, Maximum = 5, Value = 0, Location = new Point(20, 94), Width = 90 };
+                var descLabel = Ui.Label(L.T("whatHappened"), Ui.Body, Ui.P.Text);
+                descLabel.Location = new Point(20, 132);
+                var description = new TextBox { Multiline = true, Location = new Point(20, 160), Size = new Size(500, 100), Font = Ui.Body };
+                var stepsLabel = Ui.Label(L.T("steps"), Ui.Body, Ui.P.Text);
+                stepsLabel.Location = new Point(20, 272);
+                var steps = new TextBox { Multiline = true, Location = new Point(20, 300), Size = new Size(500, 90), Font = Ui.Body };
+                var send = Ui.Button(L.T("openMail"), true);
+                send.Location = new Point(20, 414); send.Size = new Size(220, 42);
+                send.Click += delegate
+                {
+                    string body =
+                        "MICS bug report / feedback\r\n\r\n" +
+                        "Rating: " + ((int)rating.Value == 0 ? "not rated" : ((int)rating.Value) + "/5") + "\r\n\r\n" +
+                        "What happened:\r\n" + description.Text + "\r\n\r\n" +
+                        "Steps to reproduce:\r\n" + steps.Text + "\r\n\r\n" +
+                        "Diagnostics (no secrets):\r\n" +
+                        "- App: MICS Legacy\r\n- Language: " + L.Lang + "\r\n" +
+                        "- Operating system: " + Environment.OSVersion.VersionString + "\r\n" +
+                        "- Engine connected: " + (Rpc.IsConnected ? "yes" : "no") + "\r\n\r\n" +
+                        "Please review this draft before sending. MICS did not send it automatically.";
+                    string uri = "mailto:reception@kullworks.com?subject=" +
+                        Uri.EscapeDataString("[MICS Legacy] Bug report / feedback") +
+                        "&body=" + Uri.EscapeDataString(body);
+                    try { Process.Start(uri); form.DialogResult = DialogResult.OK; }
+                    catch (Exception ex) { SetStatus(L.T("error") + ": " + ex.Message, true); }
+                };
+                var cancel = Ui.Button(L.T("cancel"), false);
+                cancel.Location = new Point(260, 414); cancel.Size = new Size(160, 42);
+                cancel.Click += delegate { form.DialogResult = DialogResult.Cancel; };
+                form.Controls.Add(hint); form.Controls.Add(ratingLabel);
+                form.Controls.Add(rating); form.Controls.Add(descLabel);
+                form.Controls.Add(description); form.Controls.Add(stepsLabel);
+                form.Controls.Add(steps); form.Controls.Add(send);
+                form.Controls.Add(cancel);
+                form.ShowDialog(this);
+            }
         }
 
         private void ScheduleReconnect()

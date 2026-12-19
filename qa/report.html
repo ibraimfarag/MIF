@@ -39,13 +39,13 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   <tbody>
     <tr>
       <td>JSON-RPC methods</td>
-      <td>75 rows in <code>qa&#47;methods.json</code></td>
-      <td>75 dispatched by <code>engine&#47;src&#47;dispatcher.rs</code></td>
+      <td>78 rows in <code>qa&#47;methods.json</code></td>
+      <td>78 dispatched by <code>engine&#47;src&#47;dispatcher.rs</code></td>
       <td><code>test&#47;qa_registry_test.dart</code></td>
     </tr>
     <tr>
       <td>Contract cases</td>
-      <td>74 declared in the registry, 17 classified not to run</td>
+      <td>77 declared in the registry, 17 classified not to run</td>
       <td>every method has a case that runs here, or a recorded reason; the harness adds its own scenarios</td>
       <td><code>engine.contract</code>, <code>qa&#47;contract.dart</code></td>
     </tr>
@@ -57,13 +57,13 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Controls</td>
-      <td>147 in the ledger</td>
+      <td>159 in the ledger</td>
       <td>the sweep fails when a control appears or disappears unannounced</td>
       <td><code>qa&#47;ui&#47;harness.dart</code>, <code>qa&#47;ui&#47;ledger.dart</code></td>
     </tr>
     <tr>
       <td>Languages</td>
-      <td>2 languages, 40 packs</td>
+      <td>2 languages, 42 packs</td>
       <td>each language is bundled and parity-checked against the others</td>
       <td><code>test&#47;lang_registry_test.dart</code>, <code>test&#47;i18n_parity_test.dart</code></td>
     </tr>
@@ -81,14 +81,14 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Dart tests</td>
-      <td>43 files</td>
-      <td>248 declared cases (a floor: loops add more at run time)</td>
+      <td>45 files</td>
+      <td>258 declared cases (a floor: loops add more at run time)</td>
       <td><code>flutter.test</code> step</td>
     </tr>
     <tr>
       <td>Engine tests</td>
-      <td>48 modules</td>
-      <td>305 declared cases</td>
+      <td>49 modules</td>
+      <td>318 declared cases</td>
       <td><code>engine.test</code> step</td>
     </tr>
     <tr>
@@ -105,7 +105,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
   </tbody>
 </table>
-<h2>The pipe: 75 methods</h2>
+<h2>The pipe: 78 methods</h2>
 <p>The UI speaks JSON-RPC and nothing else, so this is the product&#39;s whole public surface. Cases are the rows of <code>qa&#47;methods.json</code> that make the harness call the engine; a method with none must carry a recorded reason instead.</p>
 <table>
   <thead><tr>
@@ -123,8 +123,8 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>mutating</code></td>
-      <td class="num">24</td>
-      <td class="num">13</td>
+      <td class="num">26</td>
+      <td class="num">15</td>
       <td class="num">11</td>
     </tr>
     <tr>
@@ -141,8 +141,8 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>read</code></td>
-      <td class="num">27</td>
-      <td class="num">27</td>
+      <td class="num">28</td>
+      <td class="num">28</td>
       <td class="num">0</td>
     </tr>
     <tr>
@@ -487,6 +487,24 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>yes</td>
     </tr>
     <tr>
+      <td><code>performance.lower_priority</code></td>
+      <td><code>mutating</code></td>
+      <td class="num">1</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td><code>performance.snapshot</code></td>
+      <td><code>read</code></td>
+      <td class="num">1</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td><code>performance.trim_process</code></td>
+      <td><code>mutating</code></td>
+      <td class="num">1</td>
+      <td></td>
+    </tr>
+    <tr>
       <td><code>ping</code></td>
       <td><code>pure</code></td>
       <td class="num">1</td>
@@ -710,7 +728,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
   </tbody>
 </table>
-<h2>The screens: 14 screens and the shell, 147 controls</h2>
+<h2>The screens: 14 screens and the shell, 159 controls</h2>
 <p>The sweep mounts each screen the way the router does, taps every control once against the fake engine, and compares what it found with <code>qa&#47;ui&#47;ledger.json</code>. The ledger is a ratchet in both directions.</p>
 <ul>
   <li><code>screens.audit</code> - 4 controls</li>
@@ -725,9 +743,9 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   <li><code>screens.network</code> - 8 controls</li>
   <li><code>screens.reports</code> - 2 controls</li>
   <li><code>screens.scanner</code> - 12 controls</li>
-  <li><code>screens.settings</code> - 41 controls</li>
+  <li><code>screens.settings</code> - 52 controls</li>
   <li><code>screens.vulns</code> - 2 controls</li>
-  <li><code>shell</code> - 26 controls (rail, window buttons, command box)</li>
+  <li><code>shell</code> - 27 controls (rail, window buttons, command box)</li>
 </ul>
 <h2>The languages: 2</h2>
 <table>
@@ -739,12 +757,12 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   <tbody>
     <tr>
       <td><code>ar</code></td>
-      <td class="num">20</td>
+      <td class="num">21</td>
       <td>yes</td>
     </tr>
     <tr>
       <td><code>en</code></td>
-      <td class="num">20</td>
+      <td class="num">21</td>
       <td>yes</td>
     </tr>
   </tbody>
@@ -946,6 +964,10 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>2</td>
     </tr>
     <tr>
+      <td><code>test&#47;alert_cards_test.dart</code></td>
+      <td>8</td>
+    </tr>
+    <tr>
       <td><code>test&#47;audit_merge_test.dart</code></td>
       <td>7</td>
     </tr>
@@ -975,7 +997,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>test&#47;desktop_alerts_test.dart</code></td>
-      <td>7</td>
+      <td>8</td>
     </tr>
     <tr>
       <td><code>test&#47;engine_failure_card_test.dart</code></td>
@@ -1062,6 +1084,10 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
       <td>5</td>
     </tr>
     <tr>
+      <td><code>test&#47;report_bug_test.dart</code></td>
+      <td>2</td>
+    </tr>
+    <tr>
       <td><code>test&#47;sbom_test.dart</code></td>
       <td>22</td>
     </tr>
@@ -1107,7 +1133,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>test&#47;welcome_flow_test.dart</code></td>
-      <td>3</td>
+      <td>2</td>
     </tr>
     <tr>
       <td><code>test&#47;widget_test.dart</code></td>
@@ -1115,7 +1141,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>**total**</td>
-      <td>**248** in 43 files</td>
+      <td>**258** in 45 files</td>
     </tr>
   </tbody>
 </table>
@@ -1144,7 +1170,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>engine&#47;src&#47;guard&#47;mod.rs</code></td>
-      <td>3</td>
+      <td>4</td>
     </tr>
     <tr>
       <td><code>engine&#47;src&#47;ids&#47;mod.rs</code></td>
@@ -1177,6 +1203,10 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     <tr>
       <td><code>engine&#47;src&#47;notify&#47;toast.rs</code></td>
       <td>6</td>
+    </tr>
+    <tr>
+      <td><code>engine&#47;src&#47;performance.rs</code></td>
+      <td>11</td>
     </tr>
     <tr>
       <td><code>engine&#47;src&#47;platform&#47;unix&#47;caller.rs</code></td>
@@ -1292,7 +1322,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>engine&#47;src&#47;scanner&#47;yara_engine.rs</code></td>
-      <td>4</td>
+      <td>5</td>
     </tr>
     <tr>
       <td><code>engine&#47;src&#47;secrets.rs</code></td>
@@ -1320,7 +1350,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>**total**</td>
-      <td>**305** in 48 modules</td>
+      <td>**318** in 49 modules</td>
     </tr>
   </tbody>
 </table>

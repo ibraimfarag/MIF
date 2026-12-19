@@ -4448,3 +4448,38 @@ each GPU, and automatic adjustment with user-set ceilings.
    sensors (CPU temperature, non-NVIDIA GPU counters) are reported
    unavailable, never estimated. NVIDIA cards are read through `nvidia-smi`;
    other adapters list name/VRAM from CIM with utilisation unavailable.
+
+## D-077 - First-run language, guided tour, Report Bug mail draft (2026-12-19)
+
+**Context.** The owner asked for a first-opening language choice
+(Arabic/English), a guided tour explaining each section in that
+language, a rating, and a Settings Report Bug that emails the company
+reception at `reception@kullworks.com`.
+
+**Decision.**
+
+1. **Language first.** On first run (modern and Legacy) the user picks
+   Arabic or English before anything else; the choice is persisted
+   through the existing settings path and the tour then runs in that
+   language with correct RTL/LTR. Existing installs are grandfathered:
+   nobody who already onboarded is asked again.
+2. **Guided tour.** Six steps navigate to and highlight the real
+   sections (Dashboard, Scanner, Guard, Network, Auto Performance,
+   Settings) with localized explanations; it can be skipped and
+   replayed any time from Settings. Legacy shows the same tour over
+   its own screens.
+3. **Report Bug is a user-reviewed mail draft, never a send.** Settings
+   (Diagnostics on modern, Settings toolbar on Legacy) collects a
+   category, a 0-5 star rating, a description and steps, then opens
+   the user's own mail app with a prefilled `mailto:` draft to
+   `reception@kullworks.com`. MICS itself sends nothing, has no mail
+   credentials and no new network destination; the mail leaves only
+   if the user presses Send in their own client. A copy-report
+   fallback covers machines with no mail handler.
+4. **Diagnostics are an allow-list.** Only app/version, chosen
+   language, OS name/version and engine-connected state may be
+   included, behind a switch the user can turn off. Never settings,
+   API keys, passwords, paths, hostname, username, scan targets,
+   quarantine contents or crash bodies. This is not crash reporting
+   and does not change the no-telemetry rule; `docs/PRIVACY.md` says
+   so explicitly.

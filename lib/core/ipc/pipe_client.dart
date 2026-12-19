@@ -80,8 +80,17 @@ class PipeConnection {
   }
 
   /// `MICS_PIPE_NAME` isolates a test/dev engine from the real one.
+  /// Windows pipe path for a configured name, mirroring the engine: a
+  /// bare name is a pipe under `\\.\pipe\`, a full path is used as-is.
+  static String windowsPipePath(String? name) {
+    if (name == null || name.trim().isEmpty) return defaultPath;
+    final trimmed = name.trim();
+    if (trimmed.startsWith(r'\\.\pipe\')) return trimmed;
+    return '\\\\.\\pipe\\$trimmed';
+  }
+
   static String get resolvedPath => _isWindows
-      ? (Platform.environment['MICS_PIPE_NAME'] ?? defaultPath)
+      ? windowsPipePath(Platform.environment['MICS_PIPE_NAME'])
       : unixSocketPath(Platform.environment['MICS_PIPE_NAME']);
 
   final _lines = StreamController<String>.broadcast();

@@ -206,12 +206,12 @@ Function OptionsLeave
   ${NSD_GetState} $DesktopCheck $DesktopShortcut
   ${NSD_GetState} $StartCheck $StartWindows
 !ifndef TESTUSER
-  StrLen $0 "$PROGRAMFILES64"
+  StrLen $0 "$PROGRAMFILES64\"
   StrCpy $1 $INSTDIR $0
-  ${If} $1 != "$PROGRAMFILES64"
-    StrLen $0 "$PROGRAMFILES"
+  ${If} $1 != "$PROGRAMFILES64\"
+    StrLen $0 "$PROGRAMFILES\"
     StrCpy $1 $INSTDIR $0
-    ${If} $1 != "$PROGRAMFILES"
+    ${If} $1 != "$PROGRAMFILES\"
       MessageBox MB_ICONSTOP "Install location must be under Program Files."
       Abort
     ${EndIf}
@@ -269,14 +269,14 @@ FunctionEnd
 ; directory must not be user-writable: only Program Files locations are
 ; accepted for the machine-wide install.
 Function .onVerifyInstDir
-  StrLen $0 "$PROGRAMFILES64"
+  StrLen $0 "$PROGRAMFILES64\"
   StrCpy $1 $INSTDIR $0
-  ${If} $1 == "$PROGRAMFILES64"
+  ${If} $1 == "$PROGRAMFILES64\"
     Return
   ${EndIf}
-  StrLen $0 "$PROGRAMFILES"
+  StrLen $0 "$PROGRAMFILES\"
   StrCpy $1 $INSTDIR $0
-  ${If} $1 == "$PROGRAMFILES"
+  ${If} $1 == "$PROGRAMFILES\"
     Return
   ${EndIf}
   Abort
