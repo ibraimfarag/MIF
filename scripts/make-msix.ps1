@@ -11,6 +11,16 @@
 #   .\scripts\make-msix.ps1                                  # pack, unsigned
 #   .\scripts\make-msix.ps1 -SelfSigned -Install             # pack, sign locally, install
 #   .\scripts\make-msix.ps1 -Publisher "CN=..., O=..." -Thumbprint <sha1>
+#   .\scripts\make-msix.ps1 -StoreConfig store\store.config.json   # Store submission package
+#
+# -StoreConfig reads the Partner Center identity from a JSON file copied from
+# store\store.config.template.json (store/README.md lists the exact values).
+# In that mode the script refuses placeholders, signing/install flags and a
+# non-zero fourth version part, because a submission package is uploaded
+# unsigned and Microsoft re-signs it. -Arch stamps ProcessorArchitecture and
+# verifies the PE machine type of the payload matches, so an x64 build can
+# never be mislabelled arm64 (no ARM64 UI binary exists yet - Flutter ships
+# no Windows ARM64 SDK).
 #
 # The self-signed mode exists for the same reason it exists in sign.ps1: it makes
 # the *pipeline* testable on a machine that has no CA certificate. It does not
@@ -26,9 +36,9 @@ param(
     # sideloaded test package uses.
     [string]$Identity = "MICS.Desktop",
     [string]$Version = "0.1.0.0",
-    [string]$DisplayName = "MI CS",
-    [string]$PublisherDisplayName = "MI CS",
-    [string]$Description = "Local security posture, detection and hardening for Windows. Every OS call lives in one auditable Rust engine; the UI speaks JSON-RPC.",
+    [string]$DisplayName = "MICS",
+    [string]$PublisherDisplayName = "KullWorks",
+    [string]$Description = "Local security posture, detection and hardening for Windows. No account, no telemetry, works offline.",
     # The certificate subject. MSIX requires this to match the signing
     # certificate exactly, so with -SelfSigned it is taken from the certificate
     # instead of being passed in.
@@ -41,6 +51,11 @@ param(
     # separately).
     [ValidateSet("Packaged", "None")]
     [string]$ServiceMode = "Packaged",
+    [ValidateSet("x64", "arm64")]
+    [string]$Arch = "x64",
+    # Partner Center identity file (store\store.config.json). Explicit
+    # parameters override the file; the file overrides the defaults above.
+    [string]$StoreConfig,
     [switch]$SelfSigned,
     [string]$Thumbprint,
     # Sign a copy and leave the machine's state alone unless this is passed.
@@ -50,6 +65,38 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+
+if ($StoreConfig) {
+    if ($SelfSigned -or $Thumbprint -or $Install) {
+        throw "-StoreConfig builds the unsigned submission package Microsoft re-signs; -SelfSigned/-Thumbprint/-Install are local-test flags and cannot be combined with it"
+    }
+    if (-not (Test-Path -LiteralPath $StoreConfig)) { throw "Store config '$StoreConfig' does not exist - copy store\store.config.template.json to store\store.config.json and fill it from Partner Center (store/README.md)" }
+    $cfg = Get-Content -LiteralPath $StoreConfig -Raw | ConvertFrom-Json
+    foreach ($field in @("identityName", "publisher", "publisherDisplayName", "displayName", "version")) {
+        $value = [string]$cfg.$field
+        if (-not $value -or $value -match '__[A-Z][A-Z_]*__') {
+            throw "Store config field '$field' is missing or still a placeholder ('$value') - copy the exact value from Partner Center > Product management > Product identity"
+        }
+    }
+    if ([string]$cfg.publisher -notmatch '^CN=') {
+        throw "Store config publisher must be the Partner Center distinguished name starting 'CN=' (Package/Identity/Publisher), got '$($cfg.publisher)'"
+    }
+    if (-not $PSBoundParameters.ContainsKey("Identity")) { $Identity = [string]$cfg.identityName }
+    if (-not $PSBoundParameters.ContainsKey("Publisher")) { $Publisher = [string]$cfg.publisher }
+    if (-not $PSBoundParameters.ContainsKey("PublisherDisplayName")) { $PublisherDisplayName = [string]$cfg.publisherDisplayName }
+    if (-not $PSBoundParameters.ContainsKey("DisplayName")) { $DisplayName = [string]$cfg.displayName }
+    if (-not $PSBoundParameters.ContainsKey("Version")) { $Version = [string]$cfg.version }
+    if ($cfg.description -and -not $PSBoundParameters.ContainsKey("Description")) { $Description = [string]$cfg.description }
+    if ($cfg.arch -and -not $PSBoundParameters.ContainsKey("Arch")) {
+        if ([string]$cfg.arch -notin @("x64", "arm64")) { throw "Store config arch must be x64 or arm64, got '$($cfg.arch)'" }
+        $Arch = [string]$cfg.arch
+    }
+    if ($cfg.serviceMode -and -not $PSBoundParameters.ContainsKey("ServiceMode")) {
+        if ([string]$cfg.serviceMode -notin @("Packaged", "None")) { throw "Store config serviceMode must be Packaged or None, got '$($cfg.serviceMode)'" }
+        $ServiceMode = [string]$cfg.serviceMode
+    }
+    Write-Host "store config: $StoreConfig (identity $Identity, $Arch, service $ServiceMode)"
+}
 
 function Find-SdkTool([string]$name) {
     $root = "C:\Program Files (x86)\Windows Kits\10\bin"
@@ -68,12 +115,33 @@ if (-not $makeappx) { throw "makeappx.exe not found under C:\Program Files (x86)
 if ($Version -notmatch '^\d{1,5}\.\d{1,5}\.\d{1,5}\.\d{1,5}$') { throw "Version must be four numeric parts (major.minor.build.revision), got '$Version'" }
 foreach ($part in $Version.Split('.')) { if ([int]$part -gt 65535) { throw "Version part '$part' exceeds 65535" } }
 if ($Version -match '^0\.0\.0\.0$') { throw "Version 0.0.0.0 is not a release version" }
+if ($StoreConfig -and $Version.Split('.')[3] -ne '0') {
+    throw "Store version '$Version' has a non-zero fourth part; the Store reserves it, so a submission version ends in .0 (e.g. 0.2.0.0)"
+}
 
 if (-not (Test-Path -LiteralPath $Source)) { throw "Source '$Source' does not exist - run scripts\make-release.ps1 first" }
 $Source = (Resolve-Path -LiteralPath $Source).Path
 
 foreach ($required in @("mics_app.exe", "mics-engine.exe", "flutter_windows.dll")) {
     if (-not (Test-Path -LiteralPath (Join-Path $Source $required))) { throw "Source '$Source' is missing $required - this is not a portable build" }
+}
+
+# The manifest architecture must describe the payload, not the wish: read the
+# COFF machine field of both executables and refuse a mismatch. This is what
+# stops an x64 portable build being packed as arm64 while no ARM64 UI exists.
+function Get-PeMachine([string]$path) {
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt 0x40 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "'$path' is not a PE executable" }
+    $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+    return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+}
+$expectedMachine = if ($Arch -eq "arm64") { 0xAA64 } else { 0x8664 }
+foreach ($exe in @("mics_app.exe", "mics-engine.exe")) {
+    $machine = Get-PeMachine (Join-Path $Source $exe)
+    if ($machine -ne $expectedMachine) {
+        $actual = switch ($machine) { 0x8664 { "x64" } 0xAA64 { "arm64" } default { "0x{0:X4}" -f $machine } }
+        throw "$exe in '$Source' is $actual, but -Arch $Arch was requested. Pack the $actual build with -Arch $actual, or supply a real $Arch portable build (the engine builds for ARM64, the Flutter UI does not yet)."
+    }
 }
 
 $signing = $null
@@ -96,7 +164,7 @@ if (-not $Out) {
     # The two shapes are different products, so they get different file names and
     # neither can silently overwrite the other.
     $suffix = if ($ServiceMode -eq "None") { "-noservice" } else { "" }
-    $Out = Join-Path $repo ("dist\MICS-{0}-x64{1}.msix" -f $Version, $suffix)
+    $Out = Join-Path $repo ("dist\MICS-{0}-{1}{2}.msix" -f $Version, $Arch, $suffix)
 }
 $Out = [IO.Path]::GetFullPath($Out)
 $outDir = Split-Path -Parent $Out
@@ -104,7 +172,7 @@ if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir -Forc
 
 # --- stage --------------------------------------------------------------------
 
-$stage = if ($StageDir) { [IO.Path]::GetFullPath($StageDir) } else { Join-Path $repo "build\msix-stage" }
+$stage = if ($StageDir) { [IO.Path]::GetFullPath($StageDir) } elseif ($Arch -eq "x64") { Join-Path $repo "build\msix-stage" } else { Join-Path $repo "build\msix-stage-$Arch" }
 # The stage directory is deleted and recreated, so refuse anything that is not a
 # scratch path: the repository, its parent, a drive root, or the source itself.
 foreach ($forbidden in @($repo, (Split-Path $repo -Parent), [IO.Path]::GetPathRoot($repo), $Source)) {
@@ -163,6 +231,7 @@ $tokens = [ordered]@{
     "__DISPLAY_NAME__"            = $DisplayName
     "__PUBLISHER_DISPLAY_NAME__"  = $PublisherDisplayName
     "__DESCRIPTION__"             = $Description
+    "__ARCH__"                    = $Arch
 }
 foreach ($key in $tokens.Keys) { $manifest = $manifest.Replace($key, $tokens[$key]) }
 if ($manifest -match '__[A-Z][A-Z_]*__') { throw "The manifest still contains an unreplaced token: $($Matches[0])" }

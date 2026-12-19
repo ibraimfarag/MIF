@@ -1,13 +1,54 @@
 name: Release
 
-# Cuts a downloadable release from a branch or from a tag.
+# MANUAL ONLY. This workflow has no push trigger and no tag trigger: Ibrahim
+# runs it himself from Actions -> Release -> Run workflow, and nothing here
+# builds an installer or a package because code landed on main. The push-time
+# test pipeline lives in ci.yml and stays there. A draft GitHub release (and
+# its tag) is created only when the `create_draft_release` input is ticked;
+# unticked, the run just leaves downloadable artifacts on the run page.
+# Starting a second run cancels the first (concurrency below), so a re-run
+# never queues behind a stale matrix.
 #
-# Run it by hand (Actions -> Release -> Run workflow, giving the version the tag
-# should carry) or by pushing a v* tag. Everything published here is produced on a
-# GitHub-hosted runner from the commit the run checked out - no local dist/ folder
-# is uploaded - so the SHA256SUMS in the release describe files this workflow hashed
-# itself. That is the point of the whole file: a release that can be reproduced and
-# checked without trusting the machine it was cut on.
+# The matrix, one artifact bundle per leg, every file named for its platform:
+#   package-x64     Windows 10/11 x64      portable zip + NSIS setup + launcher
+#                                          + MSIX + update.json(.sig)   [gating]
+#   package-arm64   Windows 11 arm64       portable zip + NSIS setup + MSIX
+#   engine-arm64    Windows 11 arm64       engine tests run natively
+#   msix-bundle     Windows 10/11          .msixbundle over the two MSIX legs
+#   windows-legacy  Windows 7/8/8.1/10/11  x86 + x64: nightly build-std win7
+#                                          engine + legacy UI (csc) + NSIS
+#                                          setup + portable zip + checksums
+#   macos           macOS arm64 + Intel    DMG + PKG + checksums
+#   linux           Linux x64 + arm64      AppImage + DEB + RPM + portable
+#                                          tar.gz + checksums
+#   publish         only with create_draft_release: tag + DRAFT release with
+#                   every artifact above and one SHA256SUMS over all of it
+#
+# Legs that have never had a green run are `continue-on-error` (the ARM64
+# precedent this file already set): they report, they gate nothing, and the
+# flag comes off leg by leg once each has a green history. Only package-x64
+# gates `publish`, because it is the leg with the measured history.
+#
+# Honest limits, so nobody reads more into a green leg than it proves:
+#   * The engine crate is Windows-only today (unconditional `windows`,
+#     `windows-dpapi` and `ferrisetw` dependencies in engine/Cargo.toml), so
+#     the macOS/Linux legs build and package the Flutter UI and *attempt* the
+#     engine as an informational step. Until the engine's Windows surface is
+#     cfg-gated, those packages are UI-only and say so in their checksums
+#     step output. They are not a claim that MI CS protects a Mac or a Linux
+#     box.
+#   * There is no macos/ or linux/ Flutter scaffold in the repo yet, so those
+#     legs generate one in a temp folder and copy just that folder in. When a
+#     real scaffold is committed, the step becomes a no-op.
+#   * Packaging hooks: if packaging/macos/package.sh, packaging/linux/
+#     package.sh exist in the checkout, the legs
+#     run those instead of the inline packaging below (VERSION and ARCH are
+#     passed in the environment / as -Version). The inline path is the
+#     fallback that keeps this file self-contained until they land.
+#   * macOS DMG/PKG are unsigned and un-notarized (no Apple Developer
+#     certificate is configured), so Gatekeeper warns on first open. The
+#     MSIX legs are self-signed for the same reason the Windows binaries are
+#     (see below); the Store re-signs on certification.
 #
 # Signing: `make-release.ps1 -Sign` signs the staged binaries. With no CA certificate
 # configured it self-signs on the runner (CurrentUser\Root + TrustedPublisher, D-016):
@@ -40,27 +81,36 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, e.g. 0.1.0 - must match engine/Cargo.toml"
+        description: "Version to build, e.g. 0.2.0 - must match engine/Cargo.toml"
         required: true
         type: string
+      platforms:
+        description: "Which legs to run (publish needs the windows leg)"
+        required: true
+        type: choice
+        default: all
+        options: [all, windows, legacy, macos, linux]
+      create_draft_release:
+        description: "Also create the tag and a DRAFT GitHub release from the artifacts"
+        required: true
+        type: boolean
+        default: false
       tag:
-        description: "Tag to create or reuse (default: v<version>)"
+        description: "Tag for the draft release (default: v<version>)"
         required: false
         type: string
-  push:
-    tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   version:
     name: Resolve the version and tag
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
@@ -69,37 +119,36 @@ jobs:
       - name: Resolve
         id: resolve
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            version="${{ inputs.version }}"
-            tag="${{ inputs.tag }}"
-          else
-            tag="${GITHUB_REF_NAME}"
-            version="${tag#v}"
-          fi
+          version="$INPUT_VERSION"
+          tag="$INPUT_TAG"
           [ -n "$tag" ] || tag="v$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "releasing $version as $tag"
-      - name: The tag has to be the version the engine builds as
+          echo "building $version (draft release tag would be $tag)"
+      - name: The version has to be the version the engine builds as
         shell: bash
         run: |
           set -euo pipefail
           crate=$(grep -m1 '^version' engine/Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
           app=$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml | head -1)
-          echo "engine/Cargo.toml=$crate  pubspec.yaml=$app  tag=${{ steps.resolve.outputs.version }}"
+          echo "engine/Cargo.toml=$crate  pubspec.yaml=$app  input=${{ steps.resolve.outputs.version }}"
           if [ "$crate" != "${{ steps.resolve.outputs.version }}" ]; then
-            echo "::error::the tag says ${{ steps.resolve.outputs.version }} but engine/Cargo.toml says $crate"
+            echo "::error::the input says ${{ steps.resolve.outputs.version }} but engine/Cargo.toml says $crate"
             exit 1
           fi
           if [ "$app" != "$crate" ]; then
-            echo "::warning::pubspec.yaml says $app while the release is $crate; the app's own version resource and the installer's will disagree until they are made one number"
+            echo "::warning::pubspec.yaml says $app while the build is $crate; the app's own version resource and the installer's will disagree until they are made one number"
           fi
 
   package-x64:
-    name: Package (x64)
+    name: Package (Windows 10/11 x64)
     needs: version
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -234,27 +283,53 @@ jobs:
         shell: pwsh
         run: ./scripts/make-launcher.ps1
 
+      # MSIX is route A in the header: the package the Microsoft Store
+      # re-signs after certification. Self-signed here, so it proves the
+      # packaging pipeline and sideloads only where that certificate is
+      # trusted - it is not a Store submission. continue-on-error because
+      # this leg gates the draft release and the MSIX must not eat the
+      # portable zip and installer that already verified above.
+      - name: Pack the MSIX (Store route A, self-signed)
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/make-msix.ps1 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-x64.msix"
+
+      - name: Checksums for this leg
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update.json*' }
+          $lines = $files | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          }
+          $lines | Set-Content 'dist/SHA256SUMS-windows-x64.txt' -Encoding ascii
+          $lines | ForEach-Object { Write-Host $_ }
+
       - name: Collect the download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-x64
+          name: MICS-${{ needs.version.outputs.version }}-windows-x64
           path: |
             dist/MICS-portable-*.zip
             dist/MICS-setup-*.exe
             dist/MICS-launcher-*.exe
             dist/update.json
             dist/update.json.sig
+            dist/MICS-*-windows-x64.msix
+            dist/SHA256SUMS-windows-x64.txt
           if-no-files-found: error
+          retention-days: 30
 
       - name: Keep the QA report with the binaries it describes
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: qa-report
+          name: MICS-${{ needs.version.outputs.version }}-qa-report
           path: qa/report.md
+          retention-days: 30
 
   engine-arm64:
-    name: ARM64 engine, run natively (informational)
+    name: Engine tests (Windows 11 arm64, informational)
     needs: version
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
     continue-on-error: true
     runs-on: windows-11-arm
     steps:
@@ -308,8 +383,9 @@ jobs:
           if ($code -ne 0) { ./scripts/annotate-failure.ps1 -Path $log; exit $code }
 
   package-arm64:
-    name: Package (arm64, informational)
+    name: Package (Windows 11 arm64, informational)
     needs: version
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
     continue-on-error: true
     runs-on: windows-11-arm
     steps:
@@ -527,19 +603,626 @@ jobs:
         shell: pwsh
         run: ./scripts/make-installer.ps1 -Arch arm64 -Version ${{ needs.version.outputs.version }}
 
+      # MSIX is route A in the header: the package the Microsoft Store
+      # re-signs after certification. Self-signed here, so it proves the
+      # packaging pipeline and sideloads only where that certificate is
+      # trusted - it is not a Store submission. continue-on-error because
+      # this leg gates the draft release and the MSIX must not eat the
+      # portable zip and installer that already verified above.
+      - name: Pack the MSIX (Store route A, self-signed)
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/make-msix.ps1 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-arm64.msix"
+
+      - name: Checksums for this leg
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update.json*' }
+          $lines = $files | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          }
+          $lines | Set-Content 'dist/SHA256SUMS-windows-arm64.txt' -Encoding ascii
+          $lines | ForEach-Object { Write-Host $_ }
+
       - name: Collect the download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-arm64
+          name: MICS-${{ needs.version.outputs.version }}-windows-arm64
           path: |
             dist/MICS-portable-*.zip
             dist/MICS-setup-*.exe
+            dist/MICS-*-windows-arm64.msix
+            dist/SHA256SUMS-windows-arm64.txt
           if-no-files-found: warn
+          retention-days: 30
+
+  windows-legacy:
+    name: Legacy Windows 7/8/8.1/10/11 (${{ matrix.arch }}, informational)
+    needs: version
+    if: inputs.platforms == 'all' || inputs.platforms == 'legacy'
+    # First runs are a measurement, not a gate (same rule as the ARM64 legs):
+    # the win7 targets are tier 3, the engine has never linked against the
+    # Win7 API surface in CI, and legacy/build.ps1 is new. Drop this flag
+    # after a green run on both architectures.
+    continue-on-error: true
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The win7 targets (i686/x86_64-win7-windows-msvc) ship no prebuilt std:
+      # they are tier 3, so std is compiled from rust-src with -Z build-std,
+      # which needs nightly. Pinned to a dated nightly, not floating
+      # `nightly`, for the same reason the stable legs pin 1.99.1: the
+      # compiler that builds a shipped binary is a decision, not a side
+      # effect of the calendar. No `targets:` input on purpose - rustup has
+      # no component to install for a tier-3 target and would fail the step.
+      - name: Setup Rust (nightly, for build-std win7)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: nightly-2026-12-15
+          components: rust-src
+
+      - name: Cache cargo registry and build output
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: cargo-legacy-${{ matrix.arch }}-${{ hashFiles('engine/Cargo.lock') }}
+          restore-keys: cargo-legacy-${{ matrix.arch }}-
+
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --no-progress -y
+
+      # scripts/make-legacy.ps1 owns the whole leg: nightly build-std engine
+      # for the win7 target, legacy/build.ps1 (the csc legacy UI), the staged
+      # portable zip and installer/legacy.nsi for the setup exe. This job
+      # only gives it the toolchain and checks what came out.
+      - name: Build engine (win7) + legacy UI, zip and NSIS setup
+        shell: pwsh
+        timeout-minutes: 50
+        env:
+          YRX_REGENERATE_MODULES_RS: "false"
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          $log = 'build/release-legacy-${{ matrix.arch }}-log.txt'
+          & ./scripts/make-legacy.ps1 -Arch ${{ matrix.arch }} -Version "${{ needs.version.outputs.version }}" *>&1 |
+            Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { ./scripts/annotate-failure.ps1 -Path $log; exit $code }
+
+      - name: Say where the build stopped
+        if: failure() || cancelled()
+        shell: pwsh
+        run: ./scripts/annotate-failure.ps1 -Path build/release-legacy-${{ matrix.arch }}-log.txt
+
+      # "Runs on Windows 7" is a property of the PE headers, not of the file
+      # name: machine type must be the arch asked for and the subsystem
+      # version must be <= 6.1, or Windows 7 refuses to load it. Both
+      # binaries are checked, and the hashes of everything downloadable are
+      # written next to them.
+      - name: Verify PE arch + Win7 subsystem, write checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = "dist/MICS-legacy-${{ matrix.arch }}"
+          foreach ($exe in @("$stage/mics-engine.exe", "$stage/MICS-Legacy.exe")) {
+            $pe = & ./scripts/verify-pe.ps1 -Path $exe -Arch ${{ matrix.arch }}
+            $pe | Format-List | Out-String | Write-Host
+            $sub = [version]$pe.SubsystemVersion
+            if ($sub -gt [version]'6.1') {
+              throw "$exe declares subsystem $($pe.SubsystemVersion); Windows 7 loads at most 6.1"
+            }
+          }
+          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-legacy-*' }
+          if (-not $files) { throw 'no MICS-legacy-* files in dist/ to checksum' }
+          $lines = $files | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          }
+          $lines | Set-Content "dist/SHA256SUMS-legacy-${{ matrix.arch }}.txt" -Encoding ascii
+          $lines | ForEach-Object { Write-Host $_ }
+
+      - name: Collect the download
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MICS-${{ needs.version.outputs.version }}-windows-legacy-${{ matrix.arch }}
+          path: |
+            dist/MICS-legacy-*.zip
+            dist/MICS-legacy-*.exe
+            dist/SHA256SUMS-legacy-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    name: macOS (${{ matrix.arch }}, informational)
+    needs: version
+    if: inputs.platforms == 'all' || inputs.platforms == 'macos'
+    # New platform, never run: informational until a green run on both
+    # architectures, then drop the flag. macos-15 is the arm64 image and
+    # macos-15-intel the last standard Intel image (GitHub retires Intel
+    # macOS after the macOS 15 image, ~Aug 2027); macos-13 is already gone.
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8   # same pin as the Windows legs
+          cache: true
+
+      # No macos/ scaffold is committed yet. Generate one in a temp folder
+      # and copy only that folder in, so lib/ and pubspec.yaml are never
+      # touched by `flutter create`. A committed scaffold makes this a no-op.
+      - name: Scaffold macos/ if the repo does not carry one yet
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d macos ]; then echo "macos/ already in the repo"; exit 0; fi
+          flutter create --platforms=macos --project-name mics_app \
+            --org com.kullworks "$RUNNER_TEMP/mics-scaffold"
+          cp -R "$RUNNER_TEMP/mics-scaffold/macos" ./macos
+          echo "generated a stock macos/ scaffold for this run only"
+
+      - name: Build the macOS app
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          flutter --version
+          flutter build macos --release \
+            --build-name="${{ needs.version.outputs.version }}"
+
+      # The engine crate is Windows-only today (unconditional windows /
+      # windows-dpapi / ferrisetw dependencies), so this is expected to fail
+      # until that surface is cfg-gated. It runs anyway so the day it starts
+      # compiling is visible in the run instead of being a guess.
+      - name: Attempt the engine (informational - Windows-only crate today)
+        continue-on-error: true
+        shell: bash
+        env:
+          YRX_REGENERATE_MODULES_RS: "false"
+        run: |
+          set -uo pipefail
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --default-toolchain 1.99.1 --profile minimal
+          . "$HOME/.cargo/env"
+          cd engine && cargo build --release
+
+      # packaging/macos/package.sh, when it lands, owns DMG/PKG production
+      # (VERSION and ARCH in the environment, output into dist/). Until then
+      # the inline path below makes an unsigned DMG (drag-to-Applications)
+      # and an unsigned component PKG from the built .app.
+      - name: Package DMG + PKG, write checksums
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ -f packaging/macos/package.sh ]; then
+            echo "using packaging/macos/package.sh"
+            bash packaging/macos/package.sh
+          else
+            app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | head -1)
+            [ -n "$app" ] || { echo "::error::no .app under build/macos/Build/Products/Release"; exit 1; }
+            echo "packaging $app"
+            stage="$RUNNER_TEMP/dmgroot"
+            rm -rf "$stage"; mkdir -p "$stage"
+            cp -R "$app" "$stage/"
+            ln -s /Applications "$stage/Applications"
+            hdiutil create -volname "MI CS" -srcfolder "$stage" -ov -format UDZO \
+              "dist/MICS-$VERSION-macos-$ARCH.dmg"
+            pkgbuild --component "$app" --install-location /Applications \
+              "dist/MICS-$VERSION-macos-$ARCH.pkg"
+          fi
+          ls -l dist
+          (cd dist && shasum -a 256 MICS-*-macos-"$ARCH".* > "SHA256SUMS-macos-$ARCH.txt")
+          cat "dist/SHA256SUMS-macos-$ARCH.txt"
+          echo "::notice::macOS packages are unsigned/un-notarized and UI-only until the engine is cfg-gated for macOS"
+
+      - name: Collect the download
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MICS-${{ needs.version.outputs.version }}-macos-${{ matrix.arch }}
+          path: |
+            dist/MICS-*-macos-${{ matrix.arch }}.dmg
+            dist/MICS-*-macos-${{ matrix.arch }}.pkg
+            dist/SHA256SUMS-macos-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    name: Linux (${{ matrix.arch }}, informational)
+    needs: version
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux'
+    # New platform, never run: informational until a green run on both
+    # architectures, then drop the flag. ubuntu-24.04-arm is the standard
+    # native arm64 image, so nothing here is cross-compiled or emulated.
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            flutter_arch: x64
+            deb_arch: amd64
+            rpm_arch: x86_64
+            appimage_arch: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            flutter_arch: arm64
+            deb_arch: arm64
+            rpm_arch: aarch64
+            appimage_arch: aarch64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Flutter Linux desktop toolchain + the native libraries the plugins
+      # in pubspec.yaml link against: GTK for the runner, ayatana-appindicator
+      # for tray_manager, GStreamer for audioplayers.
+      - name: Install the Linux desktop build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libayatana-appindicator3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            rpm file
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8   # same pin as the Windows legs
+          cache: true
+
+      # Same scaffold rule as macOS: generate in temp, copy only linux/ in.
+      - name: Scaffold linux/ if the repo does not carry one yet
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d linux ]; then echo "linux/ already in the repo"; exit 0; fi
+          flutter create --platforms=linux --project-name mics_app \
+            --org com.kullworks "$RUNNER_TEMP/mics-scaffold"
+          cp -R "$RUNNER_TEMP/mics-scaffold/linux" ./linux
+          echo "generated a stock linux/ scaffold for this run only"
+
+      - name: Build the Linux app
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          flutter --version
+          flutter build linux --release \
+            --build-name="${{ needs.version.outputs.version }}"
+          ls -l "build/linux/${{ matrix.flutter_arch }}/release/bundle"
+
+      # Same honest limit as macOS: the engine crate is Windows-only today,
+      # so this attempt is expected to fail until it is cfg-gated.
+      - name: Attempt the engine (informational - Windows-only crate today)
+        continue-on-error: true
+        shell: bash
+        env:
+          YRX_REGENERATE_MODULES_RS: "false"
+        run: |
+          set -uo pipefail
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --default-toolchain 1.99.1 --profile minimal
+          . "$HOME/.cargo/env"
+          cd engine && cargo build --release
+
+      # packaging/linux/package.sh, when it lands, owns all four formats
+      # (VERSION and ARCH in the environment, output into dist/). Until then:
+      # portable tar.gz + DEB here (the must-succeed half), RPM and AppImage
+      # in their own steps below so one format failing never eats the others.
+      - name: Package portable tar.gz + DEB
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          DEB_ARCH: ${{ matrix.deb_arch }}
+          BUNDLE: build/linux/${{ matrix.flutter_arch }}/release/bundle
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ -f packaging/linux/package.sh ]; then
+            echo "using packaging/linux/package.sh"
+            bash packaging/linux/package.sh
+            ls -l dist
+            exit 0
+          fi
+          [ -x "$BUNDLE/mics_app" ] || { echo "::error::no mics_app in $BUNDLE"; ls -l "$BUNDLE"; exit 1; }
+
+          stage="$RUNNER_TEMP/portable"
+          rm -rf "$stage"; mkdir -p "$stage/MICS"
+          cp -R "$BUNDLE/." "$stage/MICS/"
+          tar -czf "dist/MICS-$VERSION-linux-$ARCH-portable.tar.gz" -C "$stage" MICS
+
+          deb="$RUNNER_TEMP/deb"
+          rm -rf "$deb"
+          mkdir -p "$deb/DEBIAN" "$deb/usr/lib/mics" "$deb/usr/bin" \
+            "$deb/usr/share/applications" \
+            "$deb/usr/share/icons/hicolor/256x256/apps"
+          cp -R "$BUNDLE/." "$deb/usr/lib/mics/"
+          ln -s ../lib/mics/mics_app "$deb/usr/bin/mics"
+          if [ -f assets/icons/task.png ]; then
+            cp assets/icons/task.png "$deb/usr/share/icons/hicolor/256x256/apps/mics.png"
+          fi
+          cat > "$deb/usr/share/applications/mics.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=MI CS
+          Comment=Machine Intel Cyber Security
+          Exec=mics
+          Icon=mics
+          Terminal=false
+          Categories=System;Security;
+          DESKTOP
+          cat > "$deb/DEBIAN/control" <<CONTROL
+          Package: mics
+          Version: $VERSION
+          Section: utils
+          Priority: optional
+          Architecture: $DEB_ARCH
+          Maintainer: KullWorks
+          Depends: libgtk-3-0, libayatana-appindicator3-1, libgstreamer1.0-0
+          Description: MI CS - Machine Intel Cyber Security
+           Detection, audit and hardening. Linux package currently carries
+           the UI; the engine is Windows-only until it is cfg-gated.
+          CONTROL
+          dpkg-deb --build --root-owner-group "$deb" \
+            "dist/MICS-$VERSION-linux-$ARCH.deb"
+          ls -l dist
+
+      - name: Package RPM
+        continue-on-error: true
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          RPM_ARCH: ${{ matrix.rpm_arch }}
+          BUNDLE: build/linux/${{ matrix.flutter_arch }}/release/bundle
+        run: |
+          set -euo pipefail
+          if [ -f packaging/linux/package.sh ]; then
+            echo "packaging/linux/package.sh already ran; skipping inline RPM"
+            exit 0
+          fi
+          top="$RUNNER_TEMP/rpmbuild"
+          rm -rf "$top"
+          mkdir -p "$top"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cat > "$top/SPECS/mics.spec" <<SPEC
+          Name: mics
+          Version: $VERSION
+          Release: 1
+          Summary: MI CS - Machine Intel Cyber Security
+          License: GPL-3.0-only
+          BuildArch: $RPM_ARCH
+          Requires: gtk3, libayatana-appindicator-gtk3, gstreamer1
+          %description
+          Detection, audit and hardening. Linux package currently carries
+          the UI; the engine is Windows-only until it is cfg-gated.
+          %install
+          mkdir -p %{buildroot}/usr/lib/mics %{buildroot}/usr/bin %{buildroot}/usr/share/applications
+          cp -R $GITHUB_WORKSPACE/$BUNDLE/. %{buildroot}/usr/lib/mics/
+          ln -s ../lib/mics/mics_app %{buildroot}/usr/bin/mics
+          cat > %{buildroot}/usr/share/applications/mics.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=MI CS
+          Comment=Machine Intel Cyber Security
+          Exec=mics
+          Icon=mics
+          Terminal=false
+          Categories=System;Security;
+          DESKTOP
+          %files
+          /usr/lib/mics
+          /usr/bin/mics
+          /usr/share/applications/mics.desktop
+          SPEC
+          rpmbuild --define "_topdir $top" -bb "$top/SPECS/mics.spec"
+          cp "$top/RPMS/$RPM_ARCH/"mics-*.rpm "dist/MICS-$VERSION-linux-$ARCH.rpm"
+          ls -l dist
+
+      # appimagetool and its runtime are pinned to versioned releases and
+      # hash-checked before anything executes them - never the rolling
+      # `continuous` assets, whose bytes change under the same URL. The
+      # runtime is passed explicitly for the same reason: left alone,
+      # appimagetool downloads the continuous runtime mid-build and embeds
+      # an unpinned binary in every AppImage. --appimage-extract-and-run
+      # because hosted runners have no /dev/fuse.
+      - name: Package AppImage
+        continue-on-error: true
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          APPIMAGE_ARCH: ${{ matrix.appimage_arch }}
+          BUNDLE: build/linux/${{ matrix.flutter_arch }}/release/bundle
+        run: |
+          set -euo pipefail
+          if [ -f packaging/linux/package.sh ]; then
+            echo "packaging/linux/package.sh already ran; skipping inline AppImage"
+            exit 0
+          fi
+          case "$APPIMAGE_ARCH" in
+            x86_64)
+              tool_sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+              runtime_sha=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d ;;
+            aarch64)
+              tool_sha=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+              runtime_sha=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
+          esac
+          tools="$RUNNER_TEMP/appimage-tools"
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$APPIMAGE_ARCH.AppImage"
+          curl -fsSL -o "$tools/runtime" \
+            "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$APPIMAGE_ARCH"
+          echo "$tool_sha  $tools/appimagetool" | sha256sum -c -
+          echo "$runtime_sha  $tools/runtime" | sha256sum -c -
+          chmod +x "$tools/appimagetool"
+
+          appdir="$RUNNER_TEMP/MICS.AppDir"
+          rm -rf "$appdir"
+          mkdir -p "$appdir/usr/lib/mics" \
+            "$appdir/usr/share/applications" \
+            "$appdir/usr/share/icons/hicolor/256x256/apps"
+          cp -R "$BUNDLE/." "$appdir/usr/lib/mics/"
+          if [ -f assets/icons/task.png ]; then
+            cp assets/icons/task.png "$appdir/mics.png"
+            cp assets/icons/task.png "$appdir/usr/share/icons/hicolor/256x256/apps/mics.png"
+          fi
+          cat > "$appdir/mics.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=MI CS
+          Comment=Machine Intel Cyber Security
+          Exec=mics_app
+          Icon=mics
+          Terminal=false
+          Categories=System;Security;
+          DESKTOP
+          cp "$appdir/mics.desktop" "$appdir/usr/share/applications/mics.desktop"
+          cat > "$appdir/AppRun" <<'APPRUN'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/lib/mics/mics_app" "$@"
+          APPRUN
+          chmod +x "$appdir/AppRun"
+          ARCH="$APPIMAGE_ARCH" "$tools/appimagetool" --appimage-extract-and-run \
+            --runtime-file "$tools/runtime" --no-appstream \
+            "$appdir" "dist/MICS-$VERSION-linux-$ARCH.AppImage"
+          ls -l dist
+
+      - name: Write checksums
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum MICS-*-linux-"$ARCH"* > "SHA256SUMS-linux-$ARCH.txt")
+          cat "dist/SHA256SUMS-linux-$ARCH.txt"
+          echo "::notice::Linux packages are UI-only until the engine is cfg-gated for Linux"
+
+      - name: Collect the download
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MICS-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}
+          path: |
+            dist/MICS-*-linux-${{ matrix.arch }}*
+            dist/SHA256SUMS-linux-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  msix-bundle:
+    name: MSIX bundle (Windows 10/11, informational)
+    needs: [version, package-x64, package-arm64]
+    if: >-
+      always() &&
+      (inputs.platforms == 'all' || inputs.platforms == 'windows') &&
+      needs.package-x64.result == 'success'
+    # Informational for a measured reason: makeappx bundle requires every
+    # package in the bundle to carry the same identity, publisher and
+    # version, and the two legs self-sign on different runners with
+    # different certificates - so bundling is expected to refuse until one
+    # shared certificate (MICS_PFX secret, or the Store identity from
+    # store/) signs both legs. The job runs anyway so that refusal is
+    # visible and dated instead of assumed, and it starts succeeding the
+    # day the signing identity is shared. scripts/make-msixbundle.ps1 (the repo's own bundler) is used
+    # when present, with the inline makeappx call as fallback.
+    continue-on-error: true
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Collect the MSIX legs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: MICS-${{ needs.version.outputs.version }}-windows-*
+          path: download
+          merge-multiple: true
+
+      - name: Bundle x64 + arm64 into one .msixbundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ needs.version.outputs.version }}'
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          if (Test-Path 'scripts/make-msixbundle.ps1') {
+            # The repo's own bundler: reads each manifest first and refuses
+            # with the actual differing field instead of makeappx's 0x80080204.
+            $packages = Get-ChildItem download -Filter '*.msix' -File
+            $packages | ForEach-Object { Write-Host "bundling $($_.Name)" }
+            if ($packages.Count -lt 2) { throw "a bundle needs both architectures; got $($packages.Count) .msix file(s)" }
+            & ./scripts/make-msixbundle.ps1 -Packages $packages.FullName -Out "dist/MICS-$version-windows.msixbundle"
+          } else {
+            $packages = Get-ChildItem download -Filter '*.msix' -File
+            $packages | ForEach-Object { Write-Host "bundling $($_.Name)" }
+            if (-not $packages) { throw 'no .msix files arrived from the Windows legs' }
+            $stage = Join-Path $env:RUNNER_TEMP 'msixbundle'
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            $packages | Copy-Item -Destination $stage
+            $makeappx = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter makeappx.exe -File |
+              Where-Object { $_.FullName -match '\\x64\\' } |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $makeappx) { throw 'makeappx.exe not found under the Windows Kits' }
+            & $makeappx.FullName bundle /d $stage /p "dist/MICS-$version-windows.msixbundle" /bv "$version.0" /o
+            if ($LASTEXITCODE -ne 0) { throw "makeappx bundle failed ($LASTEXITCODE) - see the publisher note on this job" }
+          }
+          $bundle = Get-ChildItem dist -Filter '*.msixbundle' -File | Select-Object -First 1
+          if (-not $bundle) { throw 'no .msixbundle was produced' }
+          $line = "{0}  {1}" -f (Get-FileHash $bundle.FullName -Algorithm SHA256).Hash.ToLower(), $bundle.Name
+          $line | Set-Content 'dist/SHA256SUMS-msixbundle.txt' -Encoding ascii
+          Write-Host $line
+
+      - name: Collect the download
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MICS-${{ needs.version.outputs.version }}-windows-msixbundle
+          path: |
+            dist/MICS-*-windows.msixbundle
+            dist/SHA256SUMS-msixbundle.txt
+          if-no-files-found: warn
+          retention-days: 30
 
   publish:
-    name: Publish
-    needs: [version, package-x64]
-    runs-on: ubuntu-latest
+    name: Draft release (only when requested)
+    needs: [version, package-x64, package-arm64, windows-legacy, macos, linux, msix-bundle]
+    # always(): the informational legs may fail, and the platforms input may
+    # skip legs, without blocking the draft - whatever artifacts exist are
+    # collected. The one hard gate is package-x64, the leg with the measured
+    # history; a draft without it would be a release of leftovers. And the
+    # whole job exists only when Ibrahim ticked create_draft_release.
+    if: always() && inputs.create_draft_release && needs.package-x64.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -591,12 +1274,22 @@ jobs:
           | `SHA256SUMS` | Hashes of exactly the files above, made in this run |
           | `update.json` | What MI CS' own *Check now* reads: the portable zip's version, URL, size and SHA-256 (`docs/DECISIONS.md` D-046). It describes the zip beside it and names nothing else. |
           | `update.json.sig` | The detached PKCS#7 over `update.json`, made with the identity that signed the binaries. MI CS verifies it *before* it reads the manifest and pins the signer to the certificate over its own engine, so an unsigned or re-signed feed is refused (`docs/DECISIONS.md` D-047). |
+          | `MICS-@VERSION@-windows-x64.msix` / `MICS-@VERSION@-windows-arm64.msix` | MSIX packages, self-signed; the Microsoft Store re-signs after certification |
+          | `MICS-@VERSION@-windows.msixbundle` | Both MSIX architectures in one bundle, when the bundle leg succeeded |
+          | `MICS-legacy-@VERSION@-windows7-x86-portable.zip` / `-x64-portable.zip` and the matching `-setup.exe` files | Legacy build for Windows 7/8/8.1/10/11, x86 and x64: win7-target engine + legacy UI |
+          | `MICS-@VERSION@-macos-arm64.dmg` / `.pkg` and `MICS-@VERSION@-macos-x64.dmg` / `.pkg` | macOS packages (unsigned and un-notarized; UI-only until the engine is cfg-gated for macOS) |
+          | `MICS-@VERSION@-linux-x64.AppImage` / `.deb` / `.rpm` / `-portable.tar.gz`, and the arm64 set | Linux packages (UI-only until the engine is cfg-gated for Linux) |
+          | `SHA256SUMS-*.txt` | Per-platform checksum files, one per build leg |
 
           ## Before you install
 
           Requirements: **Windows 10 21H2 or newer, or Windows 11, x64**. Windows 8
           and 8.1 cannot run it at all - the Flutter runtime the UI is built on
-          requires Windows 10 1809+.
+          requires Windows 10 1809+. The legacy packages are the ones for
+          **Windows 7 SP1 / 8 / 8.1 / 10 / 11**, x86 and x64. The macOS and
+          Linux packages are unsigned and carry the UI only for now: the engine
+          is Windows-only until it is cfg-gated, so they do not protect those
+          machines yet.
 
           These builds are **not signed by a publicly trusted publisher**, so Windows
           shows "Unknown publisher" and SmartScreen warns. This project buys nothing
@@ -635,3 +1328,4 @@ jobs:
             --notes-file notes.md \
             download/*
           echo "::notice::draft ${{ needs.version.outputs.tag }} created - publish it from the Releases page when the hashes read right"
+

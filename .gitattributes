@@ -7,3 +7,7 @@ THIRD-PARTY-NOTICES text eol=lf
 # The OFL text is embedded verbatim in THIRD-PARTY-NOTICES (no font file carries
 # it), so its line endings reach the generated file too.
 assets/fonts/OFL-1.1.txt text eol=lf
+
+# Shell packaging scripts run on macOS/Linux; CRLF would break the shebang
+# and every line. Pin LF regardless of the checkout machine.
+scripts/*.sh text eol=lf

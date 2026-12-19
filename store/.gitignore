@@ -1,0 +1,6 @@
+# The filled-in identity is account-specific; only the template is committed.
+store.config.json
+# Local validation output
+wack-report*.xml
+*.msix
+*.msixbundle

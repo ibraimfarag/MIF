@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  MI CS as an MSIX package - the artifact the free Microsoft Store signing route
+  MICS as an MSIX package - the artifact the free Microsoft Store signing route
   needs (docs/SIGNING.md route A, D-036).
 
   This is a template: scripts\make-msix.ps1 replaces every placeholder of the form
@@ -46,7 +46,7 @@
     Name="__IDENTITY__"
     Publisher="__PUBLISHER__"
     Version="__VERSION__"
-    ProcessorArchitecture="x64" />
+    ProcessorArchitecture="__ARCH__" />
 
   <Properties>
     <DisplayName>__DISPLAY_NAME__</DisplayName>
@@ -57,11 +57,12 @@
 
   <Dependencies>
     <!-- 10.0.19044 is Windows 10 21H2, the floor the README states. -->
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19044.0" MaxVersionTested="10.0.22621.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19044.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>
     <Resource Language="en-us" />
+    <Resource Language="ar-eg" />
   </Resources>
 
   <Applications>

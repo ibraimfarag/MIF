@@ -1,0 +1,12 @@
+{
+  "_comment": "Copy to store.config.json (git-ignored) and replace every __PLACEHOLDER__ with the exact value from Partner Center > Product management > Product identity. scripts/make-msix.ps1 -StoreConfig refuses to pack while any placeholder survives. See store/README.md for which field is which.",
+  "arch": "x64",
+  "description": "Local security posture, detection and hardening for Windows. No account, no telemetry, works offline.",
+  "displayName": "__RESERVED_PRODUCT_NAME__",
+  "identityName": "__PACKAGE_IDENTITY_NAME__",
+  "publisher": "__PACKAGE_IDENTITY_PUBLISHER_CN_EQUALS__",
+  "publisherDisplayName": "__PUBLISHER_DISPLAY_NAME__",
+  "serviceMode": "None",
+  "storeId": "__STORE_ID_12_CHARS_RECORD_ONLY__",
+  "version": "0.2.0.0"
+}
