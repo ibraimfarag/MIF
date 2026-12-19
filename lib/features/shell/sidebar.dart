@@ -25,7 +25,7 @@ const double kSidebarWidth = 260;
 const double kSidebarIconWidth = 64;
 
 /// The module rail.
-class AppSidebar extends StatelessWidget {
+class AppSidebar extends StatefulWidget {
   const AppSidebar({
     super.key,
     required this.activeRoute,
@@ -48,7 +48,27 @@ class AppSidebar extends StatelessWidget {
   final ValueChanged<String> onToggleGroup;
 
   @override
+  State<AppSidebar> createState() => _AppSidebarState();
+}
+
+class _AppSidebarState extends State<AppSidebar> {
+  /// The one hovered module, owned here rather than per row: two rows can
+  /// never both read as hovered, and a row's exit cannot clear the row the
+  /// pointer just entered.
+  String? _hoveredRoute;
+
+  void _setHovered(String route, bool hovering) {
+    if (hovering) {
+      if (_hoveredRoute != route) setState(() => _hoveredRoute = route);
+    } else if (_hoveredRoute == route) {
+      setState(() => _hoveredRoute = null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final collapsed = widget.collapsed;
+    final collapsedGroups = widget.collapsedGroups;
     final width = collapsed ? kSidebarIconWidth : kSidebarWidth;
     return Container(
       width: width,
@@ -61,15 +81,19 @@ class AppSidebar extends StatelessWidget {
             if (!collapsed) _GroupHeader(
               labelKey: group.labelKey,
               collapsed: collapsedGroups.contains(group.id),
-              onTap: () => onToggleGroup(group.id),
+              onTap: () => widget.onToggleGroup(group.id),
             ),
             if (collapsed || !collapsedGroups.contains(group.id))
               for (final destination in group.destinations)
                 _SidebarItem(
+                  key: ValueKey<String>(destination.route),
                   destination: destination,
-                  active: destination.route == activeRoute,
+                  active: destination.route == widget.activeRoute,
+                  hovered: destination.route == _hoveredRoute,
                   collapsed: collapsed,
-                  onTap: () => onNavigate(destination.route),
+                  onHoverChanged: (hovering) =>
+                      _setHovered(destination.route, hovering),
+                  onTap: () => widget.onNavigate(destination.route),
                 ),
           ],
         ],
@@ -125,47 +149,56 @@ class _GroupHeader extends StatelessWidget {
 }
 
 /// One module row: the accent bar, the icon and (unless collapsed) the label.
-class _SidebarItem extends StatefulWidget {
+class _SidebarItem extends StatelessWidget {
   const _SidebarItem({
+    super.key,
     required this.destination,
     required this.active,
+    required this.hovered,
     required this.collapsed,
+    required this.onHoverChanged,
     required this.onTap,
   });
 
   final NavDestination destination;
   final bool active;
+  final bool hovered;
   final bool collapsed;
+  final ValueChanged<bool> onHoverChanged;
   final VoidCallback onTap;
 
   @override
-  State<_SidebarItem> createState() => _SidebarItemState();
-}
-
-class _SidebarItemState extends State<_SidebarItem> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
-    final label = context.tr(widget.destination.labelKey);
+    final label = context.tr(destination.labelKey);
     // The selected module is a filled pill (sidebar-dark / sidebar-light),
     // the primary teal with its on-primary ink.
-    final ground = widget.active
+    // Hover is half-strength accent wash, not surfaceRaised: in light mode
+    // surfaceRaised is near-white on the white rail, so the hover read as
+    // vanishing once the pointer stopped. The wash stays visible in both
+    // modes and still sits below the active row's full wash.
+    final ground = active
         ? AppColors.accentWash
-        : (_hover ? AppColors.surfaceRaised : Colors.transparent);
-    final ink = widget.active
-        ? AppColors.cyan
-        : (_hover ? AppColors.text : AppColors.muted);
+        : (hovered
+            ? Color.alphaBlend(
+                AppColors.accentWash.withValues(alpha: 0.55),
+                AppColors.surface)
+            : Colors.transparent);
+    final ink =
+        active ? AppColors.cyan : (hovered ? AppColors.text : AppColors.muted);
 
     final row = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
+      onTap: onTap,
       child: MouseRegion(
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: AnimatedContainer(
-          duration: AppMotion.of(context, AppMotion.quick),
-          curve: AppMotion.standard,
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => onHoverChanged(true),
+        // Re-assert on move so a rebuild under a stationary pointer can
+        // never leave the row unhovered while the pointer is still on it.
+        onHover: (_) => onHoverChanged(true),
+        onExit: (_) => onHoverChanged(false),
+        // Instant, not animated: the 120 ms colour fade left the previous
+        // row still lit beside the newly hovered one while moving.
+        child: Container(
           margin: const EdgeInsets.symmetric(
               horizontal: AppSpace.md, vertical: AppSpace.xxs),
           padding: EdgeInsets.symmetric(
@@ -176,12 +209,12 @@ class _SidebarItemState extends State<_SidebarItem> {
             borderRadius: AppRadius.borderLg,
           ),
           child: Row(
-            mainAxisAlignment: widget.collapsed
+            mainAxisAlignment: collapsed
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.start,
             children: <Widget>[
-              Icon(widget.destination.icon, size: AppIconSize.sm, color: ink),
-              if (!widget.collapsed) ...<Widget>[
+              Icon(destination.icon, size: AppIconSize.sm, color: ink),
+              if (!collapsed) ...<Widget>[
                 SizedBox(width: AppSpace.md),
                 Expanded(
                   child: AppText.body(
@@ -200,7 +233,7 @@ class _SidebarItemState extends State<_SidebarItem> {
 
     // On the icons-only rail the label has nowhere to sit, so it becomes the
     // tooltip instead of disappearing.
-    return widget.collapsed ? Tooltip(message: label, child: row) : row;
+    return collapsed ? Tooltip(message: label, child: row) : row;
   }
 }
 

@@ -9,9 +9,11 @@
 // window plugin channels, loads the real language packs, and gives the router
 // the routes a `context.go('/scanner')` needs.
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/features/shell/app_shell.dart';
 import 'package:mics_app/features/shell/command_palette.dart';
 import 'package:mics_app/features/shell/shortcuts.dart';
@@ -110,6 +112,41 @@ void main() {
       expect(find.text(shortcut.keys), findsOneWidget,
           reason: '${shortcut.id} is not in the sheet');
     }
+  });
+
+
+  testWidgets('sidebar hover lights exactly one row and stays lit',
+      (tester) async {
+    await openScreen(tester, _shell(), otherRoutes: _routes);
+    final hoverGround = Color.alphaBlend(
+        AppColors.accentWash.withValues(alpha: 0.55), AppColors.surface);
+    int litRows() => tester
+        .widgetList<Container>(find.descendant(
+            of: find.byType(AppSidebar), matching: find.byType(Container)))
+        .where((w) =>
+            w.decoration is BoxDecoration &&
+            (w.decoration! as BoxDecoration).color == hoverGround)
+        .length;
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text('Dashboard')));
+    await tester.pump();
+    expect(litRows(), 1, reason: 'the hovered row is lit');
+
+    // Stationary: the hover must not fade or clear under a still pointer.
+    await tester.pump(const Duration(seconds: 1));
+    expect(litRows(), 1, reason: 'hover survives a stationary pointer');
+
+    // Moving to the next row: only that row may be lit, never both.
+    await mouse.moveTo(tester.getCenter(find.text('Malware Scanner')));
+    await tester.pump();
+    expect(litRows(), 1, reason: 'moving never lights two rows at once');
+
+    await mouse.moveTo(const Offset(900, 500));
+    await tester.pump();
+    expect(litRows(), 0, reason: 'leaving the rail clears the hover');
   });
 
   testWidgets('Ctrl+B folds the sidebar to the rail and remembers the choice',
