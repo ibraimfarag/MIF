@@ -154,7 +154,7 @@ class AppScoreRing extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 6),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0A0E14)
+                            color: const Color(0xFF17101F)
                                 .withValues(alpha: 0.42),
                             borderRadius: BorderRadius.circular(16),
                           ),
@@ -165,12 +165,12 @@ class AppScoreRing extends StatelessWidget {
                                 AppText.micro(
                                     appLabel(context,
                                         key: captionKey, text: caption),
-                                    color: const Color(0xFFE2E8F0),
+                                    color: const Color(0xFFF3EEFA),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis),
                               AppNumber('${(t * 100).round()}',
                                   slot: AppTextSlot.display,
-                                  color: const Color(0xFFF8FAFC)),
+                                  color: const Color(0xFFFFFFFF)),
                               AppText.label(verdictText,
                                   color: band,
                                   maxLines: 1,
@@ -407,7 +407,7 @@ class _ShieldDialPainter extends CustomPainter {
     canvas.drawRect(
       Offset.zero & size,
       Paint()
-        ..color = (isDark ? const Color(0xFFC8EBFF) : Colors.white)
+        ..color = (isDark ? const Color(0xFFD8CCFF) : Colors.white)
             .withValues(alpha: isDark ? 0.10 : 0.38),
     );
     if (fill > 0) {
@@ -515,7 +515,7 @@ class _ShieldDialPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(2.0, strokeWidth * 0.20)
         ..strokeJoin = StrokeJoin.miter
-        ..color = (isDark ? const Color(0xFFC8EBFF) : band)
+        ..color = (isDark ? const Color(0xFFD8CCFF) : band)
             .withValues(alpha: isDark ? 0.55 : 0.45),
     );
   }
@@ -527,7 +527,7 @@ class _ShieldDialPainter extends CustomPainter {
   void _paintEcho(Canvas canvas, Size size, bool isDark) {
     final Path silhouette = _shieldPath(size, strokeWidth);
     final Offset centre = Offset(size.width / 2, size.height / 2);
-    const Color ink = Color(0xFF40C8DC);
+    const Color ink = Color(0xFF14B8A6);
     final double width = math.max(3.0, strokeWidth * 0.3);
     for (int i = 0; i < 4; i++) {
       final double life = (phase + i / 4) % 1.0;

@@ -187,12 +187,12 @@ void registerSnackbarRowTests({
     final painted = await paintSnackText(
         tester,
         SnackBar(
-          content: const Text('msg'),
-          backgroundColor: AppColors.red,
+          content: Text('msg', style: TextStyle(color: AppColors.red)),
+          backgroundColor: AppColors.errorWash,
         ),
         theme);
     final row = pairs.firstWhere((p) => p.what == 'error snackbar text');
-    expect(row.bg, AppColors.red);
+    expect(row.bg, AppColors.errorWash);
     expect(row.fg, painted, reason: 're-measure the row if this drifts');
   });
 }

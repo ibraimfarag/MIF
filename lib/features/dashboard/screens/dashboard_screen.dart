@@ -3,14 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mics_app/core/format/bytes.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/models/audit_models.dart';
-import 'package:mics_app/models/layer_models.dart';
-import 'package:mics_app/models/network_models.dart';
 import 'package:mics_app/providers/providers.dart';
 import 'package:mics_app/widgets/widgets.dart';
 
@@ -164,46 +161,244 @@ class _DashboardBody extends StatelessWidget {
       );
     }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // What to do leads. The report's own worst finding — or the notice that
-        // there is nothing to do — is the reason anyone opens this screen, so it
-        // sits above the reading it came from. Everything under it explains it:
-        // the posture, then the counts, then the whole table.
-        _WhatNow(top: report.topAction),
-        AppSpace.gapXl,
-        AppCard(
-          child: Column(
+        // Approved reference layout: hero card leading, system status and
+        // what-to-do stacked beside it, five layer cards in one row, then
+        // activities beside the counts. Real data only.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(flex: 13, child: _HeroCard(report: report)),
+            const SizedBox(width: AppSpace.xl),
+            Expanded(
+              flex: 7,
+              child: Column(
+                children: <Widget>[
+                  const _SystemStatus(),
+                  AppSpace.gapXl,
+                  _WhatNow(top: report.topAction),
+                ],
+              ),
+            ),
+          ],
+        ),
+        AppSpace.gapXxl,
+        AppText.title(context.tr('dashboard.layers')),
+        AppSpace.gapLg,
+        const _LayerCards(),
+        AppSpace.gapXxl,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(flex: 13, child: _Findings(report: report)),
+            const SizedBox(width: AppSpace.xl),
+            Expanded(flex: 7, child: _FindingsSummary(report: report)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Hero card from the approved reference: glass shield score ring beside
+/// the verdict, two real check lines, scan + report actions.
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({required this.report});
+  final AuditReport report;
+  @override
+  Widget build(BuildContext context) {
+    final safe = report.score >= 80;
+    return AppCard(
+      child: AppHeroAura(
+        accent: AppColors.scoreColor(report.score),
+        turn: report,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
+          child: Row(
             children: <Widget>[
-              // One card, one reading: the score ring leading, and the five
-              // layers it is a verdict on stacked after it as cards. The depth
-              // agrees with the reading they surround — the ring's own colour
-              // feeds the glow — and the report is the turn, so a fresh audit
-              // blooms once and the same one never re-blooms.
-              AppHeroAura(
-                accent: AppColors.scoreColor(report.score),
-                turn: report,
-                // Room for the aura's own embers: they are born around the ring
-                // and climb a fraction of this box, so a box only as tall as the
-                // ring would put the sparks straight onto the reading. The
-                // padding is spent on the fire, not on air around it.
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: AppSpace.giant,
-                  ),
-                  child: _Posture(report: report),
+              AppScoreRing(
+                score: report.score,
+                captionKey: 'score.title',
+                variant: AppRingVariant.flat,
+                size: 230,
+                strokeWidth: 14,
+              ),
+              const SizedBox(width: AppSpace.xxl),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AppText.headline(context.tr(safe
+                        ? 'dashboard.heroSafe'
+                        : 'dashboard.heroAttention')),
+                    AppSpace.gapMd,
+                    Text(context.tr('dashboard.heroBody'),
+                        style: context.textTheme.bodyLarge!
+                            .copyWith(color: AppColors.muted)),
+                    AppSpace.gapLg,
+                    _CheckLine(
+                        '${report.countByStatus('Secure')} ${context.tr('common.secure')}'),
+                    AppSpace.gapSm,
+                    _CheckLine(
+                        '${report.countByStatus('Vulnerable')} ${context.tr('common.vulnerable')}'),
+                    AppSpace.gapXl,
+                    Wrap(spacing: AppSpace.md, runSpacing: AppSpace.md, children: <Widget>[
+                      FilledButton.icon(
+                        onPressed: () => context.go('/scanner'),
+                        icon: const Icon(Icons.search),
+                        label: Text(context.tr('dashboard.scanNow')),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.cyan,
+                          foregroundColor: AppTheme.isDark
+                              ? AppColors.background
+                              : Colors.white,
+                          shape: const RoundedRectangleBorder(
+                              borderRadius: AppRadius.borderLg),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpace.xxl, vertical: AppSpace.lg),
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => context.go('/reports'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.text,
+                          backgroundColor: AppColors.surfaceSunken,
+                          side: BorderSide.none,
+                          shape: const RoundedRectangleBorder(
+                              borderRadius: AppRadius.borderLg),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpace.xxl, vertical: AppSpace.lg),
+                        ),
+                        child: Text(context.tr('dashboard.report')),
+                      ),
+                    ]),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-        // The break between the reading and the counts is air, not a rule: the
-        // dashboard draws no chrome lines, so the gap does the separating.
-        AppSpace.gapXl,
-        _FindingsSummary(report: report),
-        AppSpace.gapXl,
-        _Findings(report: report),
-      ],
+      ),
     );
+  }
+}
+
+class _CheckLine extends StatelessWidget {
+  const _CheckLine(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(children: <Widget>[
+        Icon(Icons.check_circle, size: 20, color: AppColors.green),
+        AppSpace.gapHMd,
+        Text(text, style: context.textTheme.bodyLarge),
+      ]);
+}
+
+/// System status card: three real layer states with pills.
+class _SystemStatus extends ConsumerWidget {
+  const _SystemStatus();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layers = ref.watch(layerPostureProvider).layers;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(children: <Widget>[
+            Icon(Icons.shield_outlined, color: AppColors.cyan),
+            AppSpace.gapHMd,
+            Text(context.tr('dashboard.systemStatus'),
+                style: context.textTheme.titleLarge),
+          ]),
+          AppSpace.gapLg,
+          for (final layer in layers.take(3)) ...<Widget>[
+            Row(children: <Widget>[
+              Expanded(
+                  child: Text(
+                      context.tr('layer.${layer.id.toLowerCase()}'),
+                      style: context.textTheme.bodyLarge)),
+              AppBadge(
+                  label: context.tr(layer.state.statusKey),
+                  tone: AppBadgeTone.success),
+            ]),
+            AppSpace.gapMd,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Five layer cards in one row, as in the reference.
+class _LayerCards extends ConsumerWidget {
+  const _LayerCards();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final posture = ref.watch(layerPostureProvider);
+    return Column(children: <Widget>[
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (int i = 0; i < posture.layers.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: AppSpace.lg),
+            Expanded(
+              child: SizedBox(
+                height: 150,
+                child: AppCard(
+                  child: InkWell(
+                    onTap: () =>
+                        context.go(_layerRoute(posture.layers[i].id)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: AppColors.accentWash,
+                            borderRadius: AppRadius.borderLg,
+                          ),
+                          child: Icon(
+                            switch (posture.layers[i].id) {
+                              'L1' => Icons.shield_outlined,
+                              'L2' => Icons.radar_outlined,
+                              'L3' => Icons.visibility_outlined,
+                              'L4' => Icons.folder_outlined,
+                              _ => Icons.psychology_outlined,
+                            },
+                            color: AppColors.cyan,
+                          ),
+                        ),
+                        AppSpace.gapMd,
+                        Text(
+                            context.tr(
+                                'layer.${posture.layers[i].id.toLowerCase()}'),
+                            style: context.textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        AppSpace.gapSm,
+                        AppBadge(
+                            label: context
+                                .tr(posture.layers[i].state.statusKey),
+                            tone: AppBadgeTone.success),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      if (!posture.fetched) ...<Widget>[
+        AppSpace.gapMd,
+        const AppInlineNotice(messageKey: 'dashboard.layersPending'),
+      ] else if (posture.anyUnknown) ...<Widget>[
+        AppSpace.gapMd,
+        const AppInlineNotice(messageKey: 'dashboard.layersUnknown'),
+      ],
+    ]);
   }
 }
 
@@ -318,8 +513,8 @@ class _SummaryCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 28,
+                  height: 28,
                   decoration: BoxDecoration(
                     color: colour,
                     shape: BoxShape.circle,
@@ -611,90 +806,6 @@ Color _statusColour(String status) => switch (status) {
       _ => AppColors.muted,
     };
 
-/// The score ring and the five layers it is a verdict on, in one card.
-///
-/// Two readings of one device: the ring comes from the report, the plates from
-/// the engine's own status calls (`layerPostureProvider`). Neither is derived
-/// from the other, which is the point — the old card turned a boolean per layer
-/// into a share so the bars had something to fill.
-class _Posture extends ConsumerWidget {
-  const _Posture({required this.report});
-
-  final AuditReport report;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final LayerPostureState posture = ref.watch(layerPostureProvider);
-    final NetworkInterfacesState link = ref.watch(networkInterfacesProvider);
-    // The primary link: the first real adapter the table reports, in the table's
-    // own order. Its throughput is what the L1 card prints, both directions.
-    NetworkInterfaceCounters? primary;
-    for (final row in link.interfaces) {
-      if (row.operational && !row.loopback) {
-        primary = row;
-        break;
-      }
-    }
-    final InterfaceThroughput? rate =
-        primary == null ? null : link.throughput[primary.name];
-    return AppPostureBlock(
-      score: report.score,
-      captionKey: 'score.title',
-      strata: <AppStratum>[
-        for (final LayerPosture layer in posture.layers)
-          AppStratum(
-            id: layer.id,
-            labelKey: 'layer.${layer.id.toLowerCase()}',
-            statusKey: layer.state.statusKey,
-            health: layer.health,
-            metrics: <AppStratumMetric>[
-              // The live link's two measured rates, both printed even at zero —
-              // a measured zero is a reading. With no primary adapter up there
-              // is no link to read, so the rates are omitted, not zeroed. The
-              // engine counts bytes; the reading is printed in bits (× 8),
-              // because the reference the owner compares a live rate against is
-              // the task manager's graph, which counts bits — a byte rate and
-              // the graph of the same link can never agree.
-              if (layer.id == 'L1' && rate != null) ...<AppStratumMetric>[
-                AppStratumMetric(
-                  labelKey: 'layer.download',
-                  value: formatBitsPerSecond(rate.receivedBytesPerSecond * 8),
-                  arrow: '↓',
-                ),
-                AppStratumMetric(
-                  labelKey: 'layer.upload',
-                  value: formatBitsPerSecond(rate.sentBytesPerSecond * 8),
-                  arrow: '↑',
-                ),
-              ],
-              // The readings the layer's own status call published, word values
-              // resolved here where the pack lives.
-              for (final LayerMetric metric in layer.metrics)
-                AppStratumMetric(
-                  labelKey: metric.labelKey,
-                  value: metric.valueKey != null
-                      ? context.tr(metric.valueKey!)
-                      : metric.value!,
-                ),
-            ],
-            onTap: () => context.go(_layerRoute(layer.id)),
-          ),
-      ],
-      // Before the first read the plates are five unknowns and the note says
-      // why. After it, only a layer the engine would not answer for is unknown,
-      // so the note narrows to that.
-      note: !posture.fetched
-          ? const AppInlineNotice(messageKey: 'dashboard.layersPending')
-          : posture.anyUnknown
-              ? const AppInlineNotice(messageKey: 'dashboard.layersUnknown')
-              : null,
-    );
-  }
-}
-
-/// Where a layer's state comes from, and so where a tap on its plate lands: L1
-/// the firewall, L2 the IDS blocklist, L3 the guard loop, L4 the file engines,
-/// L5 the incident correlator.
 String _layerRoute(String id) => switch (id) {
       'L1' => '/network',
       'L2' => '/ids',

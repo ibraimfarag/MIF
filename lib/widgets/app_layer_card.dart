@@ -31,7 +31,7 @@ class AppLayerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      variant: AppCardVariant.sunken,
+      variant: AppCardVariant.surface,
       // No padding of the plate's own: the highlight that says "this is what
       // Enter will press" has to reach the card's edges, so the inset lives
       // inside the thing that lights up.

@@ -176,7 +176,7 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
                       maxWidth: _panelWidth, maxHeight: _panelHeight),
                   child: Material(
                     key: const ValueKey('notification-panel'),
-                    color: AppColors.background,
+                    color: AppColors.surfaceRaised,
                     elevation: 0,
                     shape: const RoundedRectangleBorder(
                       borderRadius: AppRadius.borderXxl,

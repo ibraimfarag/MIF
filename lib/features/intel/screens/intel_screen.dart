@@ -59,8 +59,8 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
     // to set) — see `docs/CONTRAST.md`.
     messenger.showSnackBar(
       SnackBar(
-        content: Text(text),
-        backgroundColor: error ? AppColors.red : null,
+        content: Text(text, style: error ? TextStyle(color: AppColors.red) : null),
+        backgroundColor: error ? AppColors.errorWash : null,
       ),
     );
   }

@@ -418,7 +418,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                     height: 48,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: Colors.white,
                       borderRadius: AppRadius.borderLg,
                     ),
                     child: const BrandLogo(size: Size(26, 33)),

@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace MicsLegacy
 {
-    /// <summary>Calm cream/violet palette, dark and light, no borders —
+    /// <summary>Brand palette: light mint/teal/navy, dark plum/charcoal/lavender/mint, dark and light, no borders —
     /// the same direction as the main app, expressed in plain WinForms.</summary>
     internal sealed class Palette
     {
@@ -17,31 +17,31 @@ namespace MicsLegacy
                 return new Palette
                 {
                     Dark = true,
-                    Bg = Color.FromArgb(23, 26, 33),
-                    Panel = Color.FromArgb(32, 36, 46),
-                    PanelAlt = Color.FromArgb(40, 45, 58),
-                    Text = Color.FromArgb(240, 238, 232),
-                    Muted = Color.FromArgb(160, 163, 175),
-                    Accent = Color.FromArgb(139, 108, 255),
-                    OnAccent = Color.White,
-                    Good = Color.FromArgb(74, 199, 140),
-                    Warn = Color.FromArgb(240, 183, 84),
-                    Bad = Color.FromArgb(240, 96, 96),
-                    Input = Color.FromArgb(27, 30, 39),
+                    Bg = Color.FromArgb(23, 16, 31),
+                    Panel = Color.FromArgb(36, 24, 50),
+                    PanelAlt = Color.FromArgb(46, 32, 64),
+                    Text = Color.FromArgb(243, 238, 250),
+                    Muted = Color.FromArgb(185, 174, 201),
+                    Accent = Color.FromArgb(62, 214, 181),
+                    OnAccent = Color.FromArgb(23, 16, 31),
+                    Good = Color.FromArgb(62, 207, 142),
+                    Warn = Color.FromArgb(251, 146, 60),
+                    Bad = Color.FromArgb(251, 95, 123),
+                    Input = Color.FromArgb(18, 11, 26),
                 };
             return new Palette
             {
                 Dark = false,
-                Bg = Color.FromArgb(247, 242, 233),
-                Panel = Color.FromArgb(255, 253, 248),
-                PanelAlt = Color.FromArgb(240, 233, 219),
-                Text = Color.FromArgb(38, 36, 48),
-                Muted = Color.FromArgb(110, 105, 120),
-                Accent = Color.FromArgb(109, 76, 230),
+                Bg = Color.FromArgb(242, 250, 247),
+                Panel = Color.FromArgb(255, 255, 255),
+                PanelAlt = Color.FromArgb(217, 242, 231),
+                Text = Color.FromArgb(10, 37, 64),
+                Muted = Color.FromArgb(78, 106, 114),
+                Accent = Color.FromArgb(11, 122, 120),
                 OnAccent = Color.White,
-                Good = Color.FromArgb(28, 140, 90),
-                Warn = Color.FromArgb(180, 120, 20),
-                Bad = Color.FromArgb(196, 48, 48),
+                Good = Color.FromArgb(5, 107, 79),
+                Warn = Color.FromArgb(154, 52, 18),
+                Bad = Color.FromArgb(190, 18, 60),
                 Input = Color.White,
             };
         }
@@ -97,7 +97,7 @@ namespace MicsLegacy
                 Font = Body,
                 Width = width,
                 Height = 30,
-                BorderStyle = BorderStyle.FixedSingle,
+                BorderStyle = BorderStyle.None,
                 BackColor = P.Input,
                 ForeColor = P.Text,
             };
@@ -146,7 +146,7 @@ namespace MicsLegacy
                 Value = Math.Max(min, Math.Min(max, value)),
                 BackColor = P.Input,
                 ForeColor = P.Text,
-                BorderStyle = BorderStyle.FixedSingle,
+                BorderStyle = BorderStyle.None,
             };
         }
 
@@ -165,7 +165,7 @@ namespace MicsLegacy
                 RowHeadersVisible = false,
                 BorderStyle = BorderStyle.None,
                 BackgroundColor = P.Panel,
-                GridColor = P.PanelAlt,
+                GridColor = P.Panel,
                 Font = Small,
                 EnableHeadersVisualStyles = false,
             };

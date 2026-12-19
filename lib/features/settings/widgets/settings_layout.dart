@@ -152,8 +152,8 @@ void showSettingsSnack(
   bool error = false,
 }) {
   messenger.showSnackBar(SnackBar(
-    content: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
-    backgroundColor: error ? AppColors.red.withValues(alpha: 0.85) : null,
+    content: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis, style: error ? TextStyle(color: AppColors.red) : null),
+    backgroundColor: error ? AppColors.errorWash : null,
   ));
 }
 

@@ -88,9 +88,11 @@ class _QuickControlWindowAppState
     final i18n = ref.watch(i18nProvider);
     final lang = settings.value?.lang ?? AppLang.ar;
     if (!settings.hasValue || !i18n.hasValue) {
-      return const MaterialApp(
+      return MaterialApp(
           debugShowCheckedModeBanner: false,
-          home: Scaffold(body: Center(child: CircularProgressIndicator())));
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          home: Scaffold(backgroundColor: AppColors.background, body: Center(child: CircularProgressIndicator(color: AppColors.cyan))));
     }
     AppTheme.applyPalette(settings.value?.themeMode ?? ThemeMode.dark);
     return MaterialApp(

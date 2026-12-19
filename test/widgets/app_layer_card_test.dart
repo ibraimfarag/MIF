@@ -41,8 +41,8 @@ void main() {
     // not a plate that happens to have a background.
     expect(find.byType(AppCard), findsOneWidget);
     final AppCard card = tester.widget<AppCard>(find.byType(AppCard));
-    expect(card.variant, AppCardVariant.sunken,
-        reason: 'the card sits inside the hero card, so it is the sunken ground');
+    expect(card.variant, AppCardVariant.surface,
+        reason: 'the approved dashboard layer card is a white/plum surface card');
     expect(card.padding, EdgeInsets.zero,
         reason: 'the plate carries the inset, so its highlight reaches the edges');
     expect(card.onTap, isNull,

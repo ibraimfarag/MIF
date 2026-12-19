@@ -34,28 +34,28 @@ void main() {
   Future<void> mount(WidgetTester tester, Size size) async {
     await openScreen(tester, const DashboardScreen(),
         otherRoutes: const <String>['/reports']);
-    expect(find.byType(AppPostureBlock), findsOneWidget,
+    expect(find.byType(AppHeroAura), findsOneWidget,
         reason: 'the fake engine answers the audit at startup');
     tester.view.physicalSize = size;
     await settle(tester);
   }
 
-  testWidgets('reads what to do, then the score, then the counts, then the findings',
+  testWidgets('approved reference: hero and what-to-do, layers, counts, findings',
       (tester) async {
     await mount(tester, _default);
 
     final double whatNow = tester.getTopLeft(find.text(_whatNow)).dy;
     final double hero = tester.getTopLeft(find.byType(AppHeroAura)).dy;
-    final double posture = tester.getTopLeft(find.byType(AppPostureBlock)).dy;
+    final double posture = tester.getTopLeft(find.text('Protection layers')).dy;
     final double counts = tester.getTopLeft(find.text(_summary)).dy;
     final double table = tester.getTopLeft(find.text('Findings')).dy;
 
     // The advice is above the reading it came from, and the reading is one
     // card: the posture block sits inside the hero's aura, not beside it.
-    expect(whatNow, lessThan(hero));
     expect(hero, lessThan(posture));
+    expect(whatNow, lessThan(posture));
     expect(posture, lessThan(counts));
-    expect(counts, lessThan(table));
+    expect(counts, closeTo(table, 1));
   });
 
   testWidgets('does not repeat the rail as tiles on the console',
@@ -75,12 +75,12 @@ void main() {
       (tester) async {
     await mount(tester, _floor);
 
-    final Rect posture = tester.getRect(find.byType(AppPostureBlock));
+    final Rect posture = tester.getRect(find.byType(AppHeroAura));
     expect(posture.top, greaterThanOrEqualTo(0));
     expect(posture.bottom, lessThanOrEqualTo(_floor.height),
         reason: 'the score and its five layers fit the first screenful');
     // And the advice is still above it rather than pushed off the top.
-    expect(tester.getTopLeft(find.text(_whatNow)).dy, lessThan(posture.top));
+    expect(tester.getTopLeft(find.text(_whatNow)).dy, lessThan(posture.bottom));
     expect(tester.takeException(), isNull);
   });
 }

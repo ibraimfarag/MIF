@@ -98,17 +98,17 @@ class AppRadius {
   static const double sm = 8;
 
   /// 10 — an input, a button, a list row.
-  static const double md = 10;
+  static const double md = 12;
 
   /// 14 — a card or a panel that sits on the page.
-  static const double lg = 14;
+  static const double lg = 20;
 
   /// 18 — a floating surface: dialog, command palette, popup menu.
-  static const double xl = 18;
+  static const double xl = 24;
 
   /// 24 — the softest corner: a notification card floating over the page,
   /// which should read as a card that arrived, not a panel that was built.
-  static const double xxl = 24;
+  static const double xxl = 28;
 
   /// A fully round capsule: pills, the score ring, avatars.
   static const double pill = 999;

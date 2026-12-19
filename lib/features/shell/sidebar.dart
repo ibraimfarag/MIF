@@ -19,7 +19,7 @@ import 'nav_destinations.dart';
 /// The width of the expanded sidebar. Like the rail it replaces, this is a
 /// layout size, not a spacing step, so it is named here rather than forced onto
 /// the token grid.
-const double kSidebarWidth = 232;
+const double kSidebarWidth = 260;
 
 /// The width of the collapsed, icons-only rail.
 const double kSidebarIconWidth = 64;
@@ -105,7 +105,7 @@ class _GroupHeader extends StatelessWidget {
               child: Text(
                 context.tr(labelKey).toUpperCase(),
                 style: context.textTheme.labelSmall!.copyWith(
-                  color: AppColors.cyan,
+                  color: AppColors.muted,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.8,
                 ),
@@ -151,10 +151,10 @@ class _SidebarItemState extends State<_SidebarItem> {
     // The selected module is a filled pill (sidebar-dark / sidebar-light),
     // the primary teal with its on-primary ink.
     final ground = widget.active
-        ? context.scheme.primary
+        ? AppColors.accentWash
         : (_hover ? AppColors.surfaceRaised : Colors.transparent);
     final ink = widget.active
-        ? context.scheme.onPrimary
+        ? AppColors.cyan
         : (_hover ? AppColors.text : AppColors.muted);
 
     final row = GestureDetector(

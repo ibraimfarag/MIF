@@ -120,8 +120,8 @@ void main() {
         bodyTextBar))
     ..add(ContrastPair('declared onError', 'colorScheme.onError on error',
         scheme.onError, AppColors.red, bodyTextBar))
-    ..add(ContrastPair('error snackbar text', 'SnackBar text on AppColors.red',
-        snackText, AppColors.red, bodyTextBar))
+    ..add(ContrastPair('error snackbar text', 'red ink on AppColors.errorWash',
+        AppColors.red, AppColors.errorWash, bodyTextBar))
     ..add(ContrastPair(
         'success snackbar text',
         'SnackBar text on the theme bar (inverseSurface) / intel_screen.dart',
@@ -130,9 +130,9 @@ void main() {
         bodyTextBar))
     ..add(ContrastPair(
         'settings error snackbar text',
-        'SnackBar text on AppColors.red at 85 % / settings_screen.dart',
-        snackText,
-        blendOver(AppColors.red, 0.85, onPage),
+        'red ink on AppColors.errorWash / settings_layout.dart',
+        AppColors.red,
+        AppColors.errorWash,
         bodyTextBar));
 
   // Non-text UI: icons and the rail indicator, which WCAG scores at 3:1.
@@ -216,24 +216,24 @@ void main() {
 
   registerFormulaTest();
   registerPaletteIdentityTest(mode: 'light', expected: const {
-    'background': Color(0xFFF4F7FB),
+    'background': Color(0xFFF2FAF7),
     'surface': Color(0xFFFFFFFF),
-    'border': Color(0xFF74849B),
-    'cyan': Color(0xFF0E7490),
-    'green': Color(0xFF065F46),
+    'border': Color(0xFF5F7F78),
+    'cyan': Color(0xFF0B7A78),
+    'green': Color(0xFF056B4F),
     'red': Color(0xFFBE123C),
-    'orange': Color(0xFFB23A0B),
-    'yellow': Color(0xFFB45309),
-    'text': Color(0xFF0F172A),
-    'muted': Color(0xFF5B6B7F),
-    'textStrong': Color(0xFF0B1220),
-    'surfaceSunken': Color(0xFFE8EEF6),
-    'surfaceRaised': Color(0xFFFBFCFE),
-    'accentWash': Color(0xFFDBEAEE),
-    'errorWash': Color(0xFFFAECEF),
-    'successWash': Color(0xFFEBF2F0),
-    'warningWash': Color(0xFFF7EBE7),
-    'focusRing': Color(0xFF0891B2),
+    'orange': Color(0xFF9A3412),
+    'yellow': Color(0xFF92400E),
+    'text': Color(0xFF0A2540),
+    'muted': Color(0xFF4E6A72),
+    'textStrong': Color(0xFF06203A),
+    'surfaceSunken': Color(0xFFE4F2EC),
+    'surfaceRaised': Color(0xFFF8FCFA),
+    'accentWash': Color(0xFFD9F2E7),
+    'errorWash': Color(0xFFFDECEF),
+    'successWash': Color(0xFFDFF5EA),
+    'warningWash': Color(0xFFFEF3E2),
+    'focusRing': Color(0xFF0E9590),
   });
   registerCoverageTest(pairs: pairs, tokens: {
     'background': AppColors.background,

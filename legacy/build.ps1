@@ -51,7 +51,7 @@ $references = @(
 # /langversion:5 keeps the source honest for the 4.5-era compiler, and the
 # reference set above is the whole dependency list (all in-box framework).
 & $csc /nologo /target:winexe "/platform:$Arch" /optimize+ /debug- `
-    /langversion:5 /codepage:65001 "/out:$outExe" $references $sources
+    /langversion:5 /codepage:65001 "/win32icon:$(Join-Path $root '..\assets\icons\mics.ico')" "/out:$outExe" $references $sources
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 
 Copy-Item (Join-Path $root 'app.config') "$outExe.config" -Force

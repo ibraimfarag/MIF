@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
+/// Brand: calm mint/teal/navy (approved scanner reference).
 /// Palette is mutable so toggling dark/light re-colors the whole tree on the
 /// next MaterialApp rebuild. Never reference these inside `const` widgets.
 class AppColors {
-  static Color background = const Color(0xFF0A0E14);
-  static Color surface = const Color(0xFF111826);
-  static Color border = const Color(0xFF5C6C80);
+  static Color background = const Color(0xFF17101F);
+  static Color surface = const Color(0xFF241832);
+  static Color border = const Color(0xFF7A6A96);
 
   /// Whether a plain card draws its own 1 px [border] edge.
   ///
-  /// Off in both modes. Dark mode never wanted it: the card is `#111826` on a
-  /// `#0A0E14` page, and a full-strength hairline (3.31:1 on the card) reads there
+  /// Off in both modes. Dark mode never wanted it: the card is `#241832` on a
+  /// `#17101F` page, and a full-strength hairline (3.31:1 on the card) reads there
   /// as a bright outline around every block instead of as a boundary. Light mode
-  /// had it because `#FFFFFF` on `#F4F7FB` is 1.19:1, so there the edge *was* the
+  /// had it because `#FFFFFF` on `#F2FAF7` is 1.19:1, so there the edge *was* the
   /// boundary — but a dashboard of outlined boxes is what the outline reads as on
   /// a screen, so the grounds carry the blocks in both modes now.
   ///
@@ -25,49 +26,49 @@ class AppColors {
   /// not chrome.
   static bool cardEdge = false;
 
-  static Color cyan = const Color(0xFF22D3EE);
-  static Color green = const Color(0xFF34D399);
+  static Color cyan = const Color(0xFF3ED6B5);
+  static Color green = const Color(0xFF3ECF8E);
   static Color red = const Color(0xFFFB5F7B);
   static Color orange = const Color(0xFFFB923C);
   static Color yellow = const Color(0xFFEAB308);
-  static Color text = const Color(0xFFE2E8F0);
-  static Color muted = const Color(0xFF788AA0);
+  static Color text = const Color(0xFFF3EEFA);
+  static Color muted = const Color(0xFFB9AEC9);
 
   /// A heading colour, one step brighter than [text] so hierarchy survives on a
   /// dark ground without reaching for a bigger font. Measured on every surface
   /// a heading is painted on, like [text].
-  static Color textStrong = const Color(0xFFF8FAFC);
+  static Color textStrong = const Color(0xFFFFFFFF);
 
   /// A recessed well: a log view, a table's zebra rows, a code block. Sits
   /// *below* the page in dark mode and below the card in light mode, and only
   /// ever carries [text], [textStrong] or [muted].
-  static Color surfaceSunken = const Color(0xFF06090E);
+  static Color surfaceSunken = const Color(0xFF120B1A);
 
   /// The first surface above a card: a hovered row, a dialog, a popup, the
   /// command palette. Floats on [surface] rather than replacing it.
-  static Color surfaceRaised = const Color(0xFF151E2E);
+  static Color surfaceRaised = const Color(0xFF2E2040);
 
   /// The selected state's wash, and the ground a selected icon or label is read
   /// on: [cyan] at 15 % over [surface], pre-mixed so a widget never recomputes
   /// the blend and no two screens drift apart.
-  static Color accentWash = const Color(0xFF143444);
+  static Color accentWash = const Color(0xFF3A2B52);
 
   /// The ground of an error banner or a "blocked" badge: [red] at 8 % over
   /// [surface]. Carries [text] or [red], both of which clear 4.5:1 on it.
-  static Color errorWash = const Color(0xFF241E2D);
+  static Color errorWash = const Color(0xFF3A1F33);
 
   /// The ground of a success banner or badge: [green] at 8 % over [surface].
   /// Carries [text] or [green].
-  static Color successWash = const Color(0xFF14272F);
+  static Color successWash = const Color(0xFF17362E);
 
   /// The ground of a warning banner or badge: [orange] at 10 % over [surface].
   /// Carries [text] or [orange]; `muted` is too close to it to use as text.
-  static Color warningWash = const Color(0xFF282428);
+  static Color warningWash = const Color(0xFF33291D);
 
   /// The keyboard focus ring. Deliberately not [cyan]: a focus ring has to be
   /// readable as a ring against the accent wash of a selected row too, so it is
   /// its own token on both modes.
-  static Color focusRing = const Color(0xFF67E8F9);
+  static Color focusRing = const Color(0xFFC4B5FD);
 
   /// Every token here is measured against WCAG 2.2 on both dark surfaces this UI
   /// paints (`test/dark_contrast_audit_test.dart` pins the ratios, and
@@ -77,54 +78,54 @@ class AppColors {
   /// so they have to clear 4.5:1 on both. Do not darken one without re-running
   /// that test.
   static void applyDark() {
-    background = const Color(0xFF0A0E14);
-    surface = const Color(0xFF111826);
-    border = const Color(0xFF5C6C80);
+    background = const Color(0xFF17101F);
+    surface = const Color(0xFF241832);
+    border = const Color(0xFF7A6A96);
     cardEdge = false;
-    cyan = const Color(0xFF22D3EE);
-    green = const Color(0xFF34D399);
+    cyan = const Color(0xFF3ED6B5);
+    green = const Color(0xFF3ECF8E);
     red = const Color(0xFFFB5F7B);
     orange = const Color(0xFFFB923C);
     yellow = const Color(0xFFEAB308);
-    text = const Color(0xFFE2E8F0);
-    muted = const Color(0xFF788AA0);
-    textStrong = const Color(0xFFF8FAFC);
-    surfaceSunken = const Color(0xFF06090E);
-    surfaceRaised = const Color(0xFF151E2E);
-    accentWash = const Color(0xFF143444);
-    errorWash = const Color(0xFF241E2D);
-    successWash = const Color(0xFF14272F);
-    warningWash = const Color(0xFF282428);
-    focusRing = const Color(0xFF67E8F9);
+    text = const Color(0xFFF3EEFA);
+    muted = const Color(0xFFB9AEC9);
+    textStrong = const Color(0xFFFFFFFF);
+    surfaceSunken = const Color(0xFF120B1A);
+    surfaceRaised = const Color(0xFF2E2040);
+    accentWash = const Color(0xFF3A2B52);
+    errorWash = const Color(0xFF3A1F33);
+    successWash = const Color(0xFF17362E);
+    warningWash = const Color(0xFF33291D);
+    focusRing = const Color(0xFFC4B5FD);
   }
 
   /// Every token here is measured against WCAG 2.2 on both surfaces this UI
   /// paints (`test/light_contrast_audit_test.dart` pins the ratios, and
   /// `docs/CONTRAST.md` records them), which is why the accents are darker than
   /// their dark-mode counterparts: as 10-13 px text they have to clear 4.5:1 on
-  /// `#F4F7FB`, and `border` has to clear 3:1 as a boundary. Do not lighten one
+  /// `#F2FAF7`, and `border` has to clear 3:1 as a boundary. Do not lighten one
   /// without re-running that test.
   static void applyLight() {
-    background = const Color(0xFFF4F7FB);
+    background = const Color(0xFFF2FAF7);
     surface = const Color(0xFFFFFFFF);
-    border = const Color(0xFF74849B);
+    border = const Color(0xFF5F7F78);
     // No card edge in light mode either: see [cardEdge].
     cardEdge = false;
-    cyan = const Color(0xFF0E7490);
-    green = const Color(0xFF065F46);
+    cyan = const Color(0xFF0B7A78);
+    green = const Color(0xFF056B4F);
     red = const Color(0xFFBE123C);
-    orange = const Color(0xFFB23A0B);
-    yellow = const Color(0xFFB45309);
-    text = const Color(0xFF0F172A);
-    muted = const Color(0xFF5B6B7F);
-    textStrong = const Color(0xFF0B1220);
-    surfaceSunken = const Color(0xFFE8EEF6);
-    surfaceRaised = const Color(0xFFFBFCFE);
-    accentWash = const Color(0xFFDBEAEE);
-    errorWash = const Color(0xFFFAECEF);
-    successWash = const Color(0xFFEBF2F0);
-    warningWash = const Color(0xFFF7EBE7);
-    focusRing = const Color(0xFF0891B2);
+    orange = const Color(0xFF9A3412);
+    yellow = const Color(0xFF92400E);
+    text = const Color(0xFF0A2540);
+    muted = const Color(0xFF4E6A72);
+    textStrong = const Color(0xFF06203A);
+    surfaceSunken = const Color(0xFFE4F2EC);
+    surfaceRaised = const Color(0xFFF8FCFA);
+    accentWash = const Color(0xFFD9F2E7);
+    errorWash = const Color(0xFFFDECEF);
+    successWash = const Color(0xFFDFF5EA);
+    warningWash = const Color(0xFFFEF3E2);
+    focusRing = const Color(0xFF0E9590);
   }
 
   static Color scoreColor(int score) {
@@ -167,7 +168,7 @@ class AppTheme {
   }
 
   /// Whether the last-applied palette is dark (for widgets that need it).
-  static bool get isDark => AppColors.background == const Color(0xFF0A0E14);
+  static bool get isDark => AppColors.background == const Color(0xFF17101F);
 
   static ThemeData get darkTheme => _theme(Brightness.dark);
 
@@ -186,14 +187,32 @@ class AppTheme {
         secondary: AppColors.green,
         surface: AppColors.surface,
         error: AppColors.red,
-        onPrimary: dark ? const Color(0xFF0A0E14) : Colors.white,
-        onSecondary: dark ? const Color(0xFF0A0E14) : Colors.white,
+        onPrimary: dark ? const Color(0xFF17101F) : Colors.white,
+        onSecondary: dark ? const Color(0xFF17101F) : Colors.white,
         onSurface: AppColors.text,
         // A bright accent fill takes the page colour in dark mode: white on
         // `#FB5F7B` is 3.0:1, the page colour is 6.47:1 (measured in
         // `test/dark_contrast_audit_test.dart`).
-        onError: dark ? const Color(0xFF0A0E14) : Colors.white,
+        onError: dark ? const Color(0xFF17101F) : Colors.white,
         outline: Colors.transparent,
+        primaryContainer: AppColors.accentWash,
+        onPrimaryContainer: AppColors.cyan,
+        secondaryContainer: AppColors.successWash,
+        onSecondaryContainer: AppColors.green,
+        tertiary: AppColors.focusRing,
+        onTertiary: AppColors.background,
+        surfaceContainerLowest: AppColors.surfaceSunken,
+        surfaceContainerLow: AppColors.background,
+        surfaceContainer: AppColors.surface,
+        surfaceContainerHigh: AppColors.surfaceRaised,
+        surfaceContainerHighest: AppColors.surfaceRaised,
+        onSurfaceVariant: AppColors.muted,
+        outlineVariant: Colors.transparent,
+        inverseSurface: AppColors.surfaceRaised,
+        onInverseSurface: AppColors.text,
+        inversePrimary: AppColors.cyan,
+        shadow: AppColors.background,
+        scrim: AppColors.background,
       ),
       dividerColor: Colors.transparent,
       fontFamily: 'Cairo',
@@ -207,10 +226,33 @@ class AppTheme {
         body: AppColors.text,
         muted: AppColors.muted,
       ),
-      // Floating surfaces (dialogs, menus, the command palette) get their own
-      // theme below. `SnackBar` is deliberately *not* themed yet: its ink has to
-      // change together with the bars the screens recolour to red, and that
-      // migration belongs to the notification surface, not to the palette.
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.surfaceRaised,
+        contentTextStyle: TextStyle(color: AppColors.text, fontSize: AppTypography.body),
+        actionTextColor: AppColors.cyan,
+        elevation: 0,
+        behavior: SnackBarBehavior.floating,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: AppColors.cyan,
+        inactiveTrackColor: AppColors.surfaceSunken,
+        thumbColor: AppColors.cyan,
+        overlayColor: AppColors.accentWash,
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: AppColors.muted,
+        collapsedIconColor: AppColors.muted,
+        textColor: AppColors.text,
+        collapsedTextColor: AppColors.text,
+        shape: const Border(),
+        collapsedShape: const Border(),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: AppColors.cyan,
+        selectionColor: AppColors.accentWash,
+        selectionHandleColor: AppColors.cyan,
+      ),
       cardTheme: CardThemeData(
         color: AppColors.surface,
         elevation: 0,
@@ -286,7 +328,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.cyan,
           foregroundColor: AppColors.background,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
           textStyle: TextStyle(
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w700,
@@ -302,7 +344,7 @@ class AppTheme {
           // answers hover and press. `AppButton.tone.secondary` is this theme's
           // only real caller, so this is what every secondary action looks like.
           side: BorderSide.none,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
           textStyle: TextStyle(
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w600,
@@ -312,7 +354,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.cyan,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
           textStyle: TextStyle(
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w600,
@@ -322,7 +364,7 @@ class AppTheme {
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: AppColors.text,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderMd),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.borderLg),
         ),
       ),
       tooltipTheme: TooltipThemeData(
@@ -372,7 +414,7 @@ class AppTheme {
         textStyle: TextStyle(fontSize: AppTypography.body, color: AppColors.text),
       ),
       scrollbarTheme: ScrollbarThemeData(
-        thumbColor: WidgetStatePropertyAll(AppColors.border),
+        thumbColor: WidgetStatePropertyAll(AppColors.muted),
         radius: const Radius.circular(AppRadius.pill),
         thickness: const WidgetStatePropertyAll(6),
       ),
@@ -396,6 +438,12 @@ class AppTheme {
               states.contains(WidgetState.selected)
                   ? AppColors.accentWash
                   : AppColors.surfaceRaised),
+          foregroundColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? AppColors.cyan
+                  : AppColors.muted),
+          shape: const WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: AppRadius.borderPill)),
         ),
       ),
       chipTheme: base.chipTheme.copyWith(

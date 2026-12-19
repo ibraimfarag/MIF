@@ -83,10 +83,10 @@ class _RailPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = selected ? context.scheme.onPrimary : AppColors.text;
+    final ink = selected ? AppColors.cyan : AppColors.muted;
     return Material(
       color: selected
-          ? context.scheme.primary
+          ? AppColors.accentWash
           : AppTheme.isDark
               ? AppColors.surface
               : AppColors.surfaceSunken,

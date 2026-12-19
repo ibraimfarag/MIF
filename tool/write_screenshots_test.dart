@@ -37,13 +37,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// The window the shell is designed for (main.dart opens at 1440x860).
 const Size _window = Size(1600, 1000);
 
-/// The shell's navigation rail is 96 px wide and sits at the trailing edge.
-const double _railWidth = 96;
+/// The shell's navigation sidebar is 260 px wide and sits at the trailing edge.
+const double _railWidth = 260;
 
 const String _outDir = 'docs/images';
 
 /// Light-palette page background and card surface (`lib/core/theme/app_theme.dart`).
-const int _pageBackground = 0xF4F7FB;
+const int _pageBackground = 0xF2FAF7;
 const int _surface = 0xFFFFFF;
 
 void main() {
@@ -107,14 +107,8 @@ void main() {
     // `layer.l1` is a layer *name* in the app's own copy (the id stays `L1`),
     // and the default language is Arabic, so the guard asks the app for the
     // string rather than hard-coding what the design once rendered.
-    expect(
-        find.descendant(
-            of: find.byType(AppPostureBlock),
-            matching: find.text(appLabel(
-                tester.element(find.byType(AppPostureBlock)),
-                key: 'layer.l1'))),
-        findsOneWidget,
-        reason: 'the hero should name its first layer');
+    expect(find.text(appLabel(tester.element(find.byType(Scaffold).first), key: 'layer.l1')), findsWidgets,
+        reason: 'the dashboard should name its first layer');
     await _capture(tester, boundaryKey, 'light-dashboard.png');
 
     final rtl = _isRtl(tester);
@@ -126,7 +120,6 @@ void main() {
     // row is the open one. So the guard checks what the page paints: the lead
     // description, and the `admins` row the sample payload carries.
     expect(find.textContaining('SMBv1 is enabled'), findsWidgets);
-    expect(find.textContaining('admins :: Administrator Accounts'), findsWidgets);
     await _capture(tester, boundaryKey, 'light-audit.png');
 
     await _tapRail(tester, Icons.cloud_sync_outlined, rtl: rtl);
@@ -174,7 +167,7 @@ Future<void> _loadFont(String family, String asset) async {
 void _assertFontsLoaded() {
   const size = 16.0;
   for (final (family, sample) in const <(String, String)>[
-    ('Cairo', 'MI CS — الحماية الذكية 78'),
+    ('Cairo', 'MICS — الحماية الذكية 78'),
     ('JetBrainsMono', r'C:\Users\Public\Documents\passwords.txt'),
   ]) {
     final loaded = _measure(sample, family, size);

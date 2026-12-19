@@ -889,7 +889,7 @@ namespace MicsLegacy
             _canaryPaths = new TextBox
             {
                 Dock = DockStyle.Top, Height = 74, Multiline = true,
-                Font = Ui.Mono, BorderStyle = BorderStyle.FixedSingle,
+                Font = Ui.Mono, BorderStyle = BorderStyle.None,
                 BackColor = Ui.P.Input, ForeColor = Ui.P.Text,
                 ScrollBars = ScrollBars.Vertical,
             };
@@ -1434,7 +1434,7 @@ namespace MicsLegacy
             _canaryPaths = new TextBox
             {
                 Width = 560, Height = 76, Multiline = true, Font = Ui.Mono,
-                BorderStyle = BorderStyle.FixedSingle,
+                BorderStyle = BorderStyle.None,
                 BackColor = Ui.P.Input, ForeColor = Ui.P.Text,
                 ScrollBars = ScrollBars.Vertical,
             };
