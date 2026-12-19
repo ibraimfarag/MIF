@@ -90,11 +90,11 @@ on:
         default: "0.2.0"
         options: ["0.2.0", "0.2.1", "0.3.0", "1.0.0"]
       platforms:
-        description: "Which legs to run (publish needs the windows leg)"
+        description: "Platform: all, a family, or one exact leg (draft release still needs windows-x64)"
         required: true
         type: choice
         default: all
-        options: [all, windows, legacy, macos, linux, windows+legacy, macos+linux, store]
+        options: [all, windows, windows-x64, windows-arm64, legacy, legacy-x86, legacy-x64, macos, macos-arm64, macos-x64, macos-universal, linux, linux-x64, linux-arm64, windows+legacy, macos+linux, store]
       create_draft_release:
         description: "Also create the tag and a DRAFT GitHub release from the artifacts"
         required: true
@@ -124,6 +124,7 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
       - name: Resolve
         id: resolve
         shell: bash
@@ -143,6 +144,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "building $version (draft release tag would be $tag)"
       - name: The version has to be the version the engine builds as
+        id: the-version-has-to-be-the-version-the-engine-bui
         shell: bash
         run: |
           set -euo pipefail
@@ -157,15 +159,63 @@ jobs:
             echo "::warning::pubspec.yaml says $app while the build is $crate; the app's own version resource and the installer's will disagree until they are made one number"
           fi
 
+      - name: Job summary - exact failed step (version)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: version
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'resolve' = 'Resolve'
+            'the-version-has-to-be-the-version-the-engine-bui' = 'The version has to be the version the engine builds as'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (version)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-version
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
   package-x64:
     name: Package (Windows 10/11 x64)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
 
       - name: Setup Flutter
+        id: setup-flutter
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
@@ -173,6 +223,7 @@ jobs:
           cache: true
 
       - name: Setup Rust
+        id: setup-rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.99.1   # a known compiler builds a signed release
@@ -180,6 +231,7 @@ jobs:
       # Unset CARGO_TARGET_DIR (make-release builds into engine\target when it is
       # empty), so the cache path below is the one that gets reused.
       - name: Cache cargo registry and build output
+        id: cache-cargo-registry-and-build-output
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -190,6 +242,7 @@ jobs:
           restore-keys: cargo-release-x64-
 
       - name: Install NSIS
+        id: install-nsis
         shell: pwsh
         run: choco install nsis --no-progress -y
 
@@ -200,6 +253,7 @@ jobs:
       # check was reported as a stale inventory. It is also the download the build would
       # otherwise do later, so this costs nothing.
       - name: Fetch the Rust dependencies
+        id: fetch-the-rust-dependencies
         shell: pwsh
         env:
           YRX_REGENERATE_MODULES_RS: "false"
@@ -208,6 +262,7 @@ jobs:
           cargo fetch --locked
 
       - name: Signing works on this machine
+        id: signing-works-on-this-machine
         shell: pwsh
         # Five minutes, because everything here takes seconds: creating the certificate,
         # trusting it and signing a PE. It runs *before* the build so a hang costs a
@@ -222,6 +277,7 @@ jobs:
           if ($code -ne 0) { ./scripts/annotate-failure.ps1 -Path $log; exit $code }
 
       - name: Build, sign, hash and zip
+        id: build-sign-hash-and-zip
         shell: pwsh
         # A build that hangs must cost 50 minutes, not the 6 hours GitHub allows a job:
         # measured 2026-11-05, run 41980725064 sat in this step for 3 h 40 min and was
@@ -261,11 +317,13 @@ jobs:
       # one case where the log matters most - a build that stopped talking - would leave
       # no annotation at all. This runs for either ending.
       - name: Say where the build stopped
+        id: say-where-the-build-stopped
         if: failure() || cancelled()
         shell: pwsh
         run: ./scripts/annotate-failure.ps1 -Path build/release-x64-log.txt
 
       - name: Wrap the package in an installer
+        id: wrap-the-package-in-an-installer
         shell: pwsh
         run: ./scripts/make-installer.ps1 -Arch x64 -Version ${{ needs.version.outputs.version }}
 
@@ -275,6 +333,7 @@ jobs:
       # first time on 2026-11-05 (run 42028521051) and failed with nothing but GitHub's
       # "exit code 1", because it ran without a tee.
       - name: Verify the download the way a user's machine sees it
+        id: verify-the-download-the-way-a-user-s-machine-see
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
@@ -287,11 +346,13 @@ jobs:
       # where the log matters most - a verification that stopped talking - would leave no
       # annotation at all. This runs for either ending.
       - name: Say where the verification stopped
+        id: say-where-the-verification-stopped
         if: failure() || cancelled()
         shell: pwsh
         run: ./scripts/annotate-failure.ps1 -Path build/release-verify-x64-log.txt
 
       - name: Build the launcher
+        id: build-the-launcher
         shell: pwsh
         run: ./scripts/make-launcher.ps1
 
@@ -302,11 +363,13 @@ jobs:
       # this leg gates the draft release and the MSIX must not eat the
       # portable zip and installer that already verified above.
       - name: Pack the MSIX (Store route A, self-signed)
+        id: pack-the-msix-store-route-a-self-signed
         continue-on-error: true
         shell: pwsh
         run: ./scripts/make-msix.ps1 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-x64.msix"
 
       - name: Checksums for this leg
+        id: checksums-for-this-leg
         shell: pwsh
         run: |
           $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update.json*' }
@@ -317,6 +380,7 @@ jobs:
           $lines | ForEach-Object { Write-Host $_ }
 
       - name: Collect the download
+        id: collect-the-download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MICS-${{ needs.version.outputs.version }}-windows-x64
@@ -332,25 +396,89 @@ jobs:
           retention-days: 30
 
       - name: Keep the QA report with the binaries it describes
+        id: keep-the-qa-report-with-the-binaries-it-describe
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MICS-${{ needs.version.outputs.version }}-qa-report
           path: qa/report.md
           retention-days: 30
 
+      - name: Job summary - exact failed step (package-x64)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: package-x64
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'setup-flutter' = 'Setup Flutter'
+            'setup-rust' = 'Setup Rust'
+            'cache-cargo-registry-and-build-output' = 'Cache cargo registry and build output'
+            'install-nsis' = 'Install NSIS'
+            'fetch-the-rust-dependencies' = 'Fetch the Rust dependencies'
+            'signing-works-on-this-machine' = 'Signing works on this machine'
+            'build-sign-hash-and-zip' = 'Build, sign, hash and zip'
+            'say-where-the-build-stopped' = 'Say where the build stopped'
+            'wrap-the-package-in-an-installer' = 'Wrap the package in an installer'
+            'verify-the-download-the-way-a-user-s-machine-see' = 'Verify the download the way a user''s machine sees it'
+            'say-where-the-verification-stopped' = 'Say where the verification stopped'
+            'build-the-launcher' = 'Build the launcher'
+            'pack-the-msix-store-route-a-self-signed' = 'Pack the MSIX (Store route A, self-signed)'
+            'checksums-for-this-leg' = 'Checksums for this leg'
+            'collect-the-download' = 'Collect the download'
+            'keep-the-qa-report-with-the-binaries-it-describe' = 'Keep the QA report with the binaries it describes'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (package-x64)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-package-x64
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
   engine-arm64:
     name: Engine tests (Windows 11 arm64, informational)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-arm64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
     continue-on-error: true
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
 
       - name: Setup Rust
+        id: setup-rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache cargo registry and build output
+        id: cache-cargo-registry-and-build-output
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -364,6 +492,7 @@ jobs:
       # about ARM64 here, because no ARM64 machine existed. On this runner the
       # engine's own tests execute as ARM64 code.
       - name: Run the engine test suite on ARM64
+        id: run-the-engine-test-suite-on-arm64
         shell: pwsh
         env:
           YRX_REGENERATE_MODULES_RS: "false"
@@ -376,6 +505,7 @@ jobs:
       # under engine/target/release" - the tests had passed and the check still had
       # nothing to check. The bin is built explicitly first.
       - name: Build the ARM64 engine binary
+        id: build-the-arm64-engine-binary
         shell: pwsh
         env:
           YRX_REGENERATE_MODULES_RS: "false"
@@ -384,6 +514,7 @@ jobs:
           cargo build --release
 
       - name: The result has to be a hardened ARM64 PE
+        id: the-result-has-to-be-a-hardened-arm64-pe
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
@@ -394,14 +525,64 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./scripts/annotate-failure.ps1 -Path $log; exit $code }
 
+      - name: Job summary - exact failed step (engine-arm64)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: engine-arm64
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'setup-rust' = 'Setup Rust'
+            'cache-cargo-registry-and-build-output' = 'Cache cargo registry and build output'
+            'run-the-engine-test-suite-on-arm64' = 'Run the engine test suite on ARM64'
+            'build-the-arm64-engine-binary' = 'Build the ARM64 engine binary'
+            'the-result-has-to-be-a-hardened-arm64-pe' = 'The result has to be a hardened ARM64 PE'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (engine-arm64)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-engine-arm64
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
   package-arm64:
     name: Package (Windows 11 arm64, informational)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-arm64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
     continue-on-error: true
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
 
       # Flutter publishes no Windows ARM64 SDK: 0 of the 747 archives in
       # releases_windows.json mention arm64 (measured 2026-11-04), and the action
@@ -415,6 +596,7 @@ jobs:
       # -Arch arm64` refuses an x64 package - so a green job means a real ARM64 app,
       # and a red one means Flutter's tooling cannot do it yet.
       - name: Setup Flutter
+        id: setup-flutter
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
@@ -438,6 +620,7 @@ jobs:
       # tool reports, and whether the Windows build then honours the host
       # architecture is a measurement, not an assumption of this one.
       - name: Make the Flutter tool native (matching ARM64 Dart SDK)
+        id: make-the-flutter-tool-native-matching-arm64-dart
         if: ${{ runner.arch == 'ARM64' }}
         shell: pwsh
         run: |
@@ -499,6 +682,7 @@ jobs:
       # `windows-arm64` once the swap below has run (both measured 2026-11-14) - so
       # the step prints what it got instead of asserting.
       - name: Precache the Flutter engine for this host
+        id: precache-the-flutter-engine-for-this-host
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
@@ -533,6 +717,7 @@ jobs:
           "precache exit: $code"
 
       - name: Setup Rust
+        id: setup-rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.99.1
@@ -541,10 +726,12 @@ jobs:
           targets: aarch64-pc-windows-msvc
 
       - name: Install NSIS
+        id: install-nsis
         shell: pwsh
         run: choco install nsis --no-progress -y
 
       - name: Fetch the Rust dependencies
+        id: fetch-the-rust-dependencies
         shell: pwsh
         env:
           YRX_REGENERATE_MODULES_RS: "false"
@@ -553,6 +740,7 @@ jobs:
           cargo fetch --locked
 
       - name: Build, sign, hash and zip
+        id: build-sign-hash-and-zip
         shell: pwsh
         timeout-minutes: 30
         env:
@@ -574,6 +762,7 @@ jobs:
           if ($code -ne 0) { ./scripts/annotate-failure.ps1 -Path $log; exit $code }
 
       - name: Say where the build stopped
+        id: say-where-the-build-stopped
         if: failure() || cancelled()
         shell: pwsh
         run: ./scripts/annotate-failure.ps1 -Path build/release-arm64-log.txt
@@ -589,6 +778,7 @@ jobs:
       # there too (the precache step now lists that folder). So the job prints the
       # tree it is arguing about, and stays informational.
       - name: Show what the build wrote
+        id: show-what-the-build-wrote
         if: always()
         shell: pwsh
         run: |
@@ -612,6 +802,7 @@ jobs:
           }
 
       - name: Wrap the package in an installer
+        id: wrap-the-package-in-an-installer
         shell: pwsh
         run: ./scripts/make-installer.ps1 -Arch arm64 -Version ${{ needs.version.outputs.version }}
 
@@ -622,11 +813,13 @@ jobs:
       # this leg gates the draft release and the MSIX must not eat the
       # portable zip and installer that already verified above.
       - name: Pack the MSIX (Store route A, self-signed)
+        id: pack-the-msix-store-route-a-self-signed
         continue-on-error: true
         shell: pwsh
         run: ./scripts/make-msix.ps1 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-arm64.msix"
 
       - name: Checksums for this leg
+        id: checksums-for-this-leg
         shell: pwsh
         run: |
           $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update.json*' }
@@ -637,6 +830,7 @@ jobs:
           $lines | ForEach-Object { Write-Host $_ }
 
       - name: Collect the download
+        id: collect-the-download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MICS-${{ needs.version.outputs.version }}-windows-arm64
@@ -648,10 +842,67 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Job summary - exact failed step (package-arm64)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: package-arm64
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'setup-flutter' = 'Setup Flutter'
+            'make-the-flutter-tool-native-matching-arm64-dart' = 'Make the Flutter tool native (matching ARM64 Dart SDK)'
+            'precache-the-flutter-engine-for-this-host' = 'Precache the Flutter engine for this host'
+            'setup-rust' = 'Setup Rust'
+            'install-nsis' = 'Install NSIS'
+            'fetch-the-rust-dependencies' = 'Fetch the Rust dependencies'
+            'build-sign-hash-and-zip' = 'Build, sign, hash and zip'
+            'say-where-the-build-stopped' = 'Say where the build stopped'
+            'show-what-the-build-wrote' = 'Show what the build wrote'
+            'wrap-the-package-in-an-installer' = 'Wrap the package in an installer'
+            'pack-the-msix-store-route-a-self-signed' = 'Pack the MSIX (Store route A, self-signed)'
+            'checksums-for-this-leg' = 'Checksums for this leg'
+            'collect-the-download' = 'Collect the download'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (package-arm64)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-package-arm64
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
   windows-legacy:
     name: Legacy Windows 7/8/8.1/10/11 (${{ matrix.arch }}, informational)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'legacy' || inputs.platforms == 'windows+legacy'
+    if: inputs.platforms == 'all' || inputs.platforms == 'legacy' || inputs.platforms == 'legacy-x86' || inputs.platforms == 'legacy-x64' || inputs.platforms == 'windows+legacy'
     # First runs are a measurement, not a gate (same rule as the ARM64 legs):
     # the win7 targets are tier 3, the engine has never linked against the
     # Win7 API surface in CI, and legacy/build.ps1 is new. Drop this flag
@@ -661,9 +912,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86, x64]
+        arch: ${{ fromJSON(inputs.platforms == 'legacy-x86' && '["x86"]' || inputs.platforms == 'legacy-x64' && '["x64"]' || '["x86", "x64"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
 
       # The win7 targets (i686/x86_64-win7-windows-msvc) ship no prebuilt std:
       # they are tier 3, so std is compiled from rust-src with -Z build-std,
@@ -673,12 +925,14 @@ jobs:
       # effect of the calendar. No `targets:` input on purpose - rustup has
       # no component to install for a tier-3 target and would fail the step.
       - name: Setup Rust (nightly, for build-std win7)
+        id: setup-rust-nightly-for-build-std-win7
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: nightly-2026-12-15
           components: rust-src
 
       - name: Cache cargo registry and build output
+        id: cache-cargo-registry-and-build-output
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -689,6 +943,7 @@ jobs:
           restore-keys: cargo-legacy-${{ matrix.arch }}-
 
       - name: Install NSIS
+        id: install-nsis
         shell: pwsh
         run: choco install nsis --no-progress -y
 
@@ -697,6 +952,7 @@ jobs:
       # portable zip and installer/legacy.nsi for the setup exe. This job
       # only gives it the toolchain and checks what came out.
       - name: Build engine (win7) + legacy UI, zip and NSIS setup
+        id: build-engine-win7-legacy-ui-zip-and-nsis-setup
         shell: pwsh
         timeout-minutes: 50
         env:
@@ -711,6 +967,7 @@ jobs:
           if ($code -ne 0) { ./scripts/annotate-failure.ps1 -Path $log; exit $code }
 
       - name: Say where the build stopped
+        id: say-where-the-build-stopped
         if: failure() || cancelled()
         shell: pwsh
         run: ./scripts/annotate-failure.ps1 -Path build/release-legacy-${{ matrix.arch }}-log.txt
@@ -721,6 +978,7 @@ jobs:
       # binaries are checked, and the hashes of everything downloadable are
       # written next to them.
       - name: Verify PE arch + Win7 subsystem, write checksums
+        id: verify-pe-arch-win7-subsystem-write-checksums
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -742,6 +1000,7 @@ jobs:
           $lines | ForEach-Object { Write-Host $_ }
 
       - name: Collect the download
+        id: collect-the-download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MICS-${{ needs.version.outputs.version }}-windows-legacy-${{ matrix.arch }}
@@ -752,10 +1011,61 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Job summary - exact failed step (windows-legacy)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: windows-legacy
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'setup-rust-nightly-for-build-std-win7' = 'Setup Rust (nightly, for build-std win7)'
+            'cache-cargo-registry-and-build-output' = 'Cache cargo registry and build output'
+            'install-nsis' = 'Install NSIS'
+            'build-engine-win7-legacy-ui-zip-and-nsis-setup' = 'Build engine (win7) + legacy UI, zip and NSIS setup'
+            'say-where-the-build-stopped' = 'Say where the build stopped'
+            'verify-pe-arch-win7-subsystem-write-checksums' = 'Verify PE arch + Win7 subsystem, write checksums'
+            'collect-the-download' = 'Collect the download'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (windows-legacy)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-windows-legacy-${{ matrix.arch }}
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
   macos:
     name: macOS (${{ matrix.arch }})
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'macos' || inputs.platforms == 'macos+linux'
+    if: inputs.platforms == 'all' || inputs.platforms == 'macos' || inputs.platforms == 'macos-arm64' || inputs.platforms == 'macos-x64' || inputs.platforms == 'macos-universal' || inputs.platforms == 'macos+linux'
     # macos-15 is the arm64 image and macos-15-intel the last standard
     # Intel image (GitHub retires Intel macOS after the macOS 15 image,
     # ~Aug 2027); macos-13 is already gone. The universal leg runs on
@@ -768,20 +1078,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-            engine_target: aarch64-apple-darwin
-          - arch: x64
-            runner: macos-15-intel
-            engine_target: x86_64-apple-darwin
-          - arch: universal
-            runner: macos-15
-            engine_target: ""
+        include: ${{ fromJSON(inputs.platforms == 'macos-arm64' && '[{"arch":"arm64","runner":"macos-15","engine_target":"aarch64-apple-darwin"}]' || inputs.platforms == 'macos-x64' && '[{"arch":"x64","runner":"macos-15-intel","engine_target":"x86_64-apple-darwin"}]' || inputs.platforms == 'macos-universal' && '[{"arch":"universal","runner":"macos-15","engine_target":""}]' || '[{"arch":"arm64","runner":"macos-15","engine_target":"aarch64-apple-darwin"},{"arch":"x64","runner":"macos-15-intel","engine_target":"x86_64-apple-darwin"},{"arch":"universal","runner":"macos-15","engine_target":""}]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
 
       - name: Setup Flutter
+        id: setup-flutter
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
@@ -789,11 +1092,13 @@ jobs:
           cache: true
 
       - name: Setup Rust
+        id: setup-rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.99.1   # same pin as the Windows legs
 
       - name: Cache cargo registry and build output
+        id: cache-cargo-registry-and-build-output
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -804,6 +1109,7 @@ jobs:
           restore-keys: cargo-macos-${{ matrix.arch }}-
 
       - name: Build the macOS app
+        id: build-the-macos-app
         shell: bash
         timeout-minutes: 40
         run: |
@@ -816,6 +1122,7 @@ jobs:
       # informational attempt. Tests run natively (the universal leg
       # tests the arm64 slice it can execute and cross-builds x86_64).
       - name: Build and test the engine
+        id: build-and-test-the-engine
         shell: bash
         timeout-minutes: 60
         env:
@@ -840,6 +1147,7 @@ jobs:
       # packaging/macos/ daemon files, and writes checksums. The
       # engine is required - a UI-only package fails here, loudly.
       - name: Package DMG + PKG, write checksums
+        id: package-dmg-pkg-write-checksums
         shell: bash
         timeout-minutes: 30
         env:
@@ -863,6 +1171,7 @@ jobs:
       # validity in both. Gatekeeper acceptance is NOT checked: these
       # builds are ad-hoc/un-notarized by design (see header).
       - name: Verify the DMG and PKG contents
+        id: verify-the-dmg-and-pkg-contents
         shell: bash
         timeout-minutes: 15
         env:
@@ -915,6 +1224,7 @@ jobs:
           echo "macOS $ARCH artifacts verified (ad-hoc signed, un-notarized)"
 
       - name: Collect the download
+        id: collect-the-download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MICS-${{ needs.version.outputs.version }}-macos-${{ matrix.arch }}
@@ -925,10 +1235,62 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Job summary - exact failed step (macos)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: macos
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'setup-flutter' = 'Setup Flutter'
+            'setup-rust' = 'Setup Rust'
+            'cache-cargo-registry-and-build-output' = 'Cache cargo registry and build output'
+            'build-the-macos-app' = 'Build the macOS app'
+            'build-and-test-the-engine' = 'Build and test the engine'
+            'package-dmg-pkg-write-checksums' = 'Package DMG + PKG, write checksums'
+            'verify-the-dmg-and-pkg-contents' = 'Verify the DMG and PKG contents'
+            'collect-the-download' = 'Collect the download'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (macos)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-macos-${{ matrix.arch }}
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
   linux:
     name: Linux (${{ matrix.arch }})
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'linux' || inputs.platforms == 'macos+linux'
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux' || inputs.platforms == 'linux-x64' || inputs.platforms == 'linux-arm64' || inputs.platforms == 'macos+linux'
     # ubuntu-24.04-arm is the standard native arm64 image, so nothing
     # here is cross-compiled or emulated. Like macOS, this leg is NOT
     # continue-on-error: engine build + tests are real gates for the
@@ -937,20 +1299,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            runner: ubuntu-24.04
-            appimage_arch: x86_64
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-            appimage_arch: aarch64
+        include: ${{ fromJSON(inputs.platforms == 'linux-x64' && '[{"arch":"x64","runner":"ubuntu-24.04","appimage_arch":"x86_64"}]' || inputs.platforms == 'linux-arm64' && '[{"arch":"arm64","runner":"ubuntu-24.04-arm","appimage_arch":"aarch64"}]' || '[{"arch":"x64","runner":"ubuntu-24.04","appimage_arch":"x86_64"},{"arch":"arm64","runner":"ubuntu-24.04-arm","appimage_arch":"aarch64"}]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
 
       # Flutter Linux desktop toolchain + the native libraries the plugins
       # in pubspec.yaml link against: GTK for the runner, ayatana-appindicator
       # for tray_manager, GStreamer for audioplayers. rpm for rpmbuild.
       - name: Install the Linux desktop build dependencies
+        id: install-the-linux-desktop-build-dependencies
         shell: bash
         run: |
           set -euo pipefail
@@ -963,6 +1321,7 @@ jobs:
             rpm file shellcheck desktop-file-utils
 
       - name: Setup Flutter
+        id: setup-flutter
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
@@ -970,11 +1329,13 @@ jobs:
           cache: true
 
       - name: Setup Rust
+        id: setup-rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.99.1   # same pin as the Windows legs
 
       - name: Cache cargo registry and build output
+        id: cache-cargo-registry-and-build-output
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -985,6 +1346,7 @@ jobs:
           restore-keys: cargo-linux-${{ matrix.arch }}-
 
       - name: Build the Linux app
+        id: build-the-linux-app
         shell: bash
         timeout-minutes: 40
         run: |
@@ -998,6 +1360,7 @@ jobs:
       # a red leg, not a footnote: packages without a working engine
       # must not be produced quietly.
       - name: Build and test the engine
+        id: build-and-test-the-engine
         shell: bash
         timeout-minutes: 60
         run: |
@@ -1014,6 +1377,7 @@ jobs:
       # an unpinned binary in every AppImage. --appimage-extract-and-run
       # because hosted runners have no /dev/fuse.
       - name: Fetch pinned appimagetool
+        id: fetch-pinned-appimagetool
         shell: bash
         env:
           APPIMAGE_ARCH: ${{ matrix.appimage_arch }}
@@ -1046,6 +1410,7 @@ jobs:
       # when present, checksums written. --require-tools makes a
       # missing format a red leg instead of a silent omission.
       - name: Package AppImage + DEB + RPM + tar.gz, write checksums
+        id: package-appimage-deb-rpm-tar-gz-write-checksums
         shell: bash
         env:
           MICS_VERSION: ${{ needs.version.outputs.version }}
@@ -1061,6 +1426,7 @@ jobs:
       # exited 0: package metadata, payload contents, unit/desktop
       # validity and the checksum file must all agree.
       - name: Verify the Linux artifacts
+        id: verify-the-linux-artifacts
         shell: bash
         env:
           MICS_VERSION: ${{ needs.version.outputs.version }}
@@ -1090,6 +1456,7 @@ jobs:
           file "$base.AppImage" | grep -qi "ELF"
 
       - name: Collect the download
+        id: collect-the-download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MICS-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}
@@ -1097,6 +1464,60 @@ jobs:
             dist/MICS-*-linux-${{ matrix.arch }}*
             dist/SHA256SUMS-linux-${{ matrix.arch }}.txt
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Job summary - exact failed step (linux)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: linux
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'install-the-linux-desktop-build-dependencies' = 'Install the Linux desktop build dependencies'
+            'setup-flutter' = 'Setup Flutter'
+            'setup-rust' = 'Setup Rust'
+            'cache-cargo-registry-and-build-output' = 'Cache cargo registry and build output'
+            'build-the-linux-app' = 'Build the Linux app'
+            'build-and-test-the-engine' = 'Build and test the engine'
+            'fetch-pinned-appimagetool' = 'Fetch pinned appimagetool'
+            'package-appimage-deb-rpm-tar-gz-write-checksums' = 'Package AppImage + DEB + RPM + tar.gz, write checksums'
+            'verify-the-linux-artifacts' = 'Verify the Linux artifacts'
+            'collect-the-download' = 'Collect the download'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (linux)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-linux-${{ matrix.arch }}
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
           retention-days: 30
 
   msix-bundle:
@@ -1119,8 +1540,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
 
       - name: Collect the MSIX legs
+        id: collect-the-msix-legs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: MICS-${{ needs.version.outputs.version }}-windows-*
@@ -1128,6 +1551,7 @@ jobs:
           merge-multiple: true
 
       - name: Bundle x64 + arm64 into one .msixbundle
+        id: bundle-x64-arm64-into-one-msixbundle
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1161,6 +1585,7 @@ jobs:
           Write-Host $line
 
       - name: Collect the download
+        id: collect-the-download
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MICS-${{ needs.version.outputs.version }}-windows-msixbundle
@@ -1168,6 +1593,53 @@ jobs:
             dist/MICS-*-windows.msixbundle
             dist/SHA256SUMS-msixbundle.txt
           if-no-files-found: warn
+          retention-days: 30
+
+      - name: Job summary - exact failed step (msix-bundle)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: msix-bundle
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'collect-the-msix-legs' = 'Collect the MSIX legs'
+            'bundle-x64-arm64-into-one-msixbundle' = 'Bundle x64 + arm64 into one .msixbundle'
+            'collect-the-download' = 'Collect the download'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (msix-bundle)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-msix-bundle
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
           retention-days: 30
 
   publish:
@@ -1184,16 +1656,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: uses-actions-checkout
         with:
           fetch-depth: 0
 
       - name: Collect what the runners produced
+        id: collect-what-the-runners-produced
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: download
           merge-multiple: true
 
       - name: Hash what is about to be published
+        id: hash-what-is-about-to-be-published
         shell: bash
         run: |
           set -euo pipefail
@@ -1203,6 +1678,7 @@ jobs:
           cat SHA256SUMS
 
       - name: The tag this release belongs to
+        id: the-tag-this-release-belongs-to
         shell: bash
         run: |
           set -euo pipefail
@@ -1217,6 +1693,7 @@ jobs:
       # Quoted heredoc: the notes contain backticks and dollar signs that must stay
       # literal, so the two values that do change are substituted afterwards.
       - name: Notes
+        id: notes
         shell: bash
         run: |
           set -euo pipefail
@@ -1277,6 +1754,7 @@ jobs:
           cat notes.md
 
       - name: Create the release
+        id: create-the-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -1290,3 +1768,79 @@ jobs:
             --notes-file notes.md \
             download/*
           echo "::notice::draft ${{ needs.version.outputs.tag }} created - publish it from the Releases page when the hashes read right"
+
+      - name: Job summary - exact failed step (publish)
+        id: job-summary-exact-failed-step
+        if: always()
+        shell: pwsh
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+          JOB_ID: publish
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+        run: |
+          $names = @{
+            'uses-actions-checkout' = 'Uses actions/checkout'
+            'collect-what-the-runners-produced' = 'Collect what the runners produced'
+            'hash-what-is-about-to-be-published' = 'Hash what is about to be published'
+            'the-tag-this-release-belongs-to' = 'The tag this release belongs to'
+            'notes' = 'Notes'
+            'create-the-release' = 'Create the release'
+          }
+          $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
+          $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
+          $cancelled = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "cancelled" })
+          $lines = @("## MICS release job: $env:JOB_ID", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "- Job result so far: ``${{ job.status }}``")
+          if ($failed.Count -eq 0 -and $cancelled.Count -eq 0) {
+            $lines += "- Exact failed step: none"
+          }
+          foreach ($entry in $failed) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Exact failed step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::error title=MICS $env:JOB_ID failed step::$stepName ($($entry.Key)) - open this job log and the failure-logs artifact"
+          }
+          foreach ($entry in $cancelled) {
+            $stepName = if ($names.ContainsKey($entry.Key)) { $names[$entry.Key] } else { $entry.Key }
+            $lines += "- **Cancelled step:** $stepName (``$($entry.Key)``)"
+            Write-Host "::warning title=MICS $env:JOB_ID cancelled step::$stepName ($($entry.Key))"
+          }
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload failure logs (publish)
+        id: upload-failure-logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failure-logs-publish
+          path: |
+            build/**/*log*
+            **/*-log.txt
+            dist/SHA256SUMS*.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+  run-summary:
+    name: Run summary - selected platform and every job result
+    needs: [version, package-x64, package-arm64, engine-arm64, windows-legacy, macos, linux, msix-bundle, publish]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Write the run summary and failure annotations
+        id: write-run-summary
+        shell: pwsh
+        env:
+          SELECTED_PLATFORM: ${{ inputs.platforms }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          $needs = $env:NEEDS_JSON | ConvertFrom-Json -AsHashtable
+          $lines = @("## MICS release run summary", "", "- Selected platform: ``$env:SELECTED_PLATFORM``", "", "| Job | Result |", "|---|---|")
+          foreach ($entry in $needs.GetEnumerator() | Sort-Object Key) {
+            $lines += "| ``$($entry.Key)`` | **$($entry.Value.result)** |"
+            if ($entry.Value.result -eq "failure") {
+              Write-Host "::error title=MICS job failed::$($entry.Key) failed - its job summary names the exact failed step; download its failure-logs artifact"
+            } elseif ($entry.Value.result -eq "cancelled") {
+              Write-Host "::warning title=MICS job cancelled::$($entry.Key) was cancelled - its job summary names the cancelled step"
+            }
+          }
+          $lines += ""
+          $lines += "Matrix jobs use fail-fast: false, so one architecture failing does not cancel the others."
+          $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
