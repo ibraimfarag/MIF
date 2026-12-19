@@ -28,6 +28,27 @@ class GuardEvent {
     required this.at,
   });
 
+  /// The event types the Guard screen shows. The engine's `event`
+  /// stream also carries job_finished / activate pushes; mapping those
+  /// through here produced empty rows stamped 02:00 (epoch in Cairo).
+  static const Set<String> guardTypes = <String>{
+    'process_suspicious',
+    'canary_triggered',
+    'canary_read',
+    'wfp_tamper',
+  };
+
+  /// One pushed payload, or null when it is not a guard event.
+  /// Service mode wraps the event as `{type, data}`; stdio mode and the
+  /// incidents timeline carry the event itself. Accept both shapes.
+  static GuardEvent? tryFromPayload(Map<String, dynamic> payload) {
+    final data =
+        (payload['data'] as Map?)?.cast<String, dynamic>() ?? payload;
+    final type = data['type'] as String? ?? payload['type'] as String? ?? '';
+    if (!guardTypes.contains(type)) return null;
+    return GuardEvent.fromJson(data);
+  }
+
   factory GuardEvent.fromJson(Map<String, dynamic> j) => GuardEvent(
     type: j['type'] as String? ?? '',
     severity: j['severity'] as String? ?? 'high',
@@ -88,7 +109,9 @@ class GuardNotifier extends Notifier<GuardUiState> {
     _eventsSub ??= ref
         .read(engineIpcProvider)
         .eventStream
-        .map((p) => GuardEvent.fromJson(p))
+        .map(GuardEvent.tryFromPayload)
+        .where((ev) => ev != null)
+        .cast<GuardEvent>()
         .listen((ev) {
           state = GuardUiState(
             running: state.running,

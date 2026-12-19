@@ -11,11 +11,22 @@ class IdsState {
   final bool hostsManaged;
   final bool loading;
   final String? error;
+
+  /// Manual (hosts-applied) versus intel (known to the scanner, not
+  /// written into hosts) — two different counts, labelled as such.
+  final int manualCount;
+  final int dnsAppliedCount;
+  final int intelDomainCount;
+  final int intelDnsAppliedCount;
   const IdsState({
     this.blockedDomains = const [],
     this.hostsManaged = false,
     this.loading = false,
     this.error,
+    this.manualCount = 0,
+    this.dnsAppliedCount = 0,
+    this.intelDomainCount = 0,
+    this.intelDnsAppliedCount = 0,
   });
 }
 
@@ -33,6 +44,11 @@ class IdsNotifier extends Notifier<IdsState> {
             .map((d) => d.toString())
             .toList(),
         hostsManaged: res['hosts_managed'] as bool? ?? false,
+        manualCount: (res['manual_count'] as num?)?.toInt() ?? 0,
+        dnsAppliedCount: (res['dns_applied_count'] as num?)?.toInt() ?? 0,
+        intelDomainCount: (res['intel_domain_count'] as num?)?.toInt() ?? 0,
+        intelDnsAppliedCount:
+            (res['intel_dns_applied_count'] as num?)?.toInt() ?? 0,
       );
     } catch (e) {
       state = IdsState(error: e.toString());
@@ -44,6 +60,10 @@ class IdsNotifier extends Notifier<IdsState> {
       blockedDomains: state.blockedDomains,
       hostsManaged: state.hostsManaged,
       loading: true,
+      manualCount: state.manualCount,
+      dnsAppliedCount: state.dnsAppliedCount,
+      intelDomainCount: state.intelDomainCount,
+      intelDnsAppliedCount: state.intelDnsAppliedCount,
     );
     try {
       await ref.read(engineIpcProvider).request('ids.block.add', {
@@ -147,13 +167,18 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
           Row(
             children: <Widget>[
               _IdsStatCard(
-                value: '${st.blockedDomains.length}',
-                labelKey: 'ids.statBlocked',
+                value: '${st.manualCount}',
+                labelKey: 'ids.statManualApplied',
               ),
               AppSpace.gapHMd,
               _IdsStatCard(
-                value: st.hostsManaged ? context.tr('ids.statHosts') : '—',
-                labelKey: 'ids.statManaged',
+                value: '${st.intelDomainCount}',
+                labelKey: 'ids.statIntelKnown',
+              ),
+              AppSpace.gapHMd,
+              _IdsStatCard(
+                value: '${st.intelDnsAppliedCount}',
+                labelKey: 'ids.statIntelApplied',
               ),
               AppSpace.gapHMd,
               _IdsStatCard(
@@ -162,6 +187,11 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
                 colour: st.hostsManaged ? AppColors.green : AppColors.orange,
               ),
             ],
+          ),
+          AppSpace.gapMd,
+          AppText.caption(
+            context.tr('ids.intelNote'),
+            color: AppColors.muted,
           ),
           AppSpace.gapXl,
           Row(

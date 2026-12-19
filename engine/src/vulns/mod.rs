@@ -152,7 +152,7 @@ impl VulnScanner {
         version: &str,
         tally: &mut ScanTally,
     ) -> SoftwareVulns {
-        let cached = match self.storage.cached_cves_for(name) {
+        let cached = match self.storage.cached_cves_for(name, false) {
             Ok(c) => c,
             Err(e) => {
                 tracing::warn!("CVE cache read failed for {name}: {e:#}");
@@ -198,11 +198,31 @@ impl VulnScanner {
                 tracing::warn!("NVD fetch failed for {name}: {e:#}");
                 tally.failed += 1;
                 tally.last_error = Some(format!("{e:#}"));
+                // A stale cache still beats an empty answer: serve it
+                // flagged as cache, so the scan stays useful offline or
+                // while NVD refuses, instead of reporting "no CVEs".
+                let stale = self.storage.cached_cves_for(name, true).unwrap_or_default();
+                let mut vulnerabilities: Vec<Vulnerability> = stale
+                    .into_iter()
+                    .map(|c| Vulnerability {
+                        cve_id: c.cve_id,
+                        cvss: c.cvss,
+                        description: c.description,
+                        published: c.published,
+                        known_exploited: false,
+                        kev_due: None,
+                    })
+                    .collect();
+                annotate_kev(&mut vulnerabilities, &self.kev);
+                if !vulnerabilities.is_empty() {
+                    tally.cached += 1;
+                    tally.cves += vulnerabilities.len();
+                }
                 SoftwareVulns {
                     software: name.to_string(),
                     version: version.to_string(),
                     from_cache: true,
-                    vulnerabilities: vec![],
+                    vulnerabilities,
                 }
             }
         }
@@ -218,11 +238,21 @@ impl VulnScanner {
         let cadence = crate::settings::current().sync_hours().clamp(1, 168) as i64 * 3600;
         let now = chrono::Utc::now().timestamp();
         let cached = self.storage.cached_cve_count().unwrap_or(0) as i64;
-        if tally.live > 0 || tally.last_error.is_none() {
+        // Cache-served is a working state, not a failure: when every
+        // live lookup failed but the cache answered, the source reports
+        // OK with the failure named in the detail, instead of sitting on
+        // "failed" (e.g. an invalid API key's 404) while the scan the
+        // user just ran plainly produced results.
+        if tally.live > 0 || tally.cached > 0 || tally.last_error.is_none() {
             let detail = if tally.live > 0 {
                 format!(
                     "{} live NVD lookups ({} from cache, {} CVEs)",
                     tally.live, tally.cached, tally.cves
+                )
+            } else if let Some(err) = tally.last_error.as_deref() {
+                format!(
+                    "{} applications served from cache (live NVD failed: {err})",
+                    tally.cached
                 )
             } else {
                 format!("{} applications served from cache", tally.cached)
@@ -239,20 +269,41 @@ impl VulnScanner {
         }
     }
 
+    async fn nvd_get(&self, url: &reqwest::Url, key: &str) -> Result<reqwest::Response> {
+        let mut req = self.client.get(url.clone());
+        if !key.is_empty() {
+            req = req.header("apiKey", key);
+        }
+        req.send().await.context("NVD request")
+    }
+
     async fn fetch_nvd(&self, keyword: &str, software_key: &str) -> Result<Vec<Vulnerability>> {
         let mut url = reqwest::Url::parse("https://services.nvd.nist.gov/rest/json/cves/2.0")?;
         url.query_pairs_mut()
             .append_pair("keywordSearch", keyword)
             .append_pair("resultsPerPage", "10");
 
-        let mut req = self.client.get(url);
         let key = crate::settings::current().nvd_key();
-        if !key.is_empty() {
-            req = req.header("apiKey", key);
+        let mut resp = self.nvd_get(&url, &key).await?;
+        // NVD answers an invalid API key with 404 + `message: Invalid
+        // apiKey.` (verified live), which reads like a dead endpoint.
+        // The key is optional, so retry once without it: a stale or
+        // mistyped key must not take the whole CVE source down.
+        if resp.status().as_u16() == 404 && !key.is_empty() {
+            tracing::warn!("NVD refused the configured API key (404) — retrying without it");
+            resp = self.nvd_get(&url, "").await?;
         }
-        let resp = req.send().await.context("NVD request")?;
         if !resp.status().is_success() {
-            anyhow::bail!("NVD returned {}", resp.status());
+            let message = resp
+                .headers()
+                .get("message")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_string();
+            if message.is_empty() {
+                anyhow::bail!("NVD returned {}", resp.status());
+            }
+            anyhow::bail!("NVD returned {}: {message}", resp.status());
         }
         // Bounded like every other fetch: the NVD answer is parsed, not
         // trusted to be a sane size.

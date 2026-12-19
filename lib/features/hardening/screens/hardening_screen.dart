@@ -14,12 +14,22 @@ class HardeningAction {
   final String nameAr;
   final String explanation;
   final bool applied;
+
+  /// A setting with a snapshot to roll back. The Defender quick scan is
+  /// a run, not a setting: no rollback, and it is not counted among the
+  /// settings applied / still to fix.
+  final bool reversible;
+  final int? lastAppliedAt;
+  final String? lastResult;
   HardeningAction({
     required this.id,
     required this.name,
     required this.nameAr,
     required this.explanation,
     required this.applied,
+    this.reversible = true,
+    this.lastAppliedAt,
+    this.lastResult,
   });
   factory HardeningAction.fromJson(Map<String, dynamic> j) => HardeningAction(
     id: j['id'] as String? ?? '',
@@ -27,6 +37,9 @@ class HardeningAction {
     nameAr: j['name_ar'] as String? ?? '',
     explanation: j['explanation'] as String? ?? '',
     applied: j['applied'] as bool? ?? false,
+    reversible: j['reversible'] as bool? ?? true,
+    lastAppliedAt: (j['last_applied_at'] as num?)?.toInt(),
+    lastResult: j['last_result'] as String?,
   );
 }
 
@@ -119,21 +132,21 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
           Row(
             children: <Widget>[
               _HardeningStatCard(
-                value: '${actions.where((a) => a.applied).length}',
+                value: '${actions.where((a) => a.reversible && a.applied).length}',
                 labelKey: 'hardening.statApplied',
                 colour: AppColors.green,
               ),
               AppSpace.gapHMd,
               _HardeningStatCard(
-                value: '${actions.where((a) => !a.applied).length}',
+                value: '${actions.where((a) => a.reversible && !a.applied).length}',
                 labelKey: 'hardening.statToFix',
-                colour: actions.any((a) => !a.applied)
+                colour: actions.any((a) => a.reversible && !a.applied)
                     ? AppColors.orange
                     : null,
               ),
               AppSpace.gapHMd,
               _HardeningStatCard(
-                value: '${actions.length}',
+                value: '${actions.where((a) => a.reversible).length}',
                 labelKey: 'hardening.statTotal',
               ),
             ],
@@ -170,7 +183,11 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
             width: 22,
             height: 22,
             decoration: BoxDecoration(
-              color: a.applied ? AppColors.green : AppColors.orange,
+              color: a.reversible
+                  ? (a.applied ? AppColors.green : AppColors.orange)
+                  : (a.lastAppliedAt != null
+                        ? AppColors.green
+                        : AppColors.muted),
               shape: BoxShape.circle,
             ),
           ),
@@ -182,13 +199,37 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
                 AppText.subtitle(name, color: AppColors.text),
                 AppSpace.gapXs,
                 AppText.caption(a.explanation, color: AppColors.muted),
+                if (!a.reversible) ...<Widget>[
+                  AppSpace.gapXs,
+                  AppText.caption(
+                    a.lastAppliedAt == null
+                        ? context.tr('hardening.neverRun')
+                        : context
+                              .tr('hardening.lastRun')
+                              .replaceAll(
+                                '{time}',
+                                DateTime.fromMillisecondsSinceEpoch(
+                                  a.lastAppliedAt! * 1000,
+                                  isUtc: true,
+                                ).toLocal().toString().substring(0, 16),
+                              )
+                              .replaceAll('{result}', a.lastResult ?? ''),
+                    color: AppColors.muted,
+                  ),
+                ],
               ],
             ),
           ),
-          if (!a.applied) ...<Widget>[
+          if (!a.applied || !a.reversible) ...<Widget>[
             AppSpace.gapHLg,
             AppButton.primary(
-              context.tr('common.fix'),
+              a.reversible
+                  ? context.tr('common.fix')
+                  : context.tr(
+                      a.lastAppliedAt == null
+                          ? 'hardening.run'
+                          : 'hardening.runAgain',
+                    ),
               busy: _busy == a.id,
               onPressed: () async {
                 final appliedLabel = context.tr('hardening.applied');
@@ -222,7 +263,7 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
                 // Applying a change is reversible by design (the engine
                 // snapshots first), so it raises an undo notice whose inverse
                 // is `hardening.rollback` for the same change id.
-                if (err == null && mounted) {
+                if (err == null && mounted && a.reversible) {
                   ref
                       .read(notificationCentreProvider.notifier)
                       .recordNotice(NoticeEntry(
@@ -250,7 +291,7 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
               },
             ),
           ],
-          if (a.applied) ...<Widget>[
+          if (a.applied && a.reversible) ...<Widget>[
             AppSpace.gapHLg,
             Text(
               context.tr('hardening.appliedWord'),

@@ -18,5 +18,6 @@
   "update.installNow": "Install now",
   "update.later": "Later",
   "update.prompt": "A newer version of MICS is ready. Install it now?",
-  "update.whatsNew": "What's new"
+  "update.whatsNew": "What's new",
+  "update.signerUntrusted": "This update was signed with a different certificate than this copy trusts, so it was not installed. Download the latest version manually from the release page."
 }

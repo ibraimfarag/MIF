@@ -280,11 +280,13 @@ async fn verify_manifest(sm: &SyncManager, manifest_url: &str, raw: &[u8]) -> Re
 /// and they are checked in unit tests rather than only against a live feed.
 fn judge(pin: &Pin, signer: &VerifiedSigner, manifest_url: &str) -> Result<bool> {
     if pin.accepts(signer.name.as_deref(), Some(&signer.thumbprint)) {
-        return Ok(matches!(pin, Pin::Thumbprint(_)));
+        return Ok(matches!(pin, Pin::Thumbprint(_) | Pin::Thumbprints(_)));
     }
     match pin {
-        Pin::Thumbprint(_) => bail!(
-            "the manifest at {manifest_url} was refused: it is signed by {}, and this engine pins {}",
+        // The stable token is what the UI maps to a friendly, localised
+        // explanation; the detail after it stays for logs and probes.
+        Pin::Thumbprint(_) | Pin::Thumbprints(_) => bail!(
+            "[update-signer-untrusted] the manifest at {manifest_url} was refused: it is signed by {}, and this engine pins {}",
             describe(signer),
             pin.describe()
         ),

@@ -1,5 +1,5 @@
 {
-  "hardening.intro": "One-click fixes. Every change is snapshotted first and can be rolled back. Admin fixes trigger a UAC prompt.",
+  "hardening.intro": "One-click fixes. Settings are snapshotted first and can be rolled back; the Defender quick scan is a run, shown with its last run time. Admin fixes trigger a UAC prompt.",
   "hardening.rollback": "Rollback",
   "hardening.applied": "✓ {name} — applied",
   "hardening.rolledBack": "↩ {name} — rolled back",
@@ -9,5 +9,9 @@
   "hardening.statApplied": "Applied",
   "hardening.statToFix": "To fix",
   "hardening.statTotal": "Total",
-  "hardening.appliedWord": "Applied"
+  "hardening.appliedWord": "Applied",
+  "hardening.run": "Run",
+  "hardening.runAgain": "Run again",
+  "hardening.neverRun": "Never run from MICS yet",
+  "hardening.lastRun": "Last run {time} — {result}"
 }

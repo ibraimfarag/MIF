@@ -521,7 +521,7 @@ impl FirewallManager {
         let path = blocklist_path(&cc)?;
         if !path.exists() {
             anyhow::bail!(
-                "no local blocklist for {cc} — run sync.now first (intel feeds land in rules/blocklists/)"
+                "no local blocklist for {cc} — run an intel sync first (GeoIP country lists)"
             );
         }
         let content = std::fs::read_to_string(&path)?;
@@ -572,13 +572,10 @@ pub struct AddRuleRequest {
 }
 
 fn blocklist_path(cc: &str) -> Result<PathBuf> {
-    let base = std::env::var("MICS_RULES_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            std::env::var("PROGRAMDATA")
-                .map(|p| PathBuf::from(p).join("MICS").join("blocklists"))
-                .unwrap_or_else(|_| PathBuf::from(r"C:\ProgramData\MICS\blocklists"))
-        });
+    // One home for country lists: the directory GeoIP reads and the
+    // intel sync writes (ipdeny zones), so a synced list is the list a
+    // country block actually applies.
+    let base = crate::ids::geoip::blocklist_dir();
     std::fs::create_dir_all(&base).ok();
     Ok(base.join(format!("{cc}.cidr")))
 }

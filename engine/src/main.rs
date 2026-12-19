@@ -290,10 +290,16 @@ async fn run() -> Result<()> {
                     // DND), so a new severity cannot bypass the policy here.
                     notify::alert::guard_event(&ev);
                     notify::sound::play_for_severity(&ev.severity);
+                    // Same `{type, data}` envelope the pipe transport
+                    // sends, so a client never has to guess the shape
+                    // from which transport it attached to.
                     let note = serde_json::json!({
                         "jsonrpc": "2.0",
                         "method": "event",
-                        "params": serde_json::to_value(&ev).unwrap_or_default()
+                        "params": {
+                            "type": ev.r#type,
+                            "data": serde_json::to_value(&ev).unwrap_or_default()
+                        }
                     });
                     println!("{}", serde_json::to_string(&note).unwrap_or_default());
                 }

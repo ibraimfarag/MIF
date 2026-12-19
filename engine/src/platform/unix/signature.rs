@@ -39,10 +39,18 @@ pub fn verify_detached(_content: &[u8], _signature: &[u8]) -> Result<VerifiedSig
     bail!("{UNSUPPORTED}")
 }
 
+/// Same transition certificates as Windows: the published feed signer
+/// and the staged release signer, trusted by thumbprint only.
+pub const TRANSITION_THUMBPRINTS: [&str; 2] = [
+    "c44bbe30aebca17c50bde031276164b1f4937461",
+    "906fc8a0cec2916715d8e578eb8e31b13a577db7",
+];
+
 /// The certificate an update path will accept (D-016, D-051).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pin {
     Thumbprint(String),
+    Thumbprints(Vec<String>),
     Name(&'static str),
 }
 
@@ -52,6 +60,9 @@ impl Pin {
             Pin::Thumbprint(pinned) => {
                 thumbprint.is_some_and(|got| got.eq_ignore_ascii_case(pinned))
             }
+            Pin::Thumbprints(pinned) => thumbprint.is_some_and(|got| {
+                pinned.iter().any(|p| got.eq_ignore_ascii_case(p))
+            })
             Pin::Name(cn) => name.is_some_and(|got| got.eq_ignore_ascii_case(cn)),
         }
     }
@@ -59,6 +70,9 @@ impl Pin {
     pub fn describe(&self) -> String {
         match self {
             Pin::Thumbprint(pinned) => format!("the certificate with thumbprint {pinned}"),
+            Pin::Thumbprints(pinned) => {
+                format!("one of the certificates with thumbprints {}", pinned.join(", "))
+            }
             Pin::Name(cn) => format!("\"{cn}\""),
         }
     }
@@ -71,7 +85,11 @@ impl Pin {
 pub fn update_pin() -> Result<Pin> {
     Ok(match pinned_update_thumbprint()? {
         Some(thumbprint) => Pin::Thumbprint(thumbprint),
-        None => Pin::Name(EXPECTED_SIGNER_CN),
+        // Compiled-in transition thumbprints always exist, so there is
+        // no name-only fallback to weaken to.
+        None => Pin::Thumbprints(
+            TRANSITION_THUMBPRINTS.iter().map(|t| t.to_string()).collect(),
+        ),
     })
 }
 

@@ -14,5 +14,9 @@
   "ids.statProtection": "Protection",
   "ids.on": "On",
   "ids.off": "Off",
-  "ids.emptyShort": "Blocklist is empty. Add a domain above."
+  "ids.emptyShort": "Blocklist is empty. Add a domain above.",
+  "ids.statManualApplied": "Manual · DNS applied",
+  "ids.statIntelKnown": "Intel · known",
+  "ids.statIntelApplied": "Intel · DNS applied",
+  "ids.intelNote": "Manual domains are written into the hosts file and blocked for every app. Intel domains are known to the scanner but are not written into hosts, so they are not DNS-applied unless you block them yourself."
 }

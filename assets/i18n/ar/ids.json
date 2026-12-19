@@ -14,5 +14,9 @@
   "ids.statProtection": "الحماية",
   "ids.on": "تعمل",
   "ids.off": "متوقفة",
-  "ids.emptyShort": "قائمة الحجب فارغة. أضف نطاقًا أعلاه."
+  "ids.emptyShort": "قائمة الحجب فارغة. أضف نطاقًا أعلاه.",
+  "ids.statManualApplied": "يدوي · مطبّق DNS",
+  "ids.statIntelKnown": "استخبارات · معروفة",
+  "ids.statIntelApplied": "استخبارات · مطبّقة DNS",
+  "ids.intelNote": "النطاقات اليدوية تُكتب في ملف hosts وتُحجب عن كل البرامج. أما نطاقات الاستخبارات فمعروفة للماسح لكنها لا تُكتب في hosts، فليست مطبّقة على DNS ما لم تحجبها بنفسك."
 }

@@ -101,6 +101,17 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
   Map<String, dynamic>? _info;
   String? _error;
 
+  /// The engine refuses an update signed by a certificate this copy does
+  /// not pin with a stable token; the person reading the screen gets the
+  /// friendly, localised sentence, not thumbprints.
+  String _friendly(Object e) {
+    final text = '$e';
+    if (text.contains('[update-signer-untrusted]')) {
+      return context.tr('update.signerUntrusted');
+    }
+    return text;
+  }
+
   Future<void> _check() async {
     setState(() {
       _checking = true;
@@ -110,7 +121,7 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
       final res = await ref.read(engineIpcProvider).request('update.check');
       setState(() => _info = (res as Map).cast<String, dynamic>());
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = _friendly(e));
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -133,10 +144,10 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
       showSettingsSnack(messenger, context.tr('update.installed'));
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '$e');
+      setState(() => _error = _friendly(e));
       showSettingsSnack(
         messenger,
-        '${context.tr('update.failed')}: $e',
+        '${context.tr('update.failed')}: ${_friendly(e)}',
         error: true,
       );
     } finally {

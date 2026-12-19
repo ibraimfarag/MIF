@@ -175,7 +175,12 @@ mod tests {
         assert_eq!(parse_hash_feed(&csv), vec![h.clone()]);
         // Plain lists and `hash;tags` exports both keep working.
         assert_eq!(parse_hash_feed(&format!("{h}\n")), vec![h.clone()]);
-        assert_eq!(parse_hash_feed(&format!("{h};trojan;win32\n")), vec![h]);
+        assert_eq!(parse_hash_feed(&format!("{h};trojan;win32\n")), vec![h.clone()]);
+        // botvrij's shape: hash, then a `#` comment naming the campaign.
+        assert_eq!(
+            parse_hash_feed(&format!("# IOClist - sha256\n{h} # sha256 - Campaign (480)\n")),
+            vec![h]
+        );
         assert!(parse_hash_feed("not-a-hash\n").is_empty());
     }
 
@@ -199,6 +204,91 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].due_date, "2026-10-21");
         assert!(rows[0].ransomware);
+    }
+
+    #[test]
+    fn country_zones_tar_gz_keeps_only_country_cidr_files() {
+        use crate::sync::feeds::parse_country_zones_tar_gz;
+        use std::io::Write;
+        // A minimal ustar archive in ipdeny's shape: `./eg.zone`, a
+        // second country, and entries that must never be trusted.
+        fn entry(name: &str, body: &str) -> Vec<u8> {
+            let mut header = vec![0u8; 512];
+            header[..name.len()].copy_from_slice(name.as_bytes());
+            let size = format!("{:011o}", body.len());
+            header[124..135].copy_from_slice(size.as_bytes());
+            header[156] = b'0';
+            let mut out = header;
+            out.extend_from_slice(body.as_bytes());
+            out.resize(out.len().div_ceil(512) * 512, 0);
+            out
+        }
+        let mut tar = Vec::new();
+        tar.extend(entry("./eg.zone", "41.32.0.0/12\nnot-a-cidr\n"));
+        tar.extend(entry("./us.zone", "1.0.0.0/24\n"));
+        tar.extend(entry("../evil.zone", "9.9.9.0/24\n"));
+        tar.extend(entry("./readme.txt", "hello\n"));
+        tar.extend(vec![0u8; 1024]);
+        let mut gz = Vec::new();
+        let mut enc = flate2::write::GzEncoder::new(&mut gz, flate2::Compression::fast());
+        enc.write_all(&tar).unwrap();
+        enc.finish().unwrap();
+        let zones = parse_country_zones_tar_gz(&gz).unwrap();
+        assert_eq!(
+            zones,
+            vec![
+                ("EG".to_string(), vec!["41.32.0.0/12".to_string()]),
+                ("US".to_string(), vec!["1.0.0.0/24".to_string()]),
+            ]
+        );
+        assert!(parse_country_zones_tar_gz(b"not gzip").is_err());
+    }
+
+    #[test]
+    fn hardening_run_state_persists_and_rollback_keeps_last_run() {
+        use crate::storage::sqlite::Storage;
+        let path = temp_db("hardening-state");
+        let storage = Storage::open_at(&path).unwrap();
+        storage
+            .mark_hardening_applied("defender_scan_quick", true, Some("started"))
+            .unwrap();
+        let (applied, at, result) = storage.hardening_state("defender_scan_quick").unwrap();
+        assert!(applied);
+        assert!(at.is_some_and(|t| t > 0), "last run time is recorded");
+        assert_eq!(result.as_deref(), Some("started"));
+        // A later failure does not rewrite when it last ran.
+        storage
+            .mark_hardening_applied("defender_scan_quick", false, Some("failed: x"))
+            .unwrap();
+        let (_, at2, result2) = storage.hardening_state("defender_scan_quick").unwrap();
+        assert_eq!(at, at2);
+        assert_eq!(result2.as_deref(), Some("failed: x"));
+        assert!(!crate::hardening::is_reversible("defender_scan_quick"));
+        assert!(crate::hardening::is_reversible("uac_on"));
+    }
+
+    #[test]
+    fn ids_domain_counts_separate_manual_from_intel() {
+        use crate::storage::sqlite::Storage;
+        let path = temp_db("ids-counts");
+        let storage = Storage::open_at(&path).unwrap();
+        storage.add_ioc_domain("manual.example", "ids_manual").unwrap();
+        storage
+            .add_ioc_domains(
+                &[
+                    ("intel.example".to_string(), "stevenblack".to_string()),
+                    ("intel2.example".to_string(), "stevenblack".to_string()),
+                ],
+                "dns-blocklist",
+            )
+            .unwrap();
+        assert_eq!(storage.ioc_domain_source_counts().unwrap(), (1, 2));
+        assert_eq!(
+            storage.ioc_domain_source("manual.example").as_deref(),
+            Some("ids_manual")
+        );
+        storage.remove_manual_ioc_domain("manual.example").unwrap();
+        assert_eq!(storage.ioc_domain_source_counts().unwrap(), (0, 2));
     }
 
     #[test]

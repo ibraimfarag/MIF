@@ -32,8 +32,8 @@ pub enum Source {
     IocHashes,
     IocDomains,
     Kev,
-    /// Local country CIDR lists: no network, but the same state model so GeoIP
-    /// freshness is as visible as the feeds'.
+    /// Country CIDR lists (GeoIP + country block), downloaded from
+    /// ipdeny's free country zones and written as `<CC>.cidr` files.
     LocalBlocklists,
 }
 
@@ -57,7 +57,7 @@ impl Source {
     /// Sources that need the network. The local one must keep reporting while
     /// the machine is offline.
     pub fn network(self) -> bool {
-        !matches!(self, Source::LocalBlocklists)
+        true
     }
 
     fn env_override(self) -> &'static str {
@@ -65,7 +65,7 @@ impl Source {
             Source::IocHashes => "MICS_IOC_FEED_URL",
             Source::IocDomains => "MICS_IOC_DOMAIN_FEED_URL",
             Source::Kev => "MICS_KEV_FEED_URL",
-            Source::LocalBlocklists => "",
+            Source::LocalBlocklists => "MICS_GEOIP_FEED_URL",
         }
     }
 
@@ -74,24 +74,44 @@ impl Source {
     /// produce a permanent, misleading failure.
     fn default_url(self) -> &'static str {
         match self {
-            // No key-free public sha256 feed survived the 2026 abuse.ch
-            // lockdown; the user supplies one (their own MISP, an enterprise
-            // mirror, or an abuse.ch Auth-Key URL).
-            Source::IocHashes => "",
+            // botvrij.eu's OSINT sha256 list: free, no key, no account
+            // (live-checked 2026-12-19, HTTP 200). It is small — tens of
+            // hashes from public threat reports, not a bulk malware
+            // database — so a user with their own MISP / enterprise mirror
+            // / abuse.ch Auth-Key feed overrides it in Settings, and
+            // setting the URL to `off` disables the source entirely.
+            Source::IocHashes => "https://www.botvrij.eu/data/ioclist.sha256",
             Source::IocDomains => "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
             Source::Kev => {
                 "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
             }
-            Source::LocalBlocklists => "",
+            // ipdeny's country zones: free, no key, commercial use
+            // allowed by its TOS (live-checked 2026-12-19: 242 entries,
+            // ~868 KB). One archive for every country instead of 240
+            // per-country requests.
+            Source::LocalBlocklists => {
+                "https://www.ipdeny.com/ipblocks/data/countries/all-zones.tar.gz"
+            }
         }
     }
 
     pub fn feed_url(self) -> String {
-        // The hash feed is user-configured (Settings → Intelligence) because no
-        // key-free public export exists any more; the env hook lives in
+        // The hash feed defaults to the key-free botvrij list; a
+        // user-configured URL (Settings → Intelligence) replaces it, and
+        // `off` disables it. The env hook lives in
         // `Settings::ioc_feed_url` so both paths agree.
         if self == Source::IocHashes {
-            return crate::settings::current().ioc_feed_url().trim().to_string();
+            let configured = crate::settings::current().ioc_feed_url();
+            let configured = configured.trim();
+            if configured.eq_ignore_ascii_case("off")
+                || configured.eq_ignore_ascii_case("none")
+            {
+                return String::new();
+            }
+            if !configured.is_empty() {
+                return configured.to_string();
+            }
+            return self.default_url().to_string();
         }
         let env = self.env_override();
         if !env.is_empty()
@@ -334,7 +354,7 @@ impl SyncManager {
             Source::IocHashes => self.run_ioc_hashes().await,
             Source::IocDomains => self.run_ioc_domains().await,
             Source::Kev => self.run_kev().await,
-            Source::LocalBlocklists => self.run_local_blocklists(),
+            Source::LocalBlocklists => self.run_local_blocklists().await,
         }
     }
 
@@ -376,13 +396,18 @@ impl SyncManager {
         let url = Source::IocHashes.feed_url();
         if url.is_empty() {
             return Outcome::not_configured(
-                "no hash feed configured — set one in Settings → Intelligence (abuse.ch needs an Auth-Key)",
+                "hash feed switched off in Settings → Intelligence",
             );
         }
-        let text = match self
-            .fetch_text_auth(&url, &crate::settings::current().ioc_feed_key())
-            .await
-        {
+        // The user's Auth-Key belongs to *their* feed: it is only sent
+        // when they configured the URL, never to the compiled-in default.
+        let configured = crate::settings::current().ioc_feed_url();
+        let auth_key = if configured.trim().is_empty() {
+            String::new()
+        } else {
+            crate::settings::current().ioc_feed_key()
+        };
+        let text = match self.fetch_text_auth(&url, &auth_key).await {
             Ok(t) => t,
             Err(e) => return Outcome::failed(format!("{e:#}")),
         };
@@ -466,22 +491,57 @@ impl SyncManager {
         }
     }
 
-    /// Country CIDR lists already on disk. Nothing is downloaded here: the
-    /// public country lists carry their own licence, so the engine reports what
-    /// is installed (and reloads the GeoIP table) instead of shipping one.
-    fn run_local_blocklists(&self) -> Outcome {
-        let dir = crate::ids::geoip::blocklist_dir();
-        let countries = crate::ids::geoip::installed_countries();
-        let ranges = crate::ids::geoip::refresh();
-        if countries.is_empty() {
-            return Outcome::not_configured(&format!(
-                "no country list in {} — GeoIP stays empty until one is added",
-                dir.display()
+    /// Country CIDR lists: download ipdeny's free country zones, write
+    /// them as `<CC>.cidr` in the data directory (the directory GeoIP
+    /// and the firewall country-block both read), keep ipdeny's
+    /// copyright notice beside them as its TOS asks, and reload the
+    /// GeoIP table. A failed or implausible archive keeps the lists
+    /// already on disk — GeoIP must never go empty because a feed did.
+    async fn run_local_blocklists(&self) -> Outcome {
+        let url = Source::LocalBlocklists.feed_url();
+        let bytes = match self.fetch_bytes_capped(&url, "GeoIP country lists", MAX_FEED_BYTES).await {
+            Ok(b) => b,
+            Err(e) => return Outcome::failed(format!("{e:#}")),
+        };
+        let zones = match feeds::parse_country_zones_tar_gz(&bytes) {
+            Ok(z) => z,
+            Err(e) => return Outcome::failed(format!("{e:#}")),
+        };
+        let total_ranges: usize = zones.iter().map(|(_, cidrs)| cidrs.len()).sum();
+        // Plausibility gate: the real archive carries ~240 countries and
+        // well over 100k ranges. A stub or error page that happened to
+        // parse must not replace a good install.
+        if zones.len() < 100 || total_ranges < 10_000 {
+            return Outcome::failed(format!(
+                "country-zone archive looks wrong ({} countries, {total_ranges} ranges) — keeping the lists on disk",
+                zones.len()
             ));
         }
+        let dir = crate::ids::geoip::blocklist_write_dir();
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            return Outcome::failed(format!("create {}: {e}", dir.display()));
+        }
+        for (cc, cidrs) in &zones {
+            let path = dir.join(format!("{cc}.cidr"));
+            let temp = dir.join(format!("{cc}.cidr.new"));
+            let body = cidrs.join("\n") + "\n";
+            if let Err(e) = std::fs::write(&temp, body)
+                .and_then(|()| std::fs::rename(&temp, &path))
+            {
+                return Outcome::failed(format!("write {}: {e}", path.display()));
+            }
+        }
+        // Attribution ipdeny's TOS asks to keep with the zone files.
+        let _ = std::fs::write(
+            dir.join("IPDENY-Copyrights.txt"),
+            "Country IP zone files from IPdeny.com (https://www.ipdeny.com),\n\
+             downloaded by MICS intel sync. Copyright (C) IPdeny.com project.\n\
+             Full notice: https://www.ipdeny.com/ipblocks/data/countries/Copyrights.txt\n",
+        );
+        let ranges = crate::ids::geoip::refresh();
         Outcome::ok(
-            "local",
-            format!("{} country lists, {ranges} ranges", countries.len()),
+            "ipdeny",
+            format!("{} country lists, {ranges} ranges", zones.len()),
             ranges as i64,
             0,
         )
@@ -524,6 +584,17 @@ impl SyncManager {
     /// re-encoding the fields a parser produced would verify a document nobody
     /// published.
     pub async fn fetch_bytes(&self, url: &str, what: &str) -> Result<Vec<u8>> {
+        // A manifest is kilobytes and its signature smaller; the archive is
+        // the only large thing this path fetches, and even it is bounded.
+        let cap = if what == "download" {
+            MAX_DOWNLOAD_BYTES
+        } else {
+            MAX_MANIFEST_BYTES
+        };
+        self.fetch_bytes_capped(url, what, cap).await
+    }
+
+    async fn fetch_bytes_capped(&self, url: &str, what: &str, cap: usize) -> Result<Vec<u8>> {
         crate::settings::check_url(what, url)?;
         let resp = self
             .client
@@ -534,13 +605,6 @@ impl SyncManager {
         if !resp.status().is_success() {
             bail!("{what} returned {}", resp.status());
         }
-        // A manifest is kilobytes and its signature smaller; the archive is
-        // the only large thing this path fetches, and even it is bounded.
-        let cap = if what == "download" {
-            MAX_DOWNLOAD_BYTES
-        } else {
-            MAX_MANIFEST_BYTES
-        };
         read_capped(resp, cap, what).await
     }
 

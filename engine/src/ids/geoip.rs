@@ -22,23 +22,56 @@ fn table() -> &'static RwLock<Vec<Range>> {
     TABLE.get_or_init(|| RwLock::new(load_ranges()))
 }
 
-/// Directory holding `<CC>.cidr` country lists. Beside the executable first
-/// (portable/installed layout), then the machine-wide data directory.
+/// Directory holding `<CC>.cidr` country lists: the machine-wide data
+/// directory's `blocklists/` — the same directory the firewall's
+/// country-block reads, and the one the intel sync writes the downloaded
+/// ipdeny country zones into. A legacy beside-the-executable
+/// `rules/blocklists/` is still read when the data directory has no
+/// lists yet, so an older install does not lose its GeoIP on upgrade.
 pub fn blocklist_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("MICS_BLOCKLIST_DIR")
+        && !dir.trim().is_empty()
+    {
+        return PathBuf::from(dir);
+    }
+    let data = crate::settings::Settings::base_dir().join("blocklists");
+    if has_cidr_lists(&data) {
+        return data;
+    }
     for base in [
         std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())),
-        std::env::var("MICS_RULES_DIR").ok().map(PathBuf::from),
         std::env::current_dir().ok(),
     ]
     .into_iter()
     .flatten()
     {
         let p = base.join("rules").join("blocklists");
-        if p.exists() {
+        if has_cidr_lists(&p) {
             return p;
         }
     }
+    data
+}
+
+/// Where the sync writes downloaded country lists (always the writable
+/// data directory, never beside the executable).
+pub fn blocklist_write_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("MICS_BLOCKLIST_DIR")
+        && !dir.trim().is_empty()
+    {
+        return PathBuf::from(dir);
+    }
     crate::settings::Settings::base_dir().join("blocklists")
+}
+
+fn has_cidr_lists(dir: &std::path::Path) -> bool {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries.flatten().any(|e| {
+                e.path().extension().map(|x| x == "cidr").unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
 }
 
 /// ISO country codes that have an installed list (file stem of `<CC>.cidr`).

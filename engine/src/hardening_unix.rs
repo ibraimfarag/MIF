@@ -20,6 +20,11 @@ pub struct HardeningAction {
     pub name_ar: String,
     pub explanation: String,
     pub applied: bool,
+    /// Same shape as Windows: unix actions are settings with snapshots,
+    /// so all of them are reversible.
+    pub reversible: bool,
+    pub last_applied_at: Option<i64>,
+    pub last_result: Option<String>,
 }
 
 /// This OS's fixes, from the closed table. `applied` is the recorded
@@ -39,6 +44,15 @@ pub fn list_actions() -> Vec<HardeningAction> {
             applied: storage
                 .as_ref()
                 .is_some_and(|storage| storage.hardening_applied(action.id)),
+            reversible: true,
+            last_applied_at: storage
+                .as_ref()
+                .and_then(|storage| storage.hardening_state(action.id))
+                .and_then(|s| s.1),
+            last_result: storage
+                .as_ref()
+                .and_then(|storage| storage.hardening_state(action.id))
+                .and_then(|s| s.2),
         })
         .collect()
 }
@@ -55,7 +69,7 @@ pub async fn apply(action_id: &str) -> Result<String> {
     let stored = serde_json::to_string(&snapshot).context("serialize hardening snapshot")?;
     let storage = Storage::open()?;
     storage.save_hardening_snapshot(action_id, &stored)?;
-    storage.mark_hardening_applied(action_id, true)?;
+    storage.mark_hardening_applied(action_id, true, Some("applied"))?;
     Ok(stored)
 }
 
@@ -69,6 +83,6 @@ pub async fn rollback(action_id: &str) -> Result<()> {
     let snapshot: unix_hardening::HardeningSnapshot =
         serde_json::from_str(&stored).context("stored hardening snapshot is not readable")?;
     unix_hardening::rollback_via_helper(action_id, snapshot)?;
-    storage.mark_hardening_applied(action_id, false)?;
+    storage.mark_hardening_applied(action_id, false, Some("rolled back"))?;
     Ok(())
 }

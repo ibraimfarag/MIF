@@ -73,11 +73,23 @@ pub fn write_hosts_now(content: &str) -> Result<()> {
 pub struct IdsStatus {
     pub blocked_domains: Vec<String>,
     pub hosts_managed: bool,
+    /// Domains in the managed hosts section: the only ones actually
+    /// DNS-applied on this machine.
+    pub dns_applied_count: usize,
+    /// Of those, how many the user blocked by hand (`ids_manual`).
+    pub manual_count: usize,
+    /// Domains the intel feeds taught the scanner. Known ≠ applied:
+    /// they are *not* written into the hosts file (76k lines would
+    /// slow every lookup on the machine), so this count is labelled
+    /// separately from the DNS-applied one.
+    pub intel_domain_count: u64,
+    /// Of the DNS-applied domains, how many also came from intel.
+    pub intel_dns_applied_count: usize,
 }
 
 pub fn status() -> Result<IdsStatus> {
     let content = std::fs::read_to_string(hosts_path()).unwrap_or_default();
-    let blocked = managed_section(&content)
+    let blocked: Vec<String> = managed_section(&content)
         .lines()
         .filter_map(|l| {
             let mut parts = l.split_whitespace();
@@ -87,9 +99,35 @@ pub fn status() -> Result<IdsStatus> {
             }
         })
         .collect();
+    let storage = Storage::open().ok();
+    let intel_domain_count = storage
+        .as_ref()
+        .and_then(|s| s.ioc_domain_source_counts().ok())
+        .map(|(_, intel)| intel)
+        .unwrap_or(0);
+    let mut manual_count = 0usize;
+    let mut intel_dns_applied_count = 0usize;
+    if let Some(storage) = storage.as_ref() {
+        for domain in &blocked {
+            match storage.ioc_domain_source(domain).as_deref() {
+                Some("ids_manual") => manual_count += 1,
+                Some(_) => intel_dns_applied_count += 1,
+                // In hosts but not in the database (imported before the
+                // source was recorded, or hand-edited): it was applied
+                // by a person, so it counts as manual.
+                None => manual_count += 1,
+            }
+        }
+    } else {
+        manual_count = blocked.len();
+    }
     Ok(IdsStatus {
+        dns_applied_count: blocked.len(),
         blocked_domains: blocked,
         hosts_managed: content.contains(MARK_BEGIN),
+        manual_count,
+        intel_domain_count,
+        intel_dns_applied_count,
     })
 }
 
@@ -198,6 +236,9 @@ pub fn remove_domain(domain: &str) -> Result<()> {
         .collect::<Vec<_>>()
         .join("\n");
     rewrite_hosts(&content, &new_section)?;
+    if let Ok(storage) = Storage::open() {
+        let _ = storage.remove_manual_ioc_domain(&domain.trim().to_lowercase());
+    }
     Ok(())
 }
 

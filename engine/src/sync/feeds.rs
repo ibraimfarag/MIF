@@ -92,8 +92,15 @@ pub fn parse_hash_feed(text: &str) -> Vec<String> {
             }
             continue;
         }
-        // `hash;tags` keeps the hash in the first field.
-        let head = line.split(';').next().unwrap_or(line);
+        // `hash;tags` and botvrij's `hash # comment` both keep the hash
+        // in the first field.
+        let head = line
+            .split([';', '#'])
+            .next()
+            .unwrap_or(line)
+            .split_whitespace()
+            .next()
+            .unwrap_or(line);
         if let Some(h) = clean_hash(head) {
             out.push(h);
         }
@@ -142,3 +149,86 @@ pub fn parse_kev_catalog(json: &serde_json::Value) -> (String, Vec<KevRow>) {
 }
 
 
+
+/// ipdeny country zones (`all-zones.tar.gz`): one `<cc>.zone` file per
+/// country, each line an IPv4 CIDR. Returns `(CC, cidrs)` pairs with the
+/// country code uppercased, keeping only lines that parse as CIDRs.
+///
+/// The tar walk is hand-rolled ustar on purpose: the archive shape is
+/// fixed, every name is validated against `<cc>.zone` before anything is
+/// trusted, and a general tar dependency would be a bigger surface than
+/// the 512-byte header walk below. Anything unexpected — a bad gzip, a
+/// truncated entry, a path that is not a country zone — is skipped or
+/// refused, never written to disk by this parser.
+pub fn parse_country_zones_tar_gz(bytes: &[u8]) -> anyhow::Result<Vec<(String, Vec<String>)>> {
+    use std::io::Read;
+    let mut raw = Vec::new();
+    flate2::read::GzDecoder::new(bytes)
+        .take(64 * 1024 * 1024)
+        .read_to_end(&mut raw)
+        .map_err(|e| anyhow::anyhow!("country-zone archive is not valid gzip: {e}"))?;
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut offset = 0usize;
+    while offset + 512 <= raw.len() {
+        let header = &raw[offset..offset + 512];
+        if header.iter().all(|b| *b == 0) {
+            break; // end-of-archive marker
+        }
+        let name = tar_field(&header[0..100]);
+        let prefix = tar_field(&header[345..500]);
+        let path = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let size = tar_octal(&header[124..136])
+            .ok_or_else(|| anyhow::anyhow!("country-zone archive has a bad entry size"))?;
+        let typeflag = header[156];
+        offset += 512;
+        if offset + size > raw.len() {
+            anyhow::bail!("country-zone archive is truncated at {path}");
+        }
+        let body = &raw[offset..offset + size];
+        offset += size.div_ceil(512) * 512;
+        // Regular files only, named exactly `<cc>.zone` (optionally
+        // `./`-prefixed, as ipdeny ships them). No directories, no
+        // links, no traversal — the name decides the output file.
+        if typeflag != b'0' && typeflag != 0 {
+            continue;
+        }
+        let file = path.rsplit('/').next().unwrap_or_default();
+        let Some(cc) = file.strip_suffix(".zone") else {
+            continue;
+        };
+        if cc.len() != 2 || !cc.bytes().all(|b| b.is_ascii_lowercase()) {
+            continue;
+        }
+        let text = String::from_utf8_lossy(body);
+        let cidrs: Vec<String> = text
+            .lines()
+            .filter_map(crate::ids::geoip::parse_cidr_line)
+            .map(|(_, _, cidr)| cidr)
+            .collect();
+        if !cidrs.is_empty() {
+            out.push((cc.to_uppercase(), cidrs));
+        }
+    }
+    if out.is_empty() {
+        anyhow::bail!("country-zone archive contained no country lists");
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
+}
+
+fn tar_field(field: &[u8]) -> String {
+    let end = field.iter().position(|b| *b == 0).unwrap_or(field.len());
+    String::from_utf8_lossy(&field[..end]).trim().to_string()
+}
+
+fn tar_octal(field: &[u8]) -> Option<usize> {
+    let text = tar_field(field);
+    if text.is_empty() {
+        return Some(0);
+    }
+    usize::from_str_radix(text.trim(), 8).ok()
+}

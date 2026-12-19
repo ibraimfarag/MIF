@@ -9,7 +9,7 @@
 > anything discovered into "Known issues", and keep "Next up" accurate. Never
 > rewrite history — append.
 >
-> Last updated: 2026-12-19 (macOS no-subscription install D-078; first-run language + guided tour + Report Bug D-077; Auto Performance D-076; see DECISIONS) · **the documents were audited against the code on 2026-11-07 and then
+> Last updated: 2026-12-19 (certificate transition pins + key-free intel defaults + honest run/count states D-079; macOS no-subscription install D-078; first-run language + guided tour + Report Bug D-077; Auto Performance D-076; see DECISIONS) · **the documents were audited against the code on 2026-11-07 and then
 > re-planned around a hard constraint the project had not written down: it is
 > open source with no budget, so nothing can be bought** — no certificate, no tool,
 > no service. Two consequences. *(a)* **The documents were wrong in places, and are

@@ -4503,3 +4503,55 @@ uid record and pf anchor reference. Never remove quarantine, disable
 Gatekeeper, or instruct a bypass. This is not Developer ID signing or
 notarization and does not make the build trusted; Gatekeeper still
 warns once and real-Mac verification remains outstanding.
+
+## D-079 - Certificate transition pins, key-free intel defaults, honest run/count states (2026-12-19)
+
+**Context.** The published feed (v0.1.2 `update.json.sig`, verified live
+2026-12-19) is signed by thumbprint `C44BBE30...F4937461`; the staged
+v0.2.0 manifest/setup in `dist/` by `906FC8A0...B13A577DB7`. Each copy
+pinned only its own certificate (D-051), so the first release signed
+with the new certificate would be refused by every installed copy, and
+an unsigned development build still fell back to the release *name*.
+Separately: the hash intel source had no default (abuse.ch needs an
+Auth-Key), GeoIP country lists were never downloaded, an invalid NVD
+API key answers `404 Invalid apiKey.` and read as a dead endpoint, the
+Defender quick scan counted as a setting "to fix" forever, guard live
+events rendered empty rows stamped 02:00, and IDS counts mixed manual
+hosts-applied domains with intel-known ones.
+
+**Decision.**
+
+1. **Transition trust is thumbprints, both of them.** `update_pin`
+   trusts this copy's own certificate plus the two transition
+   thumbprints above (`TRANSITION_THUMBPRINTS`); the environment hook
+   still pins exactly one. There is no name-only fallback while a
+   thumbprint pin exists — a same-name third certificate is refused,
+   with a stable `[update-signer-untrusted]` token the UI maps to a
+   friendly localised sentence. Remove the old thumbprint once no
+   supported install can still be signed by it. Note the limit: an
+   already-installed old copy cannot learn the new pin, so its first
+   crossing is a manual download — the friendly error says exactly
+   that.
+2. **Key-free intel defaults.** Hashes default to botvrij.eu's OSINT
+   sha256 list (free, no key; small — tens of hashes — and overridable,
+   `off` disables; the user's Auth-Key is never sent to the default).
+   GeoIP downloads ipdeny's free country zones (`all-zones.tar.gz`,
+   commercial use allowed by its TOS, copyright notice kept beside the
+   lists) into the data directory's `blocklists/`, the one directory
+   GeoIP and the firewall country-block both read. Both destinations
+   join THREAT-MODEL B6.
+3. **NVD 404 is a key problem until proven otherwise.** On 404 with a
+   configured key the lookup retries once without it; the `message`
+   header is surfaced; the CVE cache is fresh for 7 days, stale rows
+   are served (flagged cache) when live fails, and a cache-served scan
+   reports the source OK with the failure named in the detail.
+4. **Runs are not settings.** Hardening actions carry
+   `reversible`/`last_applied_at`/`last_result`, persisted and read
+   back. The Defender quick scan shows its last run, offers Run again,
+   has no rollback, and is excluded from the applied/to-fix counts.
+5. **One event envelope, filtered.** Guard events are `{type, data}`
+   on both transports; the Guard screen unwraps and filters to guard
+   types, so job/activate pushes no longer render as empty 02:00 rows.
+6. **IDS counts say which is which.** `ids.status` reports manual
+   DNS-applied, intel-known and intel DNS-applied counts separately;
+   intel domains are known to the scanner, not written into hosts.

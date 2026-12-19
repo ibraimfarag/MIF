@@ -41,6 +41,8 @@ reqwest = { version = "0.12", features = ["rustls-tls", "json"] }
 chrono = { version = "0.4", features = ["serde"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 walkdir = "2"
+# GeoIP country-zone archive (ipdeny all-zones.tar.gz) decompression.
+flate2 = "1.1"
 getrandom = "0.3"
 
 # Windows-only crates. Scoped to cfg(windows) so a macOS/Linux build does

@@ -180,6 +180,8 @@ TLS-inspecting proxy will break feeds, by design: no corporate CA is trusted).
 |---|---|---|
 | `raw.githubusercontent.com` (StevenBlack hosts) | a GET, nothing machine-specific | intel sync, when that source is configured |
 | `cisa.gov` KEV feed | a GET | intel sync |
+| `www.botvrij.eu` OSINT sha256 list | a GET, nothing machine-specific | intel sync (default hash feed, D-079; user feed/`off` replaces it) |
+| `www.ipdeny.com` country zones | a GET, nothing machine-specific | intel sync (GeoIP country lists, D-079) |
 | `services.nvd.nist.gov` | installed product identifiers (CPE/keyword query), key optional | vulnerability scan |
 | `dns.google`, `1.1.1.1` | a HEAD/GET probe with no payload | the "online?" check, cached 30 s (`sync/mod.rs::online`) |
 | `github.com/ibraimfarag/MIF/releases/…` (the channel's own release) | a GET for `update.json`, one for `update.json.sig` beside it, and only if it names a newer version that one, for the zip | **`update.check` — the user's *Check now*, never a timer** (D-046; the manifest's signature is D-047) |

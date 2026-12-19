@@ -15,11 +15,38 @@ pub struct HardeningAction {
     pub name_ar: String,
     pub explanation: String,
     pub applied: bool,
+    /// A setting that can be rolled back from its snapshot. A run-once
+    /// action (the Defender quick scan) is not reversible: it has a
+    /// last run, not a state to restore, and the UI must not offer
+    /// rollback — or count it as a setting still "to fix" — for it.
+    pub reversible: bool,
+    /// When this action last took effect / last ran (unix seconds).
+    pub last_applied_at: Option<i64>,
+    /// How the latest apply/run ended (`applied`, `started`,
+    /// `rolled back`, `failed: …`).
+    pub last_result: Option<String>,
 }
 
-/// All supported fixes, with live current-state detection.
+/// The one action that is a run, not a setting.
+pub const RUN_ONCE_ACTION: &str = "defender_scan_quick";
+
+pub fn is_reversible(action_id: &str) -> bool {
+    action_id != RUN_ONCE_ACTION
+}
+
+/// All supported fixes, with live current-state detection for the
+/// settings, and the recorded last run for the run-once scan — whose
+/// `applied` was hardcoded `false`, so it counted as "to fix" forever
+/// and a completed run was never shown. The recorded state was being
+/// written on every apply and never read back; this is the read.
 pub fn list_actions() -> Vec<HardeningAction> {
-    vec![
+    let storage = Storage::open().ok();
+    let recorded = |id: &str| {
+        storage
+            .as_ref()
+            .and_then(|storage| storage.hardening_state(id))
+    };
+    let actions = vec![
         HardeningAction {
             id: "pua_protection".into(),
             name: "Enable Defender PUA protection".into(),
@@ -28,6 +55,9 @@ pub fn list_actions() -> Vec<HardeningAction> {
                 .into(),
             applied: crate::platform::collectors()
                 .pua_enabled(),
+            reversible: true,
+            last_applied_at: recorded("pua_protection").and_then(|s| s.1),
+            last_result: recorded("pua_protection").and_then(|s| s.2),
         },
         HardeningAction {
             id: "smbv1_off".into(),
@@ -37,6 +67,9 @@ pub fn list_actions() -> Vec<HardeningAction> {
                 .into(),
             applied: !crate::platform::collectors()
                 .smbv1_enabled(),
+            reversible: true,
+            last_applied_at: recorded("smbv1_off").and_then(|s| s.1),
+            last_result: recorded("smbv1_off").and_then(|s| s.2),
         },
         HardeningAction {
             id: "rdp_off".into(),
@@ -46,6 +79,9 @@ pub fn list_actions() -> Vec<HardeningAction> {
                 .into(),
             applied: crate::platform::collectors()
                 .rdp_disabled(),
+            reversible: true,
+            last_applied_at: recorded("rdp_off").and_then(|s| s.1),
+            last_result: recorded("rdp_off").and_then(|s| s.2),
         },
         HardeningAction {
             id: "uac_on".into(),
@@ -55,15 +91,22 @@ pub fn list_actions() -> Vec<HardeningAction> {
                 .into(),
             applied: crate::platform::collectors()
                 .uac_enabled(),
+            reversible: true,
+            last_applied_at: recorded("uac_on").and_then(|s| s.1),
+            last_result: recorded("uac_on").and_then(|s| s.2),
         },
         HardeningAction {
             id: "defender_scan_quick".into(),
             name: "Trigger a Defender quick scan".into(),
             name_ar: "تشغيل فحص سريع بديفندر".into(),
             explanation: "Orchestrates Windows Defender's own engine (MpCmdRun).".into(),
-            applied: false,
+            applied: recorded(RUN_ONCE_ACTION).map(|s| s.0).unwrap_or(false),
+            reversible: false,
+            last_applied_at: recorded(RUN_ONCE_ACTION).and_then(|s| s.1),
+            last_result: recorded(RUN_ONCE_ACTION).and_then(|s| s.2),
         },
-    ]
+    ];
+    actions
 }
 
 /// Runs PowerShell with a hard deadline.
@@ -170,7 +213,9 @@ pub async fn apply(action_id: &str) -> Result<String> {
         )
     })?;
     let storage = Storage::open()?;
-    storage.save_hardening_snapshot(action_id, &snap)?;
+    if is_reversible(action_id) {
+        storage.save_hardening_snapshot(action_id, &snap)?;
+    }
 
     let (cmd, needs_admin) = command_for(action_id)?;
 
@@ -190,15 +235,26 @@ pub async fn apply(action_id: &str) -> Result<String> {
             .map_err(|e| anyhow::anyhow!("{e}\n{}", permission_hint(action_id)))
     };
     match result {
-        Ok(()) if action_id == "defender_scan_quick" || applied_state(action_id) => {
-            storage.mark_hardening_applied(action_id, true)?;
+        Ok(()) if action_id == RUN_ONCE_ACTION || applied_state(action_id) => {
+            // The scan is *started* (MpCmdRun runs on its own clock);
+            // recording "started" with the time is the honest result.
+            let result = if action_id == RUN_ONCE_ACTION {
+                "started"
+            } else {
+                "applied"
+            };
+            storage.mark_hardening_applied(action_id, true, Some(result))?;
             Ok(snap)
         }
         // Exiting 0 is not proof: a policy override, tamper protection or
         // another security product can put the old value straight back. Say so
         // instead of reporting a fix that a re-scan would contradict.
         Ok(()) => {
-            storage.mark_hardening_applied(action_id, false)?;
+            storage.mark_hardening_applied(
+                action_id,
+                false,
+                Some("failed: Windows still reports this setting as unchanged"),
+            )?;
             let reason = if action_id == "pua_protection" {
                 "Defender's tamper protection reverts changes to its own preferences, and a \
                  Group Policy value outranks anything MI CS writes — change it in Windows \
@@ -214,7 +270,11 @@ pub async fn apply(action_id: &str) -> Result<String> {
             )
         }
         Err(e) => {
-            storage.mark_hardening_applied(action_id, false)?;
+            let _ = storage.mark_hardening_applied(
+                action_id,
+                false,
+                Some(&format!("failed: {e}")),
+            );
             Err(e)
         }
     }
@@ -341,6 +401,11 @@ pub(crate) fn snapshot_current(action_id: &str) -> Result<String> {
 }
 
 pub async fn rollback(action_id: &str) -> Result<()> {
+    if !is_reversible(action_id) {
+        anyhow::bail!(
+            "{action_id} is a run, not a setting — there is nothing to roll back; run it again instead"
+        );
+    }
     let storage = Storage::open()?;
     let snap = storage
         .latest_hardening_snapshot(action_id)?
@@ -355,7 +420,7 @@ pub async fn rollback(action_id: &str) -> Result<()> {
             snapshot: snap.clone(),
         })?;
     }
-    storage.mark_hardening_applied(action_id, false)?;
+    storage.mark_hardening_applied(action_id, false, Some("rolled back"))?;
     Ok(())
 }
 

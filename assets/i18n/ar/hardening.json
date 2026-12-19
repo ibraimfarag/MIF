@@ -1,5 +1,5 @@
 {
-  "hardening.intro": "إصلاحات بضغطة واحدة. كل تغيير يأخذ لقطة قبله ويمكن التراجع عنه. الإصلاحات الإدارية تفتح نافذة UAC.",
+  "hardening.intro": "إصلاحات بضغطة واحدة. الإعدادات تأخذ لقطة قبلها ويمكن التراجع عنها؛ أما فحص ديفندر السريع فهو تشغيل يُعرض مع وقت آخر تشغيل. الإصلاحات الإدارية تفتح نافذة UAC.",
   "hardening.rollback": "تراجع",
   "hardening.applied": "✓ تم تطبيق {name}",
   "hardening.rolledBack": "↩ تم التراجع عن {name}",
@@ -9,5 +9,9 @@
   "hardening.statApplied": "مُطبَّقة",
   "hardening.statToFix": "تحتاج إصلاحًا",
   "hardening.statTotal": "الإجمالي",
-  "hardening.appliedWord": "مُطبَّقة"
+  "hardening.appliedWord": "مُطبَّقة",
+  "hardening.run": "تشغيل",
+  "hardening.runAgain": "تشغيل مرة أخرى",
+  "hardening.neverRun": "لم يُشغَّل من MICS بعد",
+  "hardening.lastRun": "آخر تشغيل {time} — {result}"
 }

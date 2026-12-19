@@ -208,12 +208,36 @@ unsafe fn thumbprint_of(cert: *const CERT_CONTEXT) -> Option<String> {
 /// hash of the certificate's own bytes, so a CA that failed identity validation
 /// cannot produce it. `Name` is what is left for a build that carries no signature
 /// of its own — a `cargo build`, where the release CN is the only contract there is.
+/// Certificates trusted across the signing-certificate transition, by
+/// thumbprint only (never by name): the certificate that signed the
+/// published release feed (v0.1.2 `update.json.sig`, verified live
+/// 2026-12-19) and the certificate that signed the staged v0.2.0
+/// manifest and setup in `dist/`. A copy signed by either one must
+/// accept an update signed by the other, or the first release signed
+/// with the new certificate is refused by every installed copy that
+/// pins the old one — and vice versa. This list is the *only* widening:
+/// a same-name certificate from anybody else is still refused, and the
+/// environment hook still pins exactly one thumbprint. Remove the old
+/// entry once no supported install can still be signed by it.
+pub const TRANSITION_THUMBPRINTS: [&str; 2] = [
+    // Published feed signer (v0.1.2), CN=MI CS Code Signing.
+    "c44bbe30aebca17c50bde031276164b1f4937461",
+    // Staged v0.2.0 manifest/setup signer, CN=MI CS Code Signing.
+    "906fc8a0cec2916715d8e578eb8e31b13a577db7",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pin {
     /// The SHA-1 thumbprint of the one certificate this copy signs and accepts,
     /// lowercase hex.
     Thumbprint(String),
+    /// Several thumbprints, any one of which may sign: this copy's own
+    /// certificate plus [`TRANSITION_THUMBPRINTS`] during a certificate
+    /// rotation. Still thumbprints only — the name decides nothing.
+    Thumbprints(Vec<String>),
     /// The subject common name of a development release, [`EXPECTED_SIGNER_CN`].
+    /// Kept for explicit callers/tests; `update_pin` no longer falls back
+    /// to it now that compiled-in thumbprint pins always exist.
     Name(&'static str),
 }
 
@@ -226,6 +250,9 @@ impl Pin {
     pub fn accepts(&self, name: Option<&str>, thumbprint: Option<&str>) -> bool {
         match self {
             Pin::Thumbprint(pinned) => thumbprint.is_some_and(|got| got.eq_ignore_ascii_case(pinned)),
+            Pin::Thumbprints(pinned) => thumbprint.is_some_and(|got| {
+                pinned.iter().any(|p| got.eq_ignore_ascii_case(p))
+            }),
             Pin::Name(cn) => name.is_some_and(|got| got.eq_ignore_ascii_case(cn)),
         }
     }
@@ -235,6 +262,9 @@ impl Pin {
     pub fn describe(&self) -> String {
         match self {
             Pin::Thumbprint(pinned) => format!("the certificate with thumbprint {pinned}"),
+            Pin::Thumbprints(pinned) => {
+                format!("one of the certificates with thumbprints {}", pinned.join(", "))
+            }
             Pin::Name(cn) => format!("\"{cn}\""),
         }
     }
@@ -247,10 +277,26 @@ impl Pin {
 /// one function, so the manifest's signature, the payload's binaries and the
 /// package self-check cannot drift into accepting different certificates.
 pub fn update_pin() -> Result<Pin> {
-    Ok(match pinned_update_thumbprint()? {
-        Some(thumbprint) => Pin::Thumbprint(thumbprint),
-        None => Pin::Name(EXPECTED_SIGNER_CN),
-    })
+    // The environment hook is a probe's exact pin: one thumbprint, no
+    // transition list, so a test can still prove a refusal.
+    if std::env::var_os(ENV_UPDATE_SIGNER_THUMBPRINT).is_some() {
+        return Ok(match pinned_update_thumbprint()? {
+            Some(thumbprint) => Pin::Thumbprint(thumbprint),
+            None => Pin::Name(EXPECTED_SIGNER_CN),
+        });
+    }
+    // Otherwise: this copy's own certificate (when it carries one) plus
+    // the transition certificates. An unsigned development build still
+    // pins thumbprints — falling back to the release *name* would accept
+    // a same-name certificate from anybody, which is exactly the hole
+    // the pin exists to close.
+    let mut pinned: Vec<String> = TRANSITION_THUMBPRINTS.iter().map(|t| t.to_string()).collect();
+    if let Some(own) = pinned_update_thumbprint()?
+        && !pinned.iter().any(|p| p.eq_ignore_ascii_case(&own))
+    {
+        pinned.push(own);
+    }
+    Ok(Pin::Thumbprints(pinned))
 }
 
 /// The thumbprint the update path's signers must carry, or `None` when this engine
@@ -397,14 +443,14 @@ pub fn require_signed_by_pin(path: &std::path::Path, pin: &Pin) -> Result<()> {
     }
     let ours = embedded_signer_name(path).unwrap_or(name.clone());
     bail!(
-        "{} is signed by {ours:?}{}, and this {} pins {} - refusing to use it",
+        "[update-signer-untrusted] {} is signed by {ours:?}{}, and this {} pins {} - refusing to use it",
         path.display(),
         thumbprint
             .as_deref()
             .map(|t| format!(" (thumbprint {t})"))
             .unwrap_or_default(),
         match pin {
-            Pin::Thumbprint(_) => "engine",
+            Pin::Thumbprint(_) | Pin::Thumbprints(_) => "engine",
             Pin::Name(_) => "build",
         },
         pin.describe()
@@ -799,19 +845,40 @@ mod tests {
     }
 
     #[test]
-    fn a_build_with_no_signature_of_its_own_falls_back_to_the_release_name() {
-        // `cargo test` runs an unsigned test binary under the environment hook's
-        // default, so this is exactly the development case: the pin is the CN, not
-        // a thumbprint, and it is the *fallback* rather than the contract
-        // (decision (c), D-016).
-        if std::env::var_os(ENV_UPDATE_SIGNER_THUMBPRINT).is_some() {
-            eprintln!("the environment pins a thumbprint - the fallback is not what runs");
-            return;
-        }
-        assert_eq!(
-            update_pin().expect("build the pin"),
-            Pin::Name(EXPECTED_SIGNER_CN)
+    fn the_transition_pin_trusts_both_certificates_by_thumbprint_only() {
+        // Certificate rotation: the published feed's signer and the staged
+        // release's signer are both trusted, by thumbprint. A same-name
+        // certificate that is neither is refused even though its CN is
+        // exactly the release name — no weakening to name-only while a
+        // thumbprint pin exists.
+        let pin = Pin::Thumbprints(
+            TRANSITION_THUMBPRINTS.iter().map(|t| t.to_string()).collect(),
         );
+        for thumbprint in TRANSITION_THUMBPRINTS {
+            assert!(
+                pin.accepts(Some(EXPECTED_SIGNER_CN), Some(thumbprint)),
+                "{thumbprint} is a transition certificate"
+            );
+            assert!(
+                pin.accepts(None, Some(&thumbprint.to_uppercase())),
+                "case does not matter, the thumbprint does"
+            );
+        }
+        assert!(
+            !pin.accepts(Some(EXPECTED_SIGNER_CN), Some(&"e".repeat(40))),
+            "the right name with a third thumbprint is not trusted"
+        );
+        assert!(!pin.accepts(Some(EXPECTED_SIGNER_CN), None));
+        // And the pin `update_pin` builds without the environment hook is
+        // a thumbprint pin that contains both transition certificates,
+        // even for this unsigned test binary.
+        if std::env::var_os(ENV_UPDATE_SIGNER_THUMBPRINT).is_none() {
+            let built = update_pin().expect("build the pin");
+            for thumbprint in TRANSITION_THUMBPRINTS {
+                assert!(built.accepts(None, Some(thumbprint)), "{thumbprint}");
+            }
+            assert!(!built.accepts(Some(EXPECTED_SIGNER_CN), Some(&"e".repeat(40))));
+        }
     }
 
     #[test]

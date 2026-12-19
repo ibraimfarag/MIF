@@ -130,7 +130,9 @@ impl Storage {
              );
              CREATE TABLE IF NOT EXISTS hardening_state (
                 action_id TEXT PRIMARY KEY,
-                applied INTEGER
+                applied INTEGER,
+                last_applied_at INTEGER,
+                last_result TEXT
              );
              CREATE TABLE IF NOT EXISTS noise (
                 category TEXT PRIMARY KEY,
@@ -186,6 +188,10 @@ impl Storage {
         ] {
             ensure_column(&conn, "sync_state", column, decl)?;
         }
+        // Hardening actions that are runs, not settings (the Defender
+        // quick scan), need their last run remembered, not just a flag.
+        ensure_column(&conn, "hardening_state", "last_applied_at", "INTEGER")?;
+        ensure_column(&conn, "hardening_state", "last_result", "TEXT")?;
         Ok(Self { conn: Mutex::new(conn) })
     }
 
@@ -205,14 +211,20 @@ impl Storage {
         Ok(())
     }
 
-    /// Cached CVEs matched to a software name (offline view).
-    pub fn cached_cves_for(&self, software: &str) -> Result<Vec<CachedCve>> {
+    /// Cached CVEs matched to a software name. Fresh means fetched in
+    /// the last 7 days; `include_stale` also returns older rows, for
+    /// serving *something* when a live NVD lookup just failed. Without
+    /// the age bound the cache never refreshed and "NVD status" froze
+    /// at whatever the first scan happened to fetch.
+    pub fn cached_cves_for(&self, software: &str, include_stale: bool) -> Result<Vec<CachedCve>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT cve_id, cvss, description, published FROM cve_cache
-             WHERE matched_software = ?1 ORDER BY cvss DESC",
+             WHERE matched_software = ?1
+               AND (?2 OR fetched_at >= strftime('%s','now') - 7 * 86400)
+             ORDER BY cvss DESC",
         )?;
-        let rows = stmt.query_map([software], |r| {
+        let rows = stmt.query_map(rusqlite::params![software, include_stale as i64], |r| {
             Ok(CachedCve {
                 cve_id: r.get(0)?,
                 cvss: r.get(1)?,
@@ -476,6 +488,47 @@ impl Storage {
         Ok(conn.query_row("SELECT COUNT(*) FROM ioc_domains", [], |r| r.get(0))?)
     }
 
+    /// `(manual, intel)` domain counts: what the user blocked by hand
+    /// (`ids_manual`, written into the hosts file) versus what the intel
+    /// feeds taught the scanner (known, but not DNS-applied unless the
+    /// user also blocks them). The IDS screen shows both, labelled.
+    pub fn ioc_domain_source_counts(&self) -> Result<(u64, u64)> {
+        let conn = self.conn.lock().unwrap();
+        let manual: u64 = conn.query_row(
+            "SELECT COUNT(*) FROM ioc_domains WHERE source = 'ids_manual'",
+            [],
+            |r| r.get(0),
+        )?;
+        let intel: u64 = conn.query_row(
+            "SELECT COUNT(*) FROM ioc_domains WHERE source != 'ids_manual'",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok((manual, intel))
+    }
+
+    /// Which source taught us this domain, if any.
+    pub fn ioc_domain_source(&self, domain: &str) -> Option<String> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT source FROM ioc_domains WHERE domain = ?1",
+            [domain],
+            |r| r.get(0),
+        )
+        .ok()
+    }
+
+    /// Forgets a manually blocked domain (the hosts entry is removed by
+    /// the caller); intel rows for the same name are left alone.
+    pub fn remove_manual_ioc_domain(&self, domain: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM ioc_domains WHERE domain = ?1 AND source = 'ids_manual'",
+            [domain],
+        )?;
+        Ok(())
+    }
+
     // ---- CISA KEV catalog ----
 
     /// Replaces the catalog. The feed is authoritative and small (a few
@@ -714,25 +767,58 @@ impl Storage {
         Ok(())
     }
 
-    pub fn mark_hardening_applied(&self, action_id: &str, applied: bool) -> Result<()> {
+    /// Records an apply/run outcome. `last_applied_at` moves only on a
+    /// successful apply/run — a failed attempt or a rollback must not
+    /// rewrite when the action last actually took effect — while
+    /// `last_result` always says how the latest attempt ended.
+    pub fn mark_hardening_applied(
+        &self,
+        action_id: &str,
+        applied: bool,
+        result: Option<&str>,
+    ) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO hardening_state VALUES (?1,?2)
-             ON CONFLICT(action_id) DO UPDATE SET applied = ?2",
-            rusqlite::params![action_id, applied as i64],
+            "INSERT INTO hardening_state (action_id, applied, last_applied_at, last_result)
+             VALUES (?1, ?2, CASE WHEN ?2 THEN strftime('%s','now') END, ?3)
+             ON CONFLICT(action_id) DO UPDATE SET
+               applied = ?2,
+               last_applied_at = CASE WHEN ?2 THEN strftime('%s','now')
+                                      ELSE hardening_state.last_applied_at END,
+               last_result = ?3",
+            rusqlite::params![action_id, applied as i64, result],
         )?;
         Ok(())
     }
 
     pub fn hardening_applied(&self, action_id: &str) -> bool {
+        self.hardening_state(action_id)
+            .map(|(applied, _, _)| applied)
+            .unwrap_or(false)
+    }
+
+    /// `(applied, last_applied_at, last_result)` for one action, if it
+    /// has ever been applied or run. This is the read half the Windows
+    /// list was missing: state was written on every apply and never
+    /// read back, so a run-once action looked forever unapplied.
+    pub fn hardening_state(
+        &self,
+        action_id: &str,
+    ) -> Option<(bool, Option<i64>, Option<String>)> {
         let conn = self.conn.lock().unwrap();
         conn.query_row(
-            "SELECT applied FROM hardening_state WHERE action_id=?1",
+            "SELECT applied, last_applied_at, last_result
+             FROM hardening_state WHERE action_id=?1",
             [action_id],
-            |r| r.get::<_, i64>(0),
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)? != 0,
+                    r.get::<_, Option<i64>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            },
         )
-        .map(|applied| applied != 0)
-        .unwrap_or(false)
+        .ok()
     }
 
     pub fn latest_hardening_snapshot(&self, action_id: &str) -> Result<Option<String>> {
