@@ -1,20 +1,20 @@
-# Privacy policy — MI CS
+# Privacy policy — MICS — Machine Intel Cyber Security
 
-**Effective 2026-11-07 · version 1 · applies to every build of MI CS**: the portable
+**Effective 2026-12-19 · version 2 · applies to every build of MICS — Machine Intel Cyber Security**: the portable
 ZIP, the per-machine installer, and any package distributed through the Microsoft
 Store.
 
 ## In one line
 
-MI CS has **no accounts, no telemetry and no cloud**. Everything it learns about this
+MICS has **no accounts, no telemetry and no cloud**. Everything it learns about this
 computer stays on this computer, except the short list in §3: two public threat feeds
 it fetches every six hours by default, one vulnerability lookup you start yourself, a
 payload-free connectivity probe, and an update check that has no default address.
 
 ## 1. Who is responsible
 
-The MI CS project, published by its maintainer at
-<https://github.com/ibraimfarag/MIF>. There is no company behind it, no data
+MICS, published by Ibrahim Ahmed (© 2026 KullWorks) at
+<https://github.com/ibraimfarag/MIF>. KullWorks is the product brand; there is no registered company behind it, no data
 controller beyond the person who publishes the code, and nothing is sold, rented or
 shared. Contact:
 
@@ -32,7 +32,7 @@ shared. Contact:
 - **No file, hash, process name, path or scan result is ever sent for reputation.**
   There is no VirusTotal client and no key for one (D-019), so that destination does
   not exist in the code.
-- **No cloud backend.** MI CS works fully offline: everything except the optional
+- **No cloud backend.** MICS works fully offline: everything except the optional
   feeds in §3 is local.
 
 ## 3. The complete list of outbound traffic
@@ -82,12 +82,12 @@ always read and write the same files.
 | your Reports folder (default `Documents\MICS-Reports`) | the Markdown security reports you generate |
 
 Beyond that, Windows keeps its own records — service registration, event log entries,
-firewall rules — because MI CS asks Windows to do those things, not because MI CS
+firewall rules — because MICS asks Windows to do those things, not because MICS
 reports anything.
 
 ## 5. What a security tool can see, and why that is local
 
-To do its job MI CS reads process lists, network connections, startup entries,
+To do its job MICS reads process lists, network connections, startup entries,
 installed software, firewall rules, scheduled tasks and file metadata. That is the
 product. All of it is read locally, kept locally, and never uploaded; the only derived
 information that can leave is the NVD query in §3.
@@ -102,9 +102,9 @@ The full list is `docs/PRIVILEGED-OPS.md`; the reversibility story is
 
 ## 7. Installing from the Microsoft Store
 
-If you install MI CS from the Microsoft Store, Microsoft handles the download,
+If you install MICS from the Microsoft Store, Microsoft handles the download,
 installation and updates, and its own telemetry is governed by the
-[Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement) — MI CS
+[Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement) — MICS
 itself still does none of the things in §2. Microsoft Store policy 10.5.1 requires
 this document to be published at a URL, and the Store listing points here.
 
@@ -119,7 +119,7 @@ Nothing is retained anywhere except this computer. Uninstalling removes the prog
 the service, the shortcuts and the registry row, and **deliberately keeps the state
 folder** so your settings, reports and quarantine survive a reinstall. To remove
 everything, delete `%PROGRAMDATA%\MICS` (or `%LOCALAPPDATA%\MICS`) and the Reports
-folder — MI CS has no copy, because it has no server.
+folder — MICS has no copy, because it has no server.
 
 ## 10. Changes to this policy
 

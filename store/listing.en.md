@@ -7,7 +7,7 @@ total. Every field below is inside its limit.
 
 **Product name** (must be the reserved name, exactly):
 
-> __RESERVED_PRODUCT_NAME__
+> mics
 
 **Short description** (≤270 chars shown):
 
