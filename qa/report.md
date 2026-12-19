@@ -19,7 +19,7 @@ One row per surface the QA harness covers: what registers it, what proves it, an
 | Languages | 2 languages, 42 packs | each language is bundled and parity-checked against the others | `test/lang_registry_test.dart`, `test/i18n_parity_test.dart` |
 | Shipped files | 9 binaries in `qa/opsec-baseline.json` | every count carries a written reason, and may only fall | `scripts/verify-opsec.ps1`, `test/opsec_baseline_test.dart` |
 | Integrity manifest | 1 `MICS_MANIFEST` resource in the packaged engine | every file it lists is re-hashed out of the package, and the engine signature covers the document | `scripts/verify-manifest.ps1`, `manifest.verify` |
-| Dart tests | 45 files | 258 declared cases (a floor: loops add more at run time) | `flutter.test` step |
+| Dart tests | 47 files | 265 declared cases (a floor: loops add more at run time) | `flutter.test` step |
 | Engine tests | 49 modules | 318 declared cases | `engine.test` step |
 | Pipeline steps | 15 across 3 tiers | the same script a human runs and CI runs | `scripts/pipeline.ps1`, `.github/workflows/ci.yml` |
 | This report | 2 files | rebuilt from the registries above and compared byte for byte | `test/qa_report_test.dart` |
@@ -183,7 +183,7 @@ Five markers are counted, case-insensitively, over the ISO-8859-1 bytes of every
 | `dartjni.dll` | 0 | 101 | 0 | 0 | 0 | 101 |
 | `data\app.so` | 55 | 67 | 0 | 0 | 2 | 124 |
 | `flutter_windows.dll` | 1891 | 748 | 0 | 0 | 0 | 2639 |
-| `mics-engine.exe` | 81 | 1 | 1235 | 97 | 0 | 1414 |
+| `mics-engine.exe` | 84 | 1 | 1234 | 98 | 0 | 1417 |
 | `mics_app.exe` | 38 | 0 | 0 | 0 | 0 | 38 |
 | `screen_retriever_windows_plugin.dll` | 97 | 0 | 0 | 0 | 0 | 97 |
 | `tray_manager_plugin.dll` | 60 | 0 | 0 | 0 | 0 | 60 |
@@ -202,10 +202,10 @@ This is the allowlist: the reason column is what separates a measured fingerprin
 | `data\app.so` | `pubspec` | the package name from pubspec.yaml is baked into the snapshot: it names the product, not the machine. Raised 1 -> 2 on 2026-11-12: both occurrences are error messages in the snapshot that end in the file name - "...is expected until you remove this plugin from pubspec.yaml" and "...is not in the asset list (see pubspec.yaml \"assets:\")" - and the second one is this project's own asset gate talking, not a path to the machine that built it. |
 | `flutter_windows.dll` | `flutter` | the prebuilt Flutter engine is a third-party binary we do not compile; its strings are the framework's own and name no account. |
 | `flutter_windows.dll` | `dart` | the Dart VM inside that engine names itself; removing it would mean rebuilding Flutter from source. |
-| `mics-engine.exe` | `flutter` | the manifest names every shipped file and 78 of them sit under data\flutter_assets\, with flutter_windows.dll making 79. Raised 75 -> 79 on 2026-12-18: the four realistic alert sounds added four shipped files under that directory: these are the paths the start-up self-check hashes, not the toolchain that built the engine. Raised 79 -> 81 on 2026-12-18: the Developer Lab added two i18n pack files under that directory. |
+| `mics-engine.exe` | `flutter` | the manifest names every shipped file and 78 of them sit under data\flutter_assets\, with flutter_windows.dll making 79. Raised 75 -> 79 on 2026-12-18: the four realistic alert sounds added four shipped files under that directory: these are the paths the start-up self-check hashes, not the toolchain that built the engine. Raised 79 -> 81 on 2026-12-18: the Developer Lab added two i18n pack files under that directory. Raised 81 -> 84 on 2026-12-19, measured in the D-077 signed portable build: the injected manifest names three more shipped files under data\flutter_assets than the 2026-12-18 baseline recorded; these are self-check paths, not toolchain fingerprints, and the forbidden-path check stayed at zero hits. |
 | `mics-engine.exe` | `dart` | the package manifest names dartjni.dll among the files it lists, so the substring appears once: that is a shipped file name, not the Dart VM living in this binary. |
-| `mics-engine.exe` | `cargo` | rustc records the source directory of every crate it compiles; the account prefix is remapped to /build by the 2026-11-02 fingerprint sweep, so what is left is the toolchain's own layout (.cargo\registry\src\...), which says which crates built the file, not who built it. Raised 1242 -> 1243 on 2026-11-03 (the LOW-row slice), and the cause was measured instead of assumed: counting the crate-path strings in engine\target\release\mics-engine.exe against the shipped engine gives 1240 against 1239, and the one path that appeared is windows-strings-0.5.1\src\bstr.rs - the DPAPI store in secrets.rs routes the API keys through windows-dpapi, whose error path monomorphizes one more windows-strings module. That is a dependency's own source layout, not the account that built the file: the forbidden-path check stayed green in the same run. Raised 1243 -> 1244 on 2026-11-12: the distinct cargo-bearing strings differ from the 2026-11-09 build by exactly one, and it is the remapped form of a path that build still carried with the profile prefix in it - today the string reads `/build\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_json-1.0.154\src\error.rs` - so the extra occurrence is a repeat inside the toolchain's own layout rather than a new kind of string, and the same run kept the forbidden-path check green (zero hits). Fell 1244 -> 1243 on 2026-11-14 with the D-057..D-061 batch, which changed engine\src\scanner\mod.rs and the revocation path; the ratchet records a fall so the baseline can be tightened. The string that stopped appearing was not diffed - the previous package was removed from disk before this build - and the forbidden-path measurement for this file was zero hits in the same build. Raised 1243 -> 1245 on 2026-12-18 with the four High security fixes: two new test-bearing modules and the caller-identity code monomorphize two more crate-path strings in the toolchain layout; the forbidden-path measurement for this file stayed zero hits in the same build, so this is a repeat inside the toolchain layout, not a new kind of leak. |
-| `mics-engine.exe` | `rustc` | the engine's panic, version and RUST_BACKTRACE strings name the compiler that produced them; none of them carries a path. |
+| `mics-engine.exe` | `cargo` | rustc records the source directory of every crate it compiles; the account prefix is remapped to /build by the 2026-11-02 fingerprint sweep, so what is left is the toolchain's own layout (.cargo\registry\src\...), which says which crates built the file, not who built it. Raised 1242 -> 1243 on 2026-11-03 (the LOW-row slice), and the cause was measured instead of assumed: counting the crate-path strings in engine\target\release\mics-engine.exe against the shipped engine gives 1240 against 1239, and the one path that appeared is windows-strings-0.5.1\src\bstr.rs - the DPAPI store in secrets.rs routes the API keys through windows-dpapi, whose error path monomorphizes one more windows-strings module. That is a dependency's own source layout, not the account that built the file: the forbidden-path check stayed green in the same run. Raised 1243 -> 1244 on 2026-11-12: the distinct cargo-bearing strings differ from the 2026-11-09 build by exactly one, and it is the remapped form of a path that build still carried with the profile prefix in it - today the string reads `/build\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde_json-1.0.154\src\error.rs` - so the extra occurrence is a repeat inside the toolchain's own layout rather than a new kind of string, and the same run kept the forbidden-path check green (zero hits). Fell 1244 -> 1243 on 2026-11-14 with the D-057..D-061 batch, which changed engine\src\scanner\mod.rs and the revocation path; the ratchet records a fall so the baseline can be tightened. The string that stopped appearing was not diffed - the previous package was removed from disk before this build - and the forbidden-path measurement for this file was zero hits in the same build. Raised 1243 -> 1245 on 2026-12-18 with the four High security fixes: two new test-bearing modules and the caller-identity code monomorphize two more crate-path strings in the toolchain layout; the forbidden-path measurement for this file stayed zero hits in the same build, so this is a repeat inside the toolchain layout, not a new kind of leak. Fell 1235 -> 1234 on 2026-12-19 with the D-077 batch; tightened in the same commit. |
+| `mics-engine.exe` | `rustc` | the engine's panic, version and RUST_BACKTRACE strings name the compiler that produced them; none of them carries a path. Raised 97 -> 98 on 2026-12-19: resolving SetProcessInformation at runtime (so the Legacy engine still loads on Windows 7) monomorphized one more compiler-named string; the forbidden-path check stayed at zero hits in the same run, so it carries no build path. |
 | `mics_app.exe` | `flutter` | the C++ runner calls the Flutter C API by name (DartProject, the view controller, the messenger). Fell 39 -> 38 on 2026-11-14: the D-057..D-061 batch removed exactly one Flutter-named call from windows\runner\flutter_window.cpp - FlutterEngine::SetNextFrameCallback, which D-059 replaced with the explicit show after the hand-off - and one import-table name is one occurrence. The new mics_app.exe no longer contains that string; the previous package was not on disk to diff, so the removal is matched to the fall of exactly one rather than proven by comparison. |
 | `screen_retriever_windows_plugin.dll` | `flutter` | the plugin calls the Flutter engine's C API by name; those symbols are in its import table and are not ours to rename. |
 | `tray_manager_plugin.dll` | `flutter` | the plugin calls the Flutter engine's C API by name; those symbols are in its import table and are not ours to rename. |
@@ -242,6 +242,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/layer_model_test.dart` | 22 |
 | `test/layer_posture_test.dart` | 4 |
 | `test/light_contrast_audit_test.dart` | 0 |
+| `test/macos_install_test.dart` | 4 |
 | `test/models_test.dart` | 3 |
 | `test/network_connections_test.dart` | 2 |
 | `test/network_interfaces_screen_test.dart` | 4 |
@@ -250,6 +251,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/package_integrity_test.dart` | 4 |
 | `test/qa_registry_test.dart` | 9 |
 | `test/qa_report_test.dart` | 5 |
+| `test/release_workflow_test.dart` | 3 |
 | `test/report_bug_test.dart` | 2 |
 | `test/sbom_test.dart` | 22 |
 | `test/settings_integrity_test.dart` | 2 |
@@ -264,7 +266,7 @@ Declared cases per file, counted in the source. A loop over fixtures adds cases 
 | `test/vuln_screen_test.dart` | 2 |
 | `test/welcome_flow_test.dart` | 2 |
 | `test/widget_test.dart` | 1 |
-| **total** | **258** in 45 files |
+| **total** | **265** in 47 files |
 
 ### Engine: the modules under engine/src with tests
 

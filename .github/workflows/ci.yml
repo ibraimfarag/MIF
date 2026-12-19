@@ -142,7 +142,11 @@ jobs:
           # compiles and packages the stage, not the engine build (the
           # Release legacy leg builds the real win7 engine).
           Set-Content (Join-Path $stage 'mics-engine.exe') 'placeholder' -Encoding ascii
-          & makensis "/DARCH=${{ matrix.arch }}" "/DVERSION=0.0.0" "/DSTAGE=$((Resolve-Path $stage).Path)" "/DSCRIPTDIR=$((Resolve-Path scripts).Path)" installer/legacy.nsi
+          # Chocolatey installs NSIS but does not refresh this shell's PATH.
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (-not $makensis) { $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          if (-not (Test-Path $makensis)) { throw "makensis not found after choco install nsis" }
+          & $makensis "/DARCH=${{ matrix.arch }}" "/DVERSION=0.0.0" "/DSTAGE=$((Resolve-Path $stage).Path)" "/DSCRIPTDIR=$((Resolve-Path scripts).Path)" installer/legacy.nsi
           if ($LASTEXITCODE -ne 0) { throw "makensis failed ($LASTEXITCODE)" }
   # The unix backend must compile and test on Linux at push time, not
   # only in the manual release legs: cfg(unix) code is invisible to

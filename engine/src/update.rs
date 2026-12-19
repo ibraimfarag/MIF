@@ -148,11 +148,11 @@ fn pe_machine(path: &std::path::Path) -> Result<u16> {
 /// lifecycle, and writing into it either fails on ACLs or breaks the
 /// package's integrity for the next Store update.
 fn is_packaged_path(path: &std::path::Path) -> bool {
-    path.components().any(|c| {
-        c.as_os_str()
-            .to_str()
-            .is_some_and(|part| part.eq_ignore_ascii_case("WindowsApps"))
-    })
+    // Split on both separators: a Windows path is one component on Unix,
+    // where backslash is not a separator (the Linux CI leg caught this).
+    path.to_string_lossy()
+        .split(['\\', '/'])
+        .any(|part| part.eq_ignore_ascii_case("WindowsApps"))
 }
 
 fn refuse_if_packaged() -> Result<()> {
