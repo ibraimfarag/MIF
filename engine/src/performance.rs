@@ -1213,7 +1213,7 @@ fn set_ecoqos(pid: u32) -> bool {
             let _ = CloseHandle(handle);
             return false;
         }
-        let addr = GetProcAddress(module, b"SetProcessInformation\0".as_ptr());
+        let addr = GetProcAddress(module, c"SetProcessInformation".as_ptr().cast());
         if addr == 0 {
             let _ = CloseHandle(handle);
             return false;

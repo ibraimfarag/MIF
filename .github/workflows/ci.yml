@@ -146,7 +146,7 @@ jobs:
           $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
           if (-not $makensis) { $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
           if (-not (Test-Path $makensis)) { throw "makensis not found after choco install nsis" }
-          & $makensis "/DARCH=${{ matrix.arch }}" "/DVERSION=0.0.0" "/DSTAGE=$((Resolve-Path $stage).Path)" "/DSCRIPTDIR=$((Resolve-Path scripts).Path)" installer/legacy.nsi
+          & $makensis "/DARCH=${{ matrix.arch }}" "/DVERSION=0.0.0" "/DSTAGE=$((Resolve-Path $stage).Path)" "/DSCRIPTDIR=$((Resolve-Path scripts).Path)" "$((Resolve-Path installer/legacy.nsi).Path)"
           if ($LASTEXITCODE -ne 0) { throw "makensis failed ($LASTEXITCODE)" }
   # The unix backend must compile and test on Linux at push time, not
   # only in the manual release legs: cfg(unix) code is invisible to

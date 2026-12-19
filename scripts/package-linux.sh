@@ -235,7 +235,7 @@ install_hook() { # $1 = packaging/linux file, $2 = payload dir, $3 = dest name
   echo "note: no packaging/linux/$1 yet; skipped."
   return 1
 }
-install_hook mics-helper.service /usr/lib/systemd/system mics-helper.service && HAS_UNIT=1 || true
+if install_hook mics-helper.service /usr/lib/systemd/system mics-helper.service; then HAS_UNIT=1; fi
 install_hook mics-engine.service /usr/lib/systemd/user mics-engine.service || true
 install_hook com.kullworks.mics.helper.policy /usr/share/polkit-1/actions com.kullworks.mics.helper.policy || true
 install_hook mics.sysusers.conf /usr/lib/sysusers.d mics.conf || true
@@ -301,9 +301,9 @@ if [[ $WANT_APPIMAGE -eq 1 ]]; then
     # An AppImage cannot install units/polkit/autostart; carrying
     # them inside only implies it did. The helper is DEB/RPM-only
     # and the app says so when it is unreachable.
-    rm -rf "$APPDIR/etc" "$APPDIR/usr/lib/systemd" \
-           "$APPDIR/usr/share/polkit-1" "$APPDIR/usr/lib/sysusers.d" \
-           "$APPDIR/usr/lib/tmpfiles.d" "$APPDIR/usr/bin"
+    rm -rf "${APPDIR:?}/etc" "${APPDIR:?}/usr/lib/systemd" \
+           "${APPDIR:?}/usr/share/polkit-1" "${APPDIR:?}/usr/lib/sysusers.d" \
+           "${APPDIR:?}/usr/lib/tmpfiles.d" "${APPDIR:?}/usr/bin"
     # AppImage layout: AppRun + desktop file + icon at the AppDir root.
     cat > "$APPDIR/AppRun" <<EOF
 #!/bin/sh
