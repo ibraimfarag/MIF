@@ -383,9 +383,11 @@ class _BootstrapState extends ConsumerState<Bootstrap>
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const MaterialApp(
+      return MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        home: Scaffold(backgroundColor: AppColors.background, body: Center(child: CircularProgressIndicator(color: AppColors.cyan))),
       );
     }
     return const MicsApp();
@@ -428,9 +430,11 @@ class _MicsAppState extends ConsumerState<MicsApp>
     // Warm settings + i18n tables before first paint of real UI (with a
     // bounded wait — a broken pack must never hang the splash).
     if (!settings.hasValue || !i18n.hasValue) {
-      return const MaterialApp(
+      return MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        home: Scaffold(backgroundColor: AppColors.background, body: Center(child: CircularProgressIndicator(color: AppColors.cyan))),
       );
     }
 

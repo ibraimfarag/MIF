@@ -95,6 +95,10 @@ ShowUninstDetails show
 !endif
 
 !define MUI_ABORTWARNING
+!define MUI_ICON "${__FILEDIR__}\..\assets\icons\mics.ico"
+!define MUI_UNICON "${__FILEDIR__}\..\assets\icons\mics.ico"
+!define MUI_BGCOLOR F2FAF7
+!define MUI_TEXTCOLOR 0A2540
 Var DarkMode
 Var BgColor
 Var FgColor
@@ -120,15 +124,15 @@ Function ThemeInit
   ReadRegDWORD $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" "AppsUseLightTheme"
   ${If} $0 == 0
     StrCpy $DarkMode 1
-    StrCpy $BgColor 0x0A0E14
-    StrCpy $FgColor 0xF8FAFC
-    StrCpy $CardColor 0x151E2E
+    StrCpy $BgColor 0x17101F
+    StrCpy $FgColor 0xF3EEFA
+    StrCpy $CardColor 0x2E2040
     StrCpy $SideBmp "$PLUGINSDIR\side-dark.bmp"
   ${Else}
     StrCpy $DarkMode 0
-    StrCpy $BgColor 0xFCFAF6
-    StrCpy $FgColor 0x142332
-    StrCpy $CardColor 0xF2EEE6
+    StrCpy $BgColor 0xF2FAF7
+    StrCpy $FgColor 0x0A2540
+    StrCpy $CardColor 0xD9F2E7
     StrCpy $SideBmp "$PLUGINSDIR\side-light.bmp"
   ${EndIf}
 FunctionEnd
