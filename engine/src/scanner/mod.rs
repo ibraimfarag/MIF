@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use walkdir::WalkDir;
 
-use crate::platform::windows::signature;
+use crate::platform::signature;
 use crate::storage::sqlite::{JobRow, Storage};
 use crate::scanner::quarantine::QuarantineManager;
 use crate::scanner::yara_engine::YaraEngine;
@@ -198,7 +198,7 @@ fn schedule_target(configured: &str) -> Option<PathBuf> {
     if !trimmed.is_empty() {
         return Some(PathBuf::from(trimmed));
     }
-    std::env::var_os("USERPROFILE")
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
         .filter(|p| p.is_dir())
 }
@@ -567,7 +567,7 @@ fn signed_by_us(path: &Path) -> bool {
 
 /// The signer of one file, or `None` when it carries no embedded signature.
 fn signer_thumbprint(path: &Path) -> Option<String> {
-    crate::platform::windows::signature::embedded_signer_thumbprint(path)
+    crate::platform::signature::embedded_signer_thumbprint(path)
 }
 
 /// Walks the root, scores every file, and persists the queue in one batch.

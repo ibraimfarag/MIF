@@ -38,7 +38,13 @@ fn hosts_path() -> PathBuf {
     // a scratch file instead of the real one.
     std::env::var("MICS_HOSTS_PATH")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(r"C:\Windows\System32\drivers\etc\hosts"))
+        .unwrap_or_else(|_| {
+            if cfg!(windows) {
+                PathBuf::from(r"C:\Windows\System32\drivers\etc\hosts")
+            } else {
+                PathBuf::from("/etc/hosts")
+            }
+        })
 }
 
 /// Replaces the hosts file with `content` (already validated by the caller).
@@ -126,7 +132,7 @@ fn rewrite_hosts(_content: &str, new_section: &str) -> Result<()> {
     // hosts is machine-owned: write it ourselves when this process is already
     // elevated, otherwise let the privileged helper do it (D-007) — one UAC
     // prompt at install time instead of one per blocklist update.
-    if crate::platform::windows::elevation::is_elevated() {
+    if crate::platform::elevation::is_elevated() {
         return write_hosts_now(&out);
     }
     crate::privileged::run_op(&crate::privileged::Op::HostsWrite { content: out }).map(|_| ())

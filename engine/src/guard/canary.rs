@@ -53,10 +53,16 @@ pub fn load_config() -> CanaryConfig {
         }
     // Default decoys: user documents/desktop.
     let mut paths = Vec::new();
-    if let Ok(user) = std::env::var("USERPROFILE") {
-        paths.push(format!("{user}\\Documents\\invoice_2026_q4.xlsx.canary"));
-        paths.push(format!("{user}\\Documents\\wallet_backup.txt.canary"));
-        paths.push(format!("{user}\\Desktop\\~important.lnk.canary"));
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    if let Some(home) = home {
+        let home = std::path::PathBuf::from(home);
+        for decoy in [
+            "Documents/invoice_2026_q4.xlsx.canary",
+            "Documents/wallet_backup.txt.canary",
+            "Desktop/~important.lnk.canary",
+        ] {
+            paths.push(home.join(decoy).to_string_lossy().into_owned());
+        }
     }
     CanaryConfig { paths }
 }

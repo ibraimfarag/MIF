@@ -1,24 +1,30 @@
 # Platform parity — Windows / macOS / Linux
 
-Honest matrix. **Windows is the product.** macOS and Linux have a real,
-read-only platform backend and packaging scripts, but the engine as a
-whole does not yet build or run there, and nothing in this document may be
-quoted as "MICS supports macOS/Linux" until the blockers in §3 are closed
-and verified on real machines.
+Honest matrix. **Windows is the product.** macOS and Linux now have a
+real, read-only platform backend, unix IPC + privileged-helper work,
+full packaging (AppImage/DEB/RPM/tar.gz, DMG/PKG incl. universal) and
+Release-workflow legs that build and test the engine natively per
+architecture. All of that is **implemented, pending real-machine/Actions
+verification**: no green Actions run and no install on a real Mac or
+Linux machine has been recorded yet, and nothing in this document may
+be quoted as "MICS supports macOS/Linux" until the gates in §3 are
+closed with that evidence.
 
 Status words: **Real** = implemented and exercised · **Detection** = reads
 and reports state, changes nothing · **Refused** = returns an explicit
-unsupported error · **Missing** = not implemented.
+unsupported error · **Missing** = not implemented · **Pending
+verification** = implemented, but not yet exercised on a real machine
+or a green Actions run.
 
 ## 1. Matrix
 
 | Capability | Windows | macOS | Linux |
 |---|---|---|---|
-| UI (Flutter) | Real (`windows/`) | Folder scaffolded (`macos/`), unbuilt on a Mac | Folder scaffolded (`linux/`), unbuilt on Linux |
+| UI (Flutter) | Real (`windows/`) | Scaffold committed (`macos/`), built by the Release leg; pending verification on a real Mac | Scaffold committed (`linux/`), built by the Release leg; pending verification on a real Linux desktop |
 | Tray / Quick Control | Real (UI, `tray_manager`) | UI-owned; plugin supports macOS, unverified | UI-owned; plugin support varies by desktop, unverified |
 | Notifications | Engine toast + UI alert window | UI-owned only; engine toast is Windows-only | UI-owned only; engine toast is Windows-only |
-| Engine IPC | Named pipe `\\.\pipe\mics_engine` | **Missing** — no unix socket transport yet | **Missing** — no unix socket transport yet |
-| Privileged helper | LocalSystem service, ACL'd pipe | **Missing** (needs SMAppService daemon) | **Missing** (needs polkit/systemd service) |
+| Engine IPC | Named pipe (Windows) | Unix socket transport implemented (parallel platform work), pending verification | Unix socket transport implemented (parallel platform work), pending verification |
+| Privileged helper | LocalSystem service, ACL'd pipe | SMAppService/LaunchDaemon helper implemented (parallel platform work); packaging installs `packaging/macos/` daemon files when present; pending verification | polkit/systemd helper implemented (parallel platform work); packaging installs `packaging/linux/` unit/policy when present; pending verification |
 | Process snapshot | Real (sysinfo + Win32) | Real (`platform::unix::process_snapshot`, sysinfo) | Real (same) |
 | Connections list | Real (IP Helper tables, owner pid) | Real via `lsof -F` parsing; other users' processes limited unelevated | Real via `/proc/net/*` + inode→pid; other users' rows have pid 0 unelevated |
 | Interface counters | Real (`GetIfTable2`) | sysinfo counters + `ifconfig` UP state; no link speed (reported 0 = unknown) | Real (`/sys/class/net`, incl. link speed) |
@@ -33,17 +39,18 @@ unsupported error · **Missing** = not implemented.
 | Startup inventory | Real | LaunchAgents (user + system) | XDG autostart `.desktop` (user + system) |
 | Scheduled inventory | Task Scheduler | LaunchDaemons + user crontab | systemd timers + `/etc/crontab` + user crontab |
 | Software inventory | Registry uninstall hives | `/Applications` (+ version when Info.plist is XML; binary plists give empty version) | `dpkg-query` or `rpm`; other distros refused with an error |
-| Firewall rules / default-deny | Real (COM + WFP persistent filters) | **Refused** — no privileged helper / pf anchor owner yet | **Refused** — no privileged helper / nft table owner yet |
+| Firewall rules / default-deny | Real (COM + WFP persistent filters) | **Refused** until the helper is verified owning the pf anchor on a real Mac | **Refused** until the helper is verified owning the nft table on a real Linux machine |
 | One-click connection block | Real (`fw.wfp.block`) | **Refused**; connection rows carry no block spec | **Refused**; same |
 | Hardening fixes | Real (snapshot + reversible) | **Missing** (findings carry `fix_available: false`) | **Missing** (same) |
 | Guard (process rules) | ETW + sysinfo poll | **Missing** (poll design is portable; not wired) | **Missing** (same) |
-| Canaries / correlator | Real | Portable logic, not wired to a unix engine build | Same |
-| Scanner (YARA/IOC) | Real | Portable crates, not wired; quarantine key is DPAPI (see below) | Same |
+| Canaries / correlator | Real | Portable logic; unix wiring pending verification | Same |
+| Scanner (YARA/IOC) | Real | Portable crates; unix wiring pending verification, quarantine key is DPAPI (see below) | Same |
 | Quarantine / secrets at rest | DPAPI machine scope | **Missing** — needs Keychain (macOS) | **Missing** — needs Secret Service / keyring |
 | Signature verification | WinTrust/Authenticode | **Missing** — needs `codesign` verification | **Missing** — distro-dependent |
 | Single instance | Named mutex/object | **Missing** — needs lockfile/flock design | **Missing** — same |
 | Auto-update | Real (signed manifest) | **Missing** | **Missing** |
-| Packaging | Installer / MSIX / portable | `scripts/package-macos.sh`: DMG/PKG, **unsigned** by default | `scripts/package-linux.sh`: AppImage/DEB/RPM, **unsigned** |
+| App icon | `assets/icons/mics.ico` | `assets/icons/mics.icns` + AppIcon asset catalog, generated from `Desktop.png` by `scripts/make-icons.sh` | hicolor PNG set `assets/icons/png/mics-<size>.png`, same generator |
+| Packaging | Installer / MSIX / portable | `scripts/package-macos.sh`: DMG/PKG for arm64, x64 and universal, engine bundled (required, `--ui-only` is explicit), **unsigned** by default; pending verification | `scripts/package-linux.sh`: AppImage/DEB/RPM/portable tar.gz for x64 and arm64, engine bundled (required, `--ui-only` is explicit), **unsigned**; pending verification |
 | Signing | Self-signed today; Store/MSIX path separate | Developer ID + notarization: manual, §4 | GPG repo signing: manual, §5 |
 
 ## 2. What was added for unix (and where)
@@ -66,43 +73,63 @@ unsupported error · **Missing** = not implemented.
   macOS bundle id is `com.kullworks.micsApp` and the Linux application
   id `com.kullworks.mics_app` — confirm before signing;
   changing it after notarization/distribution is painful).
-- `scripts/package-macos.sh`, `scripts/package-linux.sh` — §4/§5.
+- `scripts/package-macos.sh`, `scripts/package-linux.sh` — §4/§5. Both
+  bundle the engine and refuse a UI-only artifact unless `--ui-only` is
+  passed (the artifact name then says so), write SHA-256 checksums, and
+  install privileged-helper files from `packaging/` when they exist
+  (`packaging/README.md` is the contract: systemd unit + polkit policy
+  + tmpfiles/sysusers on Linux, LaunchDaemon plist + SMAppService
+  plists on macOS; DEB/RPM maintainer scripts and the PKG postinstall
+  enable/bootstrap them). Linux produces AppImage, DEB, RPM and a
+  portable tar.gz per native arch (x64/arm64); macOS produces DMG and
+  PKG for arm64, x64 and universal (lipo-verified, never assumed).
+- `assets/icons/mics.icns`, `assets/icons/mics.png`,
+  `assets/icons/png/mics-<size>.png` and the macOS AppIcon catalog —
+  generated from `assets/icons/Desktop.png` by `scripts/make-icons.sh`
+  and committed, so packaging does not depend on the generator running.
+- `.github/workflows/release.yml` — manual-only (`workflow_dispatch`);
+  the macOS (arm64/Intel/universal) and Linux (x64/arm64) legs build
+  the UI, run `cargo test --release` and build the engine natively,
+  then package through the same scripts a human runs locally. They are
+  not `continue-on-error` and not UI-only; a draft release is created
+  only when the `create_draft_release` input is ticked. **No green run
+  of these legs has been recorded yet** — that is a §3 gate, not a
+  claim this document makes.
 
 Notifications/tray: the UI owns both on every platform
 (`NOTIFICATION_OWNER`/`TRAY_OWNER` in `platform::unix`). The engine must
 not grow a per-OS notification path; `crate::notify` (toast/sound) stays
 Windows-only.
 
-## 3. Blockers before "macOS/Linux supported" may be claimed
+## 3. Gates before "macOS/Linux supported" may be claimed
 
-In dependency order:
+Implemented is not verified. In dependency order:
 
-1. **Engine does not compile on unix yet.** Outside `platform/`, modules
-   still reference Windows unconditionally: callers of
-   `platform::windows::collectors::WindowsCollectors`
-   (`dispatcher.rs`, `main.rs`, `hardening/`, `reports/`, `vulns/`) must
-   switch to `platform::collectors()`; `firewall/` (COM/WFP), `notify/`
-   (toast), `privileged/` (service + pipe ACL), `guard/etw.rs`,
-   `secrets.rs` + `scanner/quarantine.rs` (DPAPI), `selfcheck.rs`,
-   `explorer.rs`, and signature/single-instance/pipe helpers under
-   `platform/windows/` each need a cfg gate or a unix counterpart.
-2. **IPC transport.** Named pipe → unix domain socket (engine + Dart
-   `pipe_client.dart`), with peer-credential checks equivalent to the
-   pipe ACL (`SO_PEERCRED` on Linux, `getpeereid` on macOS).
-3. **Privileged helper.** macOS SMAppService daemon / Linux
-   polkit+systemd service owning pf anchor / nft table, with the same
+1. **Green Actions run.** Ibrahim runs Release manually
+   (`workflow_dispatch` only — nothing here runs on push); the macOS
+   arm64/Intel/universal and Linux x64/arm64 legs must go green end to
+   end: UI build, `cargo test --release`, engine build, packaging,
+   checksums. Until that run exists, "the engine builds on unix" is a
+   code-reading claim, not evidence.
+2. **Real-machine verification.** Install and run on an actual Mac
+   (Intel and Apple Silicon, plus the universal artifact on both) and
+   at least one Debian-family and one RPM-family Linux (x64 and
+   arm64): audit, connections, interfaces, tray, notifications, IPC
+   peer checks, helper install/enable/remove, and that uninstall
+   removes exactly our rules/unit/daemon and nothing else. Parser unit
+   tests on Windows and green runners are necessary, not sufficient.
+3. **Privileged enforcement.** Firewall rules / default-deny and
+   one-click block stay **Refused** in the matrix until the helper
+   owns the pf anchor / nft table on a real machine with the same
    "only our rules, removable on uninstall" contract as WFP.
 4. **Secrets at rest.** Keychain / Secret Service replacement for DPAPI
    before quarantine or stored credentials ship on unix.
-5. **Real-machine verification.** Build + run on an actual Mac (Intel and
-   Apple Silicon) and at least one Debian-family and one RPM-family
-   Linux; exercise audit, connections, interfaces, tray, notifications.
-   Parser unit tests on Windows are necessary, not sufficient.
-6. **Icon.** Only `assets/icons/mics.ico` exists; macOS needs an
-   `.icns`/asset catalog and Linux a PNG (`assets/icons/mics.png` is what
-   `package-linux.sh` looks for). Generated scaffolds carry Flutter's
-   default icon and the product name `mics_app` until replaced.
-7. **Update channel + signing** (§4/§5) before any public download.
+5. **Hardening fixes, guard, scanner wiring, signature verification,
+   single instance, auto-update** — each moves from Missing/Refused to
+   Real only with its own real-machine evidence, per the matrix.
+6. **Update channel + signing** (§4/§5) before any public download.
+   Unsigned DMG/PKG/AppImage/DEB/RPM artifacts are previews with
+   checksums, and the download page must say exactly that.
 
 ## 4. macOS signing and notarization (release owner, manual)
 
@@ -129,15 +156,17 @@ spctl --assess --type open --context context:primary-signature -v \
   dist/macos/MICS-<version>-macos-<arch>.dmg
 ```
 
-PKG variant: sign the component with the Installer identity
-(`pkgbuild --sign "Developer ID Installer: …"` or `productsign`), then
-notarize + staple the `.pkg` the same way. The script deliberately does
-not do this: it would need the identity and credentials wired in, which
-is a release decision. Unsigned artifacts trigger Gatekeeper blocks and
-are for local testing only. A universal (arm64 + x86_64) build is also a
-release decision (`flutter build macos` per-arch + `lipo`, and the engine
-built for both targets); the script packages the host arch and says so in
-the filename.
+PKG variant: set `MICS_MACOS_INSTALLER_IDENTITY` and the script signs
+the product archive with `productbuild --sign`; then notarize + staple
+the `.pkg` the same way. Notarization itself is deliberately not in
+the script: it needs Apple credentials, which is a release decision.
+Unsigned artifacts trigger Gatekeeper blocks and are for local testing
+only. Universal is a first-class artifact now
+(`scripts/package-macos.sh --arch universal`): the engine is built for
+both targets and lipo'd, and the script verifies with `lipo -archs`
+that the UI binary really is fat before naming anything universal —
+single-arch artifacts are thinned from the same bundle. Which of
+arm64/x64/universal gets published is still a release decision.
 
 ## 5. Linux signing (release owner, manual)
 
@@ -157,3 +186,4 @@ There is no central gatekeeper; signing is about repository trust:
 Keys never live in this repo or in the packaging scripts. Until a signed
 repo exists, Linux artifacts are unsigned downloads with checksums, and
 the download page must say exactly that.
+

@@ -13,10 +13,16 @@
 //!   on macOS, SELinux/AppArmor/ClamAV presence on Linux, SSH remote-access
 //!   posture, Samba minimum protocol. A state that needs root to read is
 //!   reported `Unknown`, never guessed.
-//! * **Not implemented, refused loudly** — every mutation. There is no
-//!   privileged helper on macOS/Linux yet (the Windows one is a LocalSystem
-//!   service), so firewall blocks, default-deny and hardening fixes return
-//!   an error naming the missing helper instead of pretending.
+//! * **Enforcement via the privileged helper** — [`helper`] is the closed
+//!   op set (mirroring the Windows `MICSHelper` contract) behind a root
+//!   daemon: systemd + polkit on Linux, an SMAppService LaunchDaemon on
+//!   macOS (units/plists in `packaging/`, mirrored by [`service`]).
+//!   [`firewall`] owns the `inet mics` nftables table /
+//!   `com.kullworks.mics` pf anchor, [`hosts`] the marked `/etc/hosts`
+//!   section, [`hardening`] the reversible one-click fixes, and
+//!   [`guard_poll`] the process-guard poll loop. Until the daemon is
+//!   installed and wired to a binary subcommand, mutations fail naming
+//!   that fact — never a silent no-op dressed as protection.
 //! * **Notifications and tray are the UI's job on every platform.** The
 //!   engine's toast path (`crate::notify`) is Windows-only; the Flutter app
 //!   owns the tray (`tray_manager`) and the alert window, and
@@ -32,6 +38,11 @@
 //! itself is only *linked* under `cfg(unix)` (see `platform::mod`).
 
 pub mod firewall;
+pub mod guard_poll;
+pub mod hardening;
+pub mod helper;
+pub mod hosts;
+pub mod service;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -68,6 +79,11 @@ pub struct ProcessInfo {
     pub cmd: Vec<String>,
     pub memory_bytes: u64,
     pub cpu_percent: f32,
+    /// Process start time (unix seconds, 0 when the OS will not say).
+    /// Part of process identity for the guard poll: `(pid, start_time)`
+    /// survives pid reuse that a bare pid does not.
+    #[serde(default)]
+    pub start_time: u64,
 }
 
 /// Snapshot of every process `sysinfo` can see on this machine.
@@ -92,6 +108,7 @@ pub fn process_snapshot() -> Vec<ProcessInfo> {
                 .collect(),
             memory_bytes: p.memory(),
             cpu_percent: p.cpu_usage(),
+            start_time: p.start_time(),
         })
         .collect();
     out.sort_by_key(|p| p.pid);
@@ -111,9 +128,24 @@ fn finding(
         status,
         severity,
         description: description.into(),
-        // No unix mutation exists yet, so no finding may promise a fix.
         fix_available: false,
     }
+}
+
+/// A finding whose fix exists in [`hardening::ACTIONS`]. The description
+/// names the action id so the dispatcher/UI mapping is auditable; only
+/// findings with a real, reversible unix fix may use this.
+fn finding_fixable(
+    section: &str,
+    item: &str,
+    status: FindingStatus,
+    severity: Severity,
+    description: impl Into<String>,
+    action_id: &str,
+) -> AuditFinding {
+    let mut finding = finding(section, item, status, severity, description);
+    finding.fix_available = hardening::validate_action(action_id).is_ok();
+    finding
 }
 
 /// Runs a local read-only tool and returns its stdout when it produced any.
@@ -916,13 +948,14 @@ impl PlatformCollectors for UnixCollectors {
                     Severity::High,
                     "Gatekeeper assessments are enabled (spctl --status)",
                 )),
-                Some(false) => findings.push(finding(
+                Some(false) => findings.push(finding_fixable(
                     "Endpoint Protection",
                     "Gatekeeper",
                     FindingStatus::Vulnerable,
                     Severity::High,
                     "Gatekeeper assessments are DISABLED (spctl --status); \
-                     unsigned apps run without a check",
+                     unsigned apps run without a check. Fix: gatekeeper_on",
+                    "gatekeeper_on",
                 )),
                 None => findings.push(finding(
                     "Endpoint Protection",
@@ -961,19 +994,29 @@ impl PlatformCollectors for UnixCollectors {
             if let Some(out) = run_tool("getenforce", &[]) {
                 any = true;
                 let mode = out.trim().to_ascii_lowercase();
-                findings.push(finding(
-                    "Endpoint Protection",
-                    "SELinux",
-                    if mode == "enforcing" {
-                        FindingStatus::Secure
-                    } else if mode == "permissive" {
-                        FindingStatus::Warning
-                    } else {
-                        FindingStatus::Vulnerable
-                    },
-                    Severity::High,
-                    format!("SELinux mode is {mode} (getenforce)"),
-                ));
+                if mode == "permissive" {
+                    findings.push(finding_fixable(
+                        "Endpoint Protection",
+                        "SELinux",
+                        FindingStatus::Warning,
+                        Severity::High,
+                        "SELinux mode is permissive (getenforce): policy violations \
+                         are logged, not blocked. Fix: selinux_enforcing",
+                        "selinux_enforcing",
+                    ));
+                } else {
+                    findings.push(finding(
+                        "Endpoint Protection",
+                        "SELinux",
+                        if mode == "enforcing" {
+                            FindingStatus::Secure
+                        } else {
+                            FindingStatus::Vulnerable
+                        },
+                        Severity::High,
+                        format!("SELinux mode is {mode} (getenforce)"),
+                    ));
+                }
             }
             if which("aa-status").is_some() || Path::new("/sys/kernel/security/apparmor").exists() {
                 any = true;
@@ -1029,13 +1072,26 @@ impl PlatformCollectors for UnixCollectors {
                         format!("{} state unknown — {}", state.backend.label(), state.detail),
                     ),
                 };
-                finding(
-                    "Firewall",
-                    state.backend.label(),
-                    status,
-                    Severity::High,
-                    description,
-                )
+                if state.backend == firewall::FirewallBackend::MacAppFirewall
+                    && state.enabled == Some(false)
+                {
+                    finding_fixable(
+                        "Firewall",
+                        state.backend.label(),
+                        status,
+                        Severity::High,
+                        format!("{description}. Fix: app_firewall_on"),
+                        "app_firewall_on",
+                    )
+                } else {
+                    finding(
+                        "Firewall",
+                        state.backend.label(),
+                        status,
+                        Severity::High,
+                        description,
+                    )
+                }
             })
             .collect())
     }

@@ -433,6 +433,7 @@ pub fn init() -> Settings {
 /// fail with "attempt to write a readonly database" on every state change.
 /// Granting the current user modify rights once fixes that without weakening
 /// anything the usermode product already relies on.
+#[allow(unreachable_code)] // the unix return above the Windows ACL grant
 pub fn ensure_data_dir() -> PathBuf {
     let dir = Settings::base_dir();
     let _ = std::fs::create_dir_all(&dir);
@@ -444,7 +445,7 @@ pub fn ensure_data_dir() -> PathBuf {
     if can_write(&dir) && files_ok {
         return dir;
     }
-    if crate::platform::windows::integrity::below_medium() {
+    if crate::platform::integrity::below_medium() {
         // Not a permissions bug in the folder: Windows runs a process from a
         // Low-labelled folder at Low, and a Low process cannot write a Medium
         // directory no matter what the ACL says. Saying "start as administrator"
@@ -458,17 +459,32 @@ pub fn ensure_data_dir() -> PathBuf {
         );
         return dir;
     }
-    if !crate::platform::windows::elevation::is_elevated() {
+    if !crate::platform::elevation::is_elevated() {
+        #[cfg(windows)]
         tracing::warn!(
             "data dir {} is not fully writable by this user — start MI CS once as \
              administrator to repair permissions",
             dir.display()
         );
+        #[cfg(unix)]
+        tracing::warn!(
+            "data dir {} is not fully writable by this user — repair its ownership \
+             (chown) or set MICS_DATA_DIR to a writable directory",
+            dir.display()
+        );
         return dir;
     }
+    // Root can write it regardless; there is no ACL grant to make on unix.
+    #[cfg(unix)]
+    {
+        let _ = &marker;
+        return dir;
+    }
+    #[cfg(windows)]
     if marker.exists() && can_write(&dir) {
         return dir;
     }
+    #[cfg(windows)]
     if let Ok(user) = std::env::var("USERNAME") {
         match data_dir_acl_call(&dir, &user).run() {
             Ok(out) if out.success => {
@@ -485,14 +501,16 @@ pub fn ensure_data_dir() -> PathBuf {
 /// How long the one-time ACL grant may take: `/T` walks the quarantine folder,
 /// which can hold thousands of blobs, but a stalled `icacls` must not hold the
 /// engine's startup open.
+#[cfg(windows)]
 const ICACLS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// The recursive `icacls` grant for the data directory, with a deadline.
+#[cfg(windows)]
 pub(crate) fn data_dir_acl_call(
     dir: &std::path::Path,
     user: &str,
-) -> crate::platform::windows::process::ToolCall {
-    crate::platform::windows::process::ToolCall::new(
+) -> crate::platform::process::ToolCall {
+    crate::platform::process::ToolCall::new(
         "icacls (data dir permissions)",
         "icacls",
         ICACLS_TIMEOUT,
@@ -551,22 +569,31 @@ static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
 /// the directory already exists - the installer creates it elevated, so a
 /// legitimate one is always readable.
 fn machine_dir_owner_trusted(dir: &std::path::Path) -> bool {
-    let Ok(owner) = crate::platform::windows::caller::owner_sid(dir) else {
+    let Ok(owner) = crate::platform::caller::owner_sid(dir) else {
         return false;
     };
-    if owner == "S-1-5-18" || owner == "S-1-5-32-544" {
+    if owner == "S-1-5-18" || owner == "S-1-5-32-544" || owner == "uid:0" {
         return true;
     }
-    crate::platform::windows::caller::describe(std::process::id())
+    crate::platform::caller::describe(std::process::id())
         .ok()
         .and_then(|me| me.sid)
         .is_some_and(|sid| sid == owner)
 }
 
-fn machine_dir() -> PathBuf {
-    std::env::var("PROGRAMDATA")
+/// The machine-wide data directory. Public within the crate because
+/// the unix caller gate reads its owner as the installer record.
+pub(crate) fn machine_dir() -> PathBuf {
+    #[cfg(windows)]
+    return std::env::var("PROGRAMDATA")
         .map(|p| PathBuf::from(p).join("MICS"))
-        .unwrap_or_else(|_| PathBuf::from(r"C:\ProgramData\MICS"))
+        .unwrap_or_else(|_| PathBuf::from(r"C:\ProgramData\MICS"));
+    #[cfg(target_os = "macos")]
+    return PathBuf::from("/Library/Application Support/MICS");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    return PathBuf::from("/var/lib/mics");
+    #[allow(unreachable_code)]
+    PathBuf::from("/var/lib/mics")
 }
 
 fn resolve_base_dir() -> PathBuf {
@@ -606,10 +633,15 @@ fn resolve_base_dir() -> PathBuf {
     }
     // The probe needs the directory to exist; creating it is itself part of the
     // writability test (a user without rights cannot create it).
+    #[cfg(windows)]
     let _ = std::fs::create_dir_all(&machine);
+    #[cfg(unix)]
+    if machine.exists() {
+        let _ = std::fs::create_dir_all(&machine);
+    }
     // An elevated engine can repair the machine-wide directory (see
     // `ensure_data_dir`), so keep it even when the probe fails.
-    let chosen = if state_writable(&machine) || crate::platform::windows::elevation::is_elevated() {
+    let chosen = if state_writable(&machine) || crate::platform::elevation::is_elevated() {
         machine
     } else {
         per_user_dir().unwrap_or(machine)
@@ -630,11 +662,27 @@ fn resolve_base_dir() -> PathBuf {
     chosen
 }
 
-/// Per-user state directory (`%LOCALAPPDATA%\MICS`).
+/// Per-user state directory: `%LOCALAPPDATA%\MICS` on Windows,
+/// `~/Library/Application Support/MICS` on macOS,
+/// `$XDG_DATA_HOME/mics` (else `~/.local/share/mics`) on Linux.
 fn per_user_dir() -> Option<PathBuf> {
-    std::env::var("LOCALAPPDATA")
+    #[cfg(windows)]
+    return std::env::var("LOCALAPPDATA")
         .ok()
-        .map(|local| PathBuf::from(local).join("MICS"))
+        .map(|local| PathBuf::from(local).join("MICS"));
+    #[cfg(target_os = "macos")]
+    return std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Library/Application Support/MICS"));
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Some(data) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(data).join("mics"));
+        }
+        return std::env::var_os("HOME")
+            .map(|home| PathBuf::from(home).join(".local/share/mics"));
+    }
+    #[allow(unreachable_code)]
+    None
 }
 
 /// Where the chosen data directory is remembered (`%LOCALAPPDATA%\MICS\.data-dir`).
@@ -856,12 +904,14 @@ mod tests {
     #[test]
     fn the_scan_target_must_be_absolute_or_empty() {
         let mut s = Settings::default();
-        s.apply_patch(&json!({ "scan_target": r"C:\Users" })).unwrap();
-        assert_eq!(s.scan_target, r"C:\Users");
+        let home = if cfg!(windows) { r"C:\Users" } else { "/home" };
+        s.apply_patch(&json!({ "scan_target": home })).unwrap();
+        assert_eq!(s.scan_target, home);
         // Optimistic about paths that do not exist yet (a stick comes back), but
         // not about relative ones: the engine's working directory is not the
         // user's idea of "here".
-        s.apply_patch(&json!({ "scan_target": "D:\\backup\\" })).unwrap();
+        let backup = if cfg!(windows) { r"D:\backup\" } else { "/backup/" };
+        s.apply_patch(&json!({ "scan_target": backup })).unwrap();
         assert!(s.apply_patch(&json!({ "scan_target": "backup" })).is_err());
         s.apply_patch(&json!({ "scan_target": "   " })).unwrap();
         assert_eq!(s.scan_target, "");

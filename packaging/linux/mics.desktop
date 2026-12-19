@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MICS
+Comment=Machine Intel Cyber Security — tray and alerts
+Exec=/usr/lib/mics/mics_app --tray
+Icon=mics
+Terminal=false
+X-GNOME-Autostart-enabled=true
+Categories=System;Security;

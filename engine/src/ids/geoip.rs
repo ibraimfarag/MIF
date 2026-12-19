@@ -38,9 +38,7 @@ pub fn blocklist_dir() -> PathBuf {
             return p;
         }
     }
-    std::env::var("PROGRAMDATA")
-        .map(|p| PathBuf::from(p).join("MICS").join("blocklists"))
-        .unwrap_or_else(|_| PathBuf::from(r"C:\ProgramData\MICS\blocklists"))
+    crate::settings::Settings::base_dir().join("blocklists")
 }
 
 /// ISO country codes that have an installed list (file stem of `<CC>.cidr`).

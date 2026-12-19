@@ -3,22 +3,44 @@ mod crash;
 mod rpc;
 mod platform;
 mod dispatcher;
+#[cfg(windows)]
+mod firewall;
+#[cfg(unix)]
+#[path = "firewall_unix.rs"]
+#[allow(dead_code)] // parity surface
 mod firewall;
 mod vulns;
 mod scanner;
+#[cfg(windows)]
+mod selfcheck;
+#[cfg(unix)]
+#[path = "selfcheck_unix.rs"]
+#[allow(dead_code)] // parity surface
 mod selfcheck;
 mod sync;
 mod benchmark;
-#[cfg(test)]
+// The integration suite exercises Windows surfaces (registry, WFP,
+// DPAPI, the helper pipe); unix unit tests live beside their modules.
+#[cfg(all(test, windows))]
 mod tests;
 mod guard;
 mod ids;
+#[cfg(windows)]
+mod hardening;
+#[cfg(unix)]
+#[path = "hardening_unix.rs"]
+#[allow(dead_code)] // parity surface
 mod hardening;
 mod explorer;
 mod jobs;
 mod lab;
 mod lifecycle;
 mod notify;
+#[cfg(windows)]
+mod privileged;
+#[cfg(unix)]
+#[path = "privileged_unix.rs"]
+#[allow(dead_code)] // parity surface
 mod privileged;
 mod reports;
 mod secrets;
@@ -205,7 +227,7 @@ async fn run() -> Result<()> {
     // a readonly database" and the helper saying "installed but not answering" —
     // for a machine where both are fine. Say the real reason once and stop.
     if needs_normal_integrity(&cli.command)
-        && platform::windows::integrity::below_medium()
+        && platform::integrity::below_medium()
         && std::env::var_os("MICS_ALLOW_LOW_INTEGRITY").is_none()
     {
         let exe = std::env::current_exe()
@@ -236,7 +258,7 @@ async fn run() -> Result<()> {
             // Single engine per machine (D-006): if a service instance (or a
             // previous UI-spawned one) already owns the slot, exit quietly so
             // the caller can connect to the pipe instead of starting a rival.
-            let _instance = match platform::windows::single_instance::acquire() {
+            let _instance = match platform::single_instance::acquire() {
                 Some(g) => g,
                 None => {
                     eprintln!("MI CS engine already running — connect to the pipe");
@@ -310,7 +332,7 @@ async fn run() -> Result<()> {
             crash::end_session("clean");
         }
         Some(Commands::Service { parent }) => {
-            let _instance = match platform::windows::single_instance::acquire() {
+            let _instance = match platform::single_instance::acquire() {
                 Some(g) => g,
                 None => {
                     tracing::info!("MI CS engine already running — exiting");
@@ -327,7 +349,7 @@ async fn run() -> Result<()> {
             // merely attached to a running engine cannot end it by starting a
             // loser process of its own.
             if let Some(pid) = parent {
-                platform::windows::parent::watch_parent(pid);
+                platform::parent::watch_parent(pid);
             }
             tracing::info!("Starting engine in --service mode (Named Pipe)...");
             sync::SyncManager::start_auto_sync(tokio::runtime::Handle::current());
@@ -350,7 +372,7 @@ async fn run() -> Result<()> {
                 while let Ok(ev) = events.recv().await {
                     notify::alert::guard_event(&ev);
                     notify::sound::play_for_severity(&ev.severity);
-                    platform::windows::pipe::notify(
+                    platform::pipe::notify(
                         "event",
                         serde_json::json!({
                             "type": ev.r#type,
@@ -359,7 +381,7 @@ async fn run() -> Result<()> {
                     );
                 }
             });
-            if let Err(e) = platform::windows::pipe::run_pipe_server().await {
+            if let Err(e) = platform::pipe::run_pipe_server().await {
                 error!("Pipe server error: {e:#}");
             }
             // A deliberate end, not a crash — whether the app asked for it or
@@ -370,12 +392,12 @@ async fn run() -> Result<()> {
             crash::end_session("clean");
         }
         Some(Commands::Audit { json }) => {
-            let collectors = platform::windows::collectors::WindowsCollectors;
+            let collectors = platform::collectors();
             let report = platform::traits::run_full_audit(&collectors).await?;
             emit(&report, json)?;
         }
         Some(Commands::Connections { json }) => {
-            let collectors = platform::windows::collectors::WindowsCollectors;
+            let collectors = platform::collectors();
             let conns = collectors.get_network_connections().await?;
             emit(
                 &serde_json::to_value(&conns)?,
@@ -383,7 +405,7 @@ async fn run() -> Result<()> {
             )?;
         }
         Some(Commands::Inventory { json }) => {
-            let collectors = platform::windows::collectors::WindowsCollectors;
+            let collectors = platform::collectors();
             let sw = collectors.get_software_inventory().await?;
             emit(&serde_json::to_value(&sw)?, json)?;
         }
@@ -459,7 +481,7 @@ async fn run() -> Result<()> {
 /// The helper-inspection commands only *read* state and are exactly what a
 /// Low run needs for diagnosis, so they stay usable. Everything else writes the
 /// state database or owns a pipe the UI attaches to, which a Low process cannot
-/// do usefully (see `platform::windows::integrity`).
+/// do usefully (see `platform::integrity`).
 fn needs_normal_integrity(command: &Option<Commands>) -> bool {
     !matches!(
         command,
@@ -503,6 +525,12 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for TeeWriter {
     }
 }
 
+/// The OS null device, for the log sink of last resort.
+#[cfg(windows)]
+const NULL_SINK: &str = "NUL";
+#[cfg(unix)]
+const NULL_SINK: &str = "/dev/null";
+
 fn log_file_writer() -> TeeWriter {
     use std::io::Write;
     let dir = settings::Settings::base_dir().join("logs");
@@ -523,8 +551,8 @@ fn log_file_writer() -> TeeWriter {
     // would silently lose all diagnostics, so try a fresh per-pid file first.
     let file = open(&path)
         .or_else(|_| open(&dir.join(format!("engine-{}.log", std::process::id()))))
-        .or_else(|_| std::fs::OpenOptions::new().append(true).open("NUL"))
-        .unwrap_or_else(|_| std::fs::File::create("NUL").expect("NUL sink"));
+        .or_else(|_| std::fs::OpenOptions::new().append(true).open(NULL_SINK))
+        .unwrap_or_else(|_| std::fs::File::create(NULL_SINK).expect("null sink"));
     let mut f = file;
     let _ = writeln!(f);
     TeeWriter {

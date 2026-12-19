@@ -15,8 +15,8 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
-use crate::platform::windows::process::ToolCall;
-use crate::platform::windows::signature::{
+use crate::platform::process::ToolCall;
+use crate::platform::signature::{
     require_signed_by_pin, update_pin, verify_detached, Pin, VerifiedSigner,
 };
 use crate::sync::SyncManager;
@@ -51,7 +51,15 @@ fn staging_dir() -> PathBuf {
 /// otherwise the channel's compiled-in default (D-046). `manifest_url` is echoed
 /// back so the screen that asked can show which feed answered — an update answer
 /// has to be checkable by the person reading it, not just plausible.
+#[allow(unreachable_code)] // unix refusal above the Windows feed
 pub async fn check() -> Result<serde_json::Value> {
+    // No update channel exists for unix yet (signed package first,
+    // PLATFORM-PARITY.md §3 blocker 7); refusing here keeps a Windows
+    // feed from ever being offered to a unix engine.
+    #[cfg(unix)]
+    bail!(
+        "self-update is not available on this platform yet; update through          the package you installed from"
+    );
     let url = crate::settings::current().update_url();
     if crate::settings::update_checks_disabled(&url) {
         return Ok(json!({"status": "disabled",
@@ -232,7 +240,12 @@ pub async fn download_and_verify() -> Result<PathBuf> {
 /// Applies a staged update: extracts over the app dir with the rename trick
 /// for the two running binaries, then relaunches the UI. Best-effort on files
 /// the extractor can't replace (they keep the .old rename).
+#[allow(unreachable_code)]
 pub fn apply() -> Result<String> {
+    #[cfg(unix)]
+    bail!(
+        "self-update is not available on this platform yet; update through          the package you installed from"
+    );
     // Only the archive download_and_verify staged, with its record intact:
     // a caller-supplied path would let any pipe client point apply at an
     // arbitrary zip, and the two-binary signature check below would not
@@ -366,7 +379,7 @@ fn copy_over(src: &PathBuf, dst: &PathBuf) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::windows::signature::EXPECTED_SIGNER_CN;
+    use crate::platform::signature::EXPECTED_SIGNER_CN;
 
     fn signer(name: &str, thumbprint: &str) -> VerifiedSigner {
         VerifiedSigner {

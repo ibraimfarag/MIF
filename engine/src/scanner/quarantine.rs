@@ -1,6 +1,9 @@
-//! Quarantine: AES-256-GCM encrypted blobs under %PROGRAMDATA%\MICS\Quarantine.
-//! The master key lives in a sidecar file encrypted with DPAPI (machine scope),
-//! per the security notes — never plaintext.
+//! Quarantine: AES-256-GCM encrypted blobs under the data directory's
+//! `Quarantine` folder. The master key lives in a sidecar file: DPAPI
+//! (machine scope) on Windows; on unix the raw key in a `0600` file —
+//! the file-key fallback whose limits `platform::keystore` states,
+//! until Keychain / Secret Service lands. Never plaintext beside the
+//! blobs in a world-readable form on either platform.
 #![allow(deprecated)]
 
 use getrandom::fill as getrandom_fill;
@@ -60,29 +63,41 @@ impl QuarantineManager {
         Ok(Self { quarantine_dir: path })
     }
 
-    /// Loads (or creates) the AES-256 master key, DPAPI-protected on disk.
+    /// Loads (or creates) the AES-256 master key. Windows: DPAPI-
+    /// protected in `master.key`. Unix: the raw key in `master.key`
+    /// at mode `0600` (file-key fallback, see the module note).
+    #[allow(unreachable_code)]
     fn get_encryption_key(&self) -> Result<Vec<u8>> {
         let key_file = self.quarantine_dir.join("master.key");
-        if key_file.exists() {
-            let protected = fs::read(&key_file).context("read master.key")?;
-            let key = windows_dpapi::decrypt_data(
-                &protected,
+        #[cfg(unix)]
+        {
+            let key = crate::platform::keystore::load_or_create_key(&key_file)?;
+            return Ok(key.to_vec());
+        }
+        #[cfg(windows)]
+        {
+            if key_file.exists() {
+                let protected = fs::read(&key_file).context("read master.key")?;
+                let key = windows_dpapi::decrypt_data(
+                    &protected,
+                    windows_dpapi::Scope::Machine,
+                    None,
+                )
+                .map_err(|e| anyhow::anyhow!("DPAPI decrypt failed: {e}"))?;
+                return Ok(key);
+            }
+            let mut key = vec![0u8; 32];
+            rand_bytes(&mut key)?;
+            let protected = windows_dpapi::encrypt_data(
+                &key,
                 windows_dpapi::Scope::Machine,
                 None,
             )
-            .map_err(|e| anyhow::anyhow!("DPAPI decrypt failed: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("DPAPI protect failed: {e}"))?;
+            fs::write(&key_file, protected).context("write master.key")?;
             return Ok(key);
         }
-        let mut key = vec![0u8; 32];
-        rand_bytes(&mut key)?;
-        let protected = windows_dpapi::encrypt_data(
-            &key,
-            windows_dpapi::Scope::Machine,
-            None,
-        )
-        .map_err(|e| anyhow::anyhow!("DPAPI protect failed: {e}"))?;
-        fs::write(&key_file, protected).context("write master.key")?;
-        Ok(key)
+        unreachable!("windows or unix")
     }
 
     pub async fn quarantine_file(&self, path: &Path, reason: &str) -> Result<PathBuf> {

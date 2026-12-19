@@ -631,11 +631,11 @@ mod tests {
 
     #[test]
     fn a_report_s_path_is_inside_the_reports_directory_or_nowhere() {
-        let root = Path::new(r"C:\state");
+        let root = Path::new(if cfg!(windows) { r"C:\state" } else { "/state" });
         let path = report_path(root, "MICS-20261102-a1b2c3").unwrap();
         assert_eq!(
             path,
-            PathBuf::from(r"C:\state\crashes\MICS-20261102-a1b2c3.json")
+            root.join("crashes").join("MICS-20261102-a1b2c3.json")
         );
         assert!(report_path(root, r"..\..\settings.json").is_none());
         assert!(report_path(root, "MICS-20261102-a1b2c3/../../x").is_none());

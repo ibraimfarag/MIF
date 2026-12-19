@@ -5,7 +5,9 @@
 //! ETW kernel sessions (ferrisetw) plug into the same rules engine when the
 //! engine runs elevated — documented upgrade path in docs/DECISIONS.md.
 
-use anyhow::{Context, Result};
+#[cfg(windows)]
+use anyhow::Context;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashSet;
@@ -18,6 +20,10 @@ use tokio::sync::broadcast;
 use tracing::{error, info, warn};
 
 pub mod canary;
+#[cfg(windows)]
+pub mod etw;
+#[cfg(unix)]
+#[path = "etw_unix.rs"]
 pub mod etw;
 
 
@@ -280,7 +286,7 @@ pub fn start_guard() {
             // refreshing every process through sysinfo (that cost ~31 ms per tick,
             // measured — docs/TODO.md §0.1). The expensive reads (command line,
             // image path, parent) are then done only for the new pids.
-            let pids = match crate::platform::windows::pids::list_pids() {
+            let pids = match crate::platform::pids::list_pids() {
                 Ok(pids) => pids,
                 Err(e) => {
                     // Enumeration failing is not a reason to stop watching: fall back
@@ -412,9 +418,12 @@ fn rule_matches(
 
 /// How long `taskkill` may take. It is local and fast; a stalled one must not
 /// hold the responder that is trying to stop a suspicious process.
+#[cfg(windows)]
 const TASKKILL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// Optional tree-kill responder (usermode): taskkill /T /F, with a deadline.
+/// Optional tree-kill responder (usermode): taskkill /T /F on Windows,
+/// SIGKILL to the process group on unix (see below).
+#[cfg(windows)]
 pub fn kill_tree(pid: u32) -> Result<()> {
     let out = taskkill_call(pid)
         .run()
@@ -425,9 +434,35 @@ pub fn kill_tree(pid: u32) -> Result<()> {
     Ok(())
 }
 
+/// The unix responder: SIGKILL the process group when the target
+/// leads one (the usual shape of a spawned tree), else the process
+/// itself. Children that escaped the group survive — stated, not
+/// hidden: there is no cgroup to kill by without the helper.
+#[cfg(unix)]
+pub fn kill_tree(pid: u32) -> Result<()> {
+    if pid == 0 {
+        anyhow::bail!("refusing to kill pid 0");
+    }
+    // SAFETY: kill with a negative pid targets the process group;
+    // ESRCH simply means it does not lead one.
+    let group = unsafe { libc::kill(-(pid as libc::pid_t), libc::SIGKILL) };
+    if group == 0 {
+        return Ok(());
+    }
+    let single = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+    if single == 0 {
+        return Ok(());
+    }
+    anyhow::bail!(
+        "kill {pid} failed: {}",
+        std::io::Error::last_os_error()
+    )
+}
+
 /// The `taskkill` call for one process tree, with its deadline.
-pub(crate) fn taskkill_call(pid: u32) -> crate::platform::windows::process::ToolCall {
-    crate::platform::windows::process::ToolCall::new(
+#[cfg(windows)]
+pub(crate) fn taskkill_call(pid: u32) -> crate::platform::process::ToolCall {
+    crate::platform::process::ToolCall::new(
         "taskkill (guard: kill process tree)",
         "taskkill",
         TASKKILL_TIMEOUT,

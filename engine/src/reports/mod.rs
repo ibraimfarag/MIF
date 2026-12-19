@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use std::path::PathBuf;
 
 pub async fn export_markdown() -> Result<PathBuf> {
-    let collectors = crate::platform::windows::collectors::WindowsCollectors;
+    let collectors = crate::platform::collectors();
     let report = crate::platform::traits::run_full_audit(&collectors).await?;
     let incidents = crate::smart::correlator::list_incidents(20)?;
 
@@ -83,7 +83,11 @@ pub async fn export_markdown() -> Result<PathBuf> {
 }
 
 pub fn export_dir() -> PathBuf {
-    std::env::var("USERPROFILE")
-        .map(|u| PathBuf::from(u).join("Documents").join("MICS-Reports"))
-        .unwrap_or_else(|_| PathBuf::from(r"C:\ProgramData\MICS\reports"))
+    // The user's Documents folder on every platform (USERPROFILE on
+    // Windows, HOME elsewhere); the data directory is the fallback.
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    match home {
+        Some(home) => PathBuf::from(home).join("Documents").join("MICS-Reports"),
+        None => crate::settings::Settings::base_dir().join("reports"),
+    }
 }

@@ -119,7 +119,17 @@ pub trait VerbRegistry {
 /// Refuse a path that cannot be a command's executable, before anything is
 /// written. A relative path would be resolved against Explorer's own working
 /// directory, and a quote in it would break the command line.
+#[allow(unreachable_code, unused_variables)]
 fn check_app_path(app_path: &str) -> Result<()> {
+    // The Explorer verb is a Windows registry entry; there is no
+    // Finder/Nautilus counterpart yet, and the switch must say so
+    // instead of writing keys nothing reads.
+    #[cfg(unix)]
+    bail!(
+        "the Explorer right-click entry is Windows-only; no Finder/Nautilus          context-menu entry exists on this platform yet"
+    );
+    #[cfg(windows)]
+    {
     let path = std::path::Path::new(app_path);
     if !path.is_absolute() {
         bail!("app_path must be absolute: {app_path}");
@@ -131,6 +141,7 @@ fn check_app_path(app_path: &str) -> Result<()> {
         bail!("app_path contains a character a command line cannot carry");
     }
     Ok(())
+    }
 }
 
 fn check_label(label: &str) -> Result<()> {
@@ -329,9 +340,12 @@ impl VerbRegistry for UserRegistry {
         bail!("the Explorer entry is a Windows feature")
     }
     fn delete_tree(&self, _subkey: &str) -> Result<()> {
-        bail!("the Explorer entry is a Windows feature")
+        // Turning the switch off when nothing was ever written is
+        // success, as on Windows.
+        Ok(())
     }
     fn read_default(&self, _subkey: &str) -> Result<Option<String>> {
         Ok(None)
     }
 }
+

@@ -254,6 +254,7 @@ pub fn protection(body_key: &str, count: Option<usize>, detail: Option<&str>) ->
 /// developer build has none, and telling every developer that their own build is
 /// unofficial would be noise rather than a warning. `detail` names what failed,
 /// so the card says which file moved instead of only that something did.
+#[cfg(windows)] // only the Windows self-check raises it
 pub fn package_changed(detail: &str) -> bool {
     show(
         "integrity",
@@ -272,6 +273,7 @@ pub fn package_changed(detail: &str) -> bool {
 /// the card's sentence already says what happened and what to do, and the
 /// name is the only part a person can act on. A detail that is not a file
 /// list (the signer's name) is kept whole.
+#[cfg(any(windows, test))]
 fn integrity_detail(detail: &str) -> String {
     detail
         .split("; ")

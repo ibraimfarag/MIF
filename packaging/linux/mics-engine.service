@@ -1,0 +1,17 @@
+[Unit]
+Description=MICS engine (collectors, guard, UI IPC)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/mics/mics-engine service
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/mics %t/mics
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

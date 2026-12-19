@@ -1,4 +1,5 @@
-// Named-pipe client for the MI CS engine (Windows).
+// Engine IPC client: named pipe on Windows, unix domain socket on
+// macOS/Linux. Same framing and contract on both (see below).
 //
 // Why this is not `Process.start` + stdio:
 //  * the engine is a single long-lived process (one instance per machine), so
@@ -15,6 +16,13 @@
 // same isolate from ever handling a write.
 //
 // Framing: UTF-8, one JSON document per line (spec section 5).
+//
+// On unix, Dart's `Socket` speaks unix domain sockets natively, so no
+// FFI is needed: the socket lives in the per-user runtime directory
+// (`$XDG_RUNTIME_DIR`, else `$TMPDIR`) as `mics_engine.sock`, mode
+// 0600, and the engine checks the peer uid from the socket itself.
+// The path resolution here mirrors `platform::unix::pipe` in the
+// engine; the two must agree or the UI finds no engine.
 
 import 'dart:async';
 import 'dart:convert';
@@ -34,23 +42,42 @@ const int _errorAccessDenied = 5;
 const int _errorPipeBusy = 231;
 
 class PipeConnection {
-  PipeConnection._(this._handle, this.path);
+  PipeConnection._(this._handle, this.path, [this._socket]);
 
+  /// Win32 pipe handle; 0 on unix, where [_socket] carries the link.
   final int _handle;
+  final Socket? _socket;
   final String path;
+
+  static bool get _isWindows => Platform.isWindows;
 
   static const String defaultPath = r'\\.\pipe\mics_engine';
 
   /// Fallback pipe for a UI-owned engine when the main pipe is served by the
-  /// LocalSystem boot watchdog, whose ACL names SYSTEM only.
-  static const String uiPath = r'\\.\pipe\mics_engine_ui';
+  /// LocalSystem boot watchdog, whose ACL names SYSTEM only. On unix
+  /// there is no watchdog-owned socket, so this is the same socket.
+  static String get uiPath => _isWindows ? r'\\.\pipe\mics_engine_ui' : resolvedPath;
 
   /// Win32 error from the last failed [tryConnect] (5 = access denied).
   static int lastConnectError = 0;
 
+  /// The unix socket path for a configured name, mirroring the
+  /// engine: a value containing `/` is a path, a bare name is a
+  /// socket file in the runtime directory.
+  static String unixSocketPath(String? name) {
+    final runtime = Platform.environment['XDG_RUNTIME_DIR'] ??
+        Platform.environment['TMPDIR'] ??
+        '/tmp';
+    if (name == null || name.trim().isEmpty) return '$runtime/mics_engine.sock';
+    final trimmed = name.trim();
+    if (trimmed.contains('/')) return trimmed;
+    return '$runtime/$trimmed.sock';
+  }
+
   /// `MICS_PIPE_NAME` isolates a test/dev engine from the real one.
-  static String get resolvedPath =>
-      Platform.environment['MICS_PIPE_NAME'] ?? defaultPath;
+  static String get resolvedPath => _isWindows
+      ? (Platform.environment['MICS_PIPE_NAME'] ?? defaultPath)
+      : unixSocketPath(Platform.environment['MICS_PIPE_NAME']);
 
   final _lines = StreamController<String>.broadcast();
   final _closed = StreamController<String>.broadcast();
@@ -73,6 +100,7 @@ class PipeConnection {
     String? path,
     Duration timeout = const Duration(milliseconds: 1500),
   }) async {
+    if (!_isWindows) return _tryConnectUnix(path, timeout);
     final target = path ?? resolvedPath;
     final deadline = DateTime.now().add(timeout);
     var lastError = 0;
@@ -99,6 +127,62 @@ class PipeConnection {
       stderr.writeln('pipe access denied — sandbox or ACL blocks the pipe');
     }
     return null;
+  }
+
+  /// Unix connect: retry briefly while the engine starts, then hand
+  /// the socket to the line splitter. There is no server-image check
+  /// here (Dart exposes no peer credentials for a socket); the socket
+  /// is 0600 in the per-user runtime directory and the engine checks
+  /// *our* uid from its end, which is the half that grants anything.
+  static Future<PipeConnection?> _tryConnectUnix(
+      String? path, Duration timeout) async {
+    final target = path ?? resolvedPath;
+    final deadline = DateTime.now().add(timeout);
+    while (true) {
+      try {
+        final socket = await Socket.connect(
+          InternetAddress(target, type: InternetAddressType.unix),
+          0,
+          timeout: const Duration(milliseconds: 500),
+        );
+        final conn = PipeConnection._(0, target, socket);
+        conn._startUnix();
+        return conn;
+      } on SocketException {
+        if (DateTime.now().isAfter(deadline)) return null;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    }
+  }
+
+  void _startUnix() {
+    final socket = _socket!;
+    var pending = <int>[];
+    socket.listen(
+      (data) {
+        pending.addAll(data);
+        var end = pending.indexOf(10);
+        while (end >= 0) {
+          final raw = pending.sublist(0, end);
+          pending = pending.sublist(end + 1);
+          final line = utf8.decode(raw, allowMalformed: true).trim();
+          if (line.isNotEmpty && !_lines.isClosed) _lines.add(line);
+          end = pending.indexOf(10);
+        }
+        if (pending.length > 4 * 1024 * 1024) {
+          if (!_closed.isClosed) {
+            _closed.add('line over the 4 MB limit');
+          }
+          close();
+        }
+      },
+      onError: (Object e) {
+        if (!_closed.isClosed) _closed.add('socket-error $e');
+      },
+      onDone: () {
+        if (!_closed.isClosed) _closed.add('eof');
+      },
+    );
   }
 
   /// Spawns both isolates and waits until the writer is ready to accept data
@@ -131,6 +215,10 @@ class PipeConnection {
 
   /// Writes one JSON line. No-op after close.
   void send(String line) {
+    if (_socket != null) {
+      if (!_disposed) _socket.add(utf8.encode('$line\n'));
+      return;
+    }
     _writerPort?.send(line);
   }
 
@@ -140,7 +228,8 @@ class PipeConnection {
     _writerPort?.send(null);
     _reader?.kill(priority: Isolate.immediate);
     _writer?.kill(priority: Isolate.immediate);
-    _closeHandle(_handle);
+    _socket?.destroy();
+    if (_handle != 0) _closeHandle(_handle);
     _inbox.close();
     _lines.close();
     _closed.close();
@@ -225,6 +314,9 @@ bool _serverIsEngine(int handle) {
   }
 }
 
+// Lazily initialised by Dart, and only ever read on Windows (the
+// unix path never closes a Win32 handle), so this never opens
+// kernel32 on macOS/Linux.
 final _kernel32 = DynamicLibrary.open('kernel32.dll');
 final _closeHandle = _kernel32
     .lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');

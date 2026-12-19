@@ -1,0 +1,27 @@
+[Unit]
+Description=MICS privileged helper (firewall, hosts, hardening)
+Documentation=https://kullworks.com
+After=network-pre.target
+Before=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/mics/mics-engine helper-service
+Restart=on-failure
+RestartSec=2
+# The helper needs CAP_NET_ADMIN for nft and root for /etc/hosts and the
+# hardening drop-ins; everything else is taken away.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_OVERRIDE
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/etc/hosts /etc/ssh/sshd_config.d /etc/sysctl.d /etc/selinux /run/mics
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=false
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

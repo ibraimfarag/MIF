@@ -26,7 +26,7 @@ pub fn list_actions() -> Vec<HardeningAction> {
             name_ar: "تفعيل حماية ديفندر من البرامج غير المرغوبة".into(),
             explanation: "Blocks potentially unwanted applications (adware, bundlers)."
                 .into(),
-            applied: crate::platform::windows::collectors::WindowsCollectors
+            applied: crate::platform::collectors()
                 .pua_enabled(),
         },
         HardeningAction {
@@ -35,7 +35,7 @@ pub fn list_actions() -> Vec<HardeningAction> {
             name_ar: "تعطيل SMBv1".into(),
             explanation: "Removes the EternalBlue-class worm surface (WannaCry/NotPetya)."
                 .into(),
-            applied: !crate::platform::windows::collectors::WindowsCollectors
+            applied: !crate::platform::collectors()
                 .smbv1_enabled(),
         },
         HardeningAction {
@@ -44,7 +44,7 @@ pub fn list_actions() -> Vec<HardeningAction> {
             name_ar: "تعطيل سطح المكتب البعيد".into(),
             explanation: "Closes the most-brute-forced remote entry point when unused."
                 .into(),
-            applied: crate::platform::windows::collectors::WindowsCollectors
+            applied: crate::platform::collectors()
                 .rdp_disabled(),
         },
         HardeningAction {
@@ -53,7 +53,7 @@ pub fn list_actions() -> Vec<HardeningAction> {
             name_ar: "تفعيل UAC مع سطح المكتب الآمن".into(),
             explanation: "Every admin action needs explicit consent on a protected desktop."
                 .into(),
-            applied: crate::platform::windows::collectors::WindowsCollectors
+            applied: crate::platform::collectors()
                 .uac_enabled(),
         },
         HardeningAction {
@@ -72,7 +72,7 @@ pub fn list_actions() -> Vec<HardeningAction> {
 /// (and the UI's busy spinner) forever. The shared runner kills the child at the
 /// deadline and says which step hung instead of returning a bare timeout.
 fn ps_run_with_timeout(args: &[&str], timeout: std::time::Duration) -> Result<(bool, String)> {
-    let out = crate::platform::windows::process::ToolCall::new(
+    let out = crate::platform::process::ToolCall::new(
         "the hardening step",
         "powershell",
         timeout,
@@ -178,7 +178,7 @@ pub async fn apply(action_id: &str) -> Result<String> {
     // when the helper is installed, none afterwards. An already-elevated engine
     // (started from an elevated shell) runs the command directly instead of
     // paying for a pipe round-trip.
-    let result = if needs_admin && !crate::platform::windows::elevation::is_elevated() {
+    let result = if needs_admin && !crate::platform::elevation::is_elevated() {
         crate::privileged::run_op(&crate::privileged::Op::HardeningRun {
             action: action_id.to_string(),
         })
@@ -348,7 +348,7 @@ pub async fn rollback(action_id: &str) -> Result<()> {
     if snap.trim().is_empty() {
         anyhow::bail!("snapshot is empty — nothing to roll back");
     }
-    if crate::platform::windows::elevation::is_elevated() {
+    if crate::platform::elevation::is_elevated() {
         run_rollback_now(&snap)?;
     } else {
         crate::privileged::run_op(&crate::privileged::Op::HardeningRollback {

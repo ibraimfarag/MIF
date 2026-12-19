@@ -2,7 +2,7 @@ use crate::rpc::{JsonRpcRequest, JsonRpcResponse, JsonRpcError};
 use serde_json::json;
 use tracing::{info, warn, error};
 use crate::platform::traits::PlatformCollectors;
-use crate::platform::windows::process::ToolCall;
+use crate::platform::process::ToolCall;
 pub struct Dispatcher;
 
 /// How long one `reg.exe` call for the autostart entry may take. Writing an
@@ -154,13 +154,14 @@ fn low_caller_may(method: &str) -> bool {
 impl Dispatcher {
     /// `caller` is the image of the process on the other end of the transport that
     /// carried `req`, when that transport can name it: the pipe asks the kernel for
-    /// the client's process id (see `platform::windows::pipe`). `None` means the
+    /// the client's process id (see `platform::pipe`). `None` means the
     /// transport cannot name its peer (the stdio loop) or the read failed — and the
     /// methods that decide something on the user's behalf treat that as "not this
     /// product", so an unidentifiable caller cannot inherit a permission.
+    #[allow(unreachable_code)] // unix arms return above the Windows bodies
     pub async fn handle_request(
         req: JsonRpcRequest,
-        caller: Option<&crate::platform::windows::caller::Caller>,
+        caller: Option<&crate::platform::caller::Caller>,
     ) -> JsonRpcResponse {
         info!("Processing request: {}", req.method);
         // Proof of life for the hang detector, plus the method its report names
@@ -178,10 +179,10 @@ impl Dispatcher {
         if let Some(caller) = caller {
             let below_medium = caller
                 .integrity
-                .is_none_or(|level| level < crate::platform::windows::integrity::MEDIUM);
+                .is_none_or(|level| level < crate::platform::integrity::MEDIUM);
             if below_medium
                 && !low_caller_may(&req.method)
-                && !crate::platform::windows::caller::handover_allowed(&caller.image)
+                && !crate::platform::caller::handover_allowed(&caller.image)
             {
                 warn!(
                     "refused {} from low-integrity caller {}",
@@ -258,7 +259,7 @@ impl Dispatcher {
                     (Some(list), false) => info!("Running audit for: {}", list.join(", ")),
                     (None, _) => info!("Running full system audit..."),
                 }
-                let collectors = crate::platform::windows::collectors::WindowsCollectors;
+                let collectors = crate::platform::collectors();
                 if merge {
                     let names = requested.unwrap_or_default();
                     // Collected before the cache is locked: the lock is never held
@@ -282,7 +283,7 @@ impl Dispatcher {
             }
             "net.connections" => {
                 info!("Fetching network connections...");
-                let collectors = crate::platform::windows::collectors::WindowsCollectors;
+                let collectors = crate::platform::collectors();
                 if let Ok(conns) = collectors.get_network_connections().await {
                     Some(json!(conns))
                 } else {
@@ -294,7 +295,7 @@ impl Dispatcher {
                 // rate. A table that cannot be read is an error (update.check's
                 // shape), not a silent empty list.
                 info!("Fetching network interfaces...");
-                let collectors = crate::platform::windows::collectors::WindowsCollectors;
+                let collectors = crate::platform::collectors();
                 match collectors.get_network_interfaces().await {
                     Ok(interfaces) => Some(json!(interfaces)),
                     Err(e) => {
@@ -516,7 +517,7 @@ impl Dispatcher {
             // (`caller::handover_allowed`), which is the only thing a Low process
             // of a foreign build cannot borrow.
             "app.activate" => {
-                let allowed = caller.is_some_and(|c| crate::platform::windows::caller::handover_allowed(&c.image));
+                let allowed = caller.is_some_and(|c| crate::platform::caller::handover_allowed(&c.image));
                 if !allowed {
                     let image = caller
                         .map(|c| c.image.to_string_lossy().into_owned())
@@ -555,7 +556,9 @@ impl Dispatcher {
                     .and_then(|p| p.get("path"))
                     .and_then(|v| v.as_str())
                     .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| std::path::PathBuf::from(r"C:\\"));
+                    .unwrap_or_else(|| {
+                        std::path::PathBuf::from(if cfg!(windows) { r"C:\" } else { "/" })
+                    });
                 let quarantine = req
                     .params
                     .as_ref()
@@ -759,12 +762,26 @@ impl Dispatcher {
                 }
             }
             "defender.scan.quick" => {
+                // Defender is a Windows product; on unix the scanner is
+                // the product's own (scan.start), and saying so beats
+                // spawning a PowerShell that does not exist.
+                #[cfg(unix)]
+                {
+                    return detailed_error(
+                        req,
+                        "defender.scan.quick",
+                        anyhow::anyhow!(
+                            "Windows Defender does not exist on this platform;                              use scan.start (the built-in scanner)"
+                        ),
+                    );
+                }
                 // Defender orchestration: MpCmdRun quick scan (no console flash).
                 let mut command = tokio::process::Command::new("powershell");
                 command.args(["-NoProfile", "-Command",
                     r#"Start-Process -FilePath 'C:\Program Files\Windows Defender\MpCmdRun.exe' -ArgumentList '-Scan','-ScanType','1' -Wait"#]);
+                #[cfg(windows)]
                 command.creation_flags(
-                    crate::platform::windows::elevation::CREATE_NO_WINDOW,
+                    crate::platform::elevation::CREATE_NO_WINDOW,
                 );
                 let out = tokio::time::timeout(DEFENDER_SCAN_TIMEOUT, command.output()).await;
                 match out {
@@ -1084,6 +1101,20 @@ impl Dispatcher {
                 }
             }
             "service.install" => {
+                // Unix autostart: a systemd user unit / LaunchAgent
+                // running this engine in service mode at login.
+                #[cfg(unix)]
+                {
+                    return match autostart_install() {
+                        Ok(path) => JsonRpcResponse {
+                            jsonrpc: "2.0".to_string(),
+                            result: Some(json!({"status": "installed", "path": path})),
+                            error: None,
+                            id: req.id,
+                        },
+                        Err(e) => detailed_error(req, "service.install", e),
+                    };
+                }
                 // Boot-with-windows: scheduled task running the engine --service at logon.
                 let exe = match std::env::current_exe() {
                     Ok(p) => p,
@@ -1114,6 +1145,18 @@ impl Dispatcher {
                 }
             }
             "service.remove" => {
+                #[cfg(unix)]
+                {
+                    return match autostart_remove() {
+                        Ok(()) => JsonRpcResponse {
+                            jsonrpc: "2.0".to_string(),
+                            result: Some(json!({"status": "removed"})),
+                            error: None,
+                            id: req.id,
+                        },
+                        Err(e) => detailed_error(req, "service.remove", e),
+                    };
+                }
                 let out = reg_entry(
                     "delete",
                     &[
@@ -1262,5 +1305,100 @@ impl Dispatcher {
                 id: req.id,
             },
         }
+    }
+}
+
+
+/// Where the unix autostart entry lives: a systemd user unit on
+/// Linux, a LaunchAgent on macOS. Per-user, no elevation — the same
+/// contract as the HKCU Run entry on Windows.
+#[cfg(unix)]
+fn autostart_path() -> anyhow::Result<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| anyhow::anyhow!("HOME is not set; cannot place the autostart entry"))?;
+    Ok(if cfg!(target_os = "macos") {
+        home.join("Library/LaunchAgents/com.kullworks.mics.engine.plist")
+    } else {
+        let config = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"));
+        config.join("systemd/user/mics-engine.service")
+    })
+}
+
+/// Writes the autostart entry for this engine binary and asks the
+/// session manager to pick it up (best effort: the file is the fact,
+/// `systemctl --user enable` / `launchctl bootstrap` is the nudge).
+#[cfg(unix)]
+fn autostart_install() -> anyhow::Result<String> {
+    let exe = std::env::current_exe()?;
+    let path = autostart_path()?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let text = if cfg!(target_os = "macos") {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+             \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+             <plist version=\"1.0\">\n<dict>\n\
+             <key>Label</key><string>com.kullworks.mics.engine</string>\n\
+             <key>ProgramArguments</key><array><string>{}</string><string>service</string></array>\n\
+             <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n",
+            exe.display()
+        )
+    } else {
+        format!(
+            "[Unit]\nDescription=MICS engine (collectors, guard, UI IPC)\nAfter=network.target\n\n\
+             [Service]\nType=simple\nExecStart={} service\nRestart=on-failure\nRestartSec=2\n\n\
+             [Install]\nWantedBy=default.target\n",
+            exe.display()
+        )
+    };
+    std::fs::write(&path, text)?;
+    let _ = crate::platform::process::ToolCall::new(
+        "systemctl (service.install: enable user unit)",
+        if cfg!(target_os = "macos") { "launchctl" } else { "systemctl" },
+        std::time::Duration::from_secs(15),
+    )
+    .args(if cfg!(target_os = "macos") {
+        vec!["load".to_string(), path.to_string_lossy().into_owned()]
+    } else {
+        vec![
+            "--user".to_string(),
+            "enable".to_string(),
+            "--now".to_string(),
+            "mics-engine.service".to_string(),
+        ]
+    })
+    .run();
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Removes the autostart entry. Removing what is not there is success.
+#[cfg(unix)]
+fn autostart_remove() -> anyhow::Result<()> {
+    let path = autostart_path()?;
+    let _ = crate::platform::process::ToolCall::new(
+        "systemctl (service.remove: disable user unit)",
+        if cfg!(target_os = "macos") { "launchctl" } else { "systemctl" },
+        std::time::Duration::from_secs(15),
+    )
+    .args(if cfg!(target_os = "macos") {
+        vec!["unload".to_string(), path.to_string_lossy().into_owned()]
+    } else {
+        vec![
+            "--user".to_string(),
+            "disable".to_string(),
+            "--now".to_string(),
+            "mics-engine.service".to_string(),
+        ]
+    })
+    .run();
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
     }
 }

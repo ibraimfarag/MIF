@@ -3,9 +3,14 @@
 //! `nvd_api_key` and `ioc_feed_key` used to be stored as plaintext in the
 //! settings document, so any file copy of it (a backup, a synced folder, a
 //! screenshot, a bug report) carried a working credential. They now live in
-//! `<data dir>\secrets.dat`, protected with DPAPI at **machine scope** — the
-//! same primitive the quarantine master key uses (`scanner\quarantine.rs`) — and
-//! `settings.json` no longer holds them at all.
+//! `<data dir>\secrets.dat`, protected with DPAPI at **machine scope** on
+//! Windows — the same primitive the quarantine master key uses
+//! (`scanner\quarantine.rs`) — and `settings.json` no longer holds them at
+//! all. On unix the protection is AES-256-GCM under a `0600` key file
+//! beside it (`platform::keystore`): a copy of `secrets.dat` alone is not
+//! a credential and another local user cannot read either file, but a
+//! same-user process can — weaker than the Keychain / Secret Service
+//! that should replace it (`docs/PLATFORM-PARITY.md` §3 blocker 4).
 //!
 //! The format is a magic header plus the DPAPI blob, so a file that is not ours
 //! is refused instead of being fed to `CryptUnprotectData`:
@@ -95,7 +100,7 @@ pub fn load_from(dir: &Path) -> Secrets {
         Ok(raw) => raw,
         Err(_) => return Secrets::default(),
     };
-    match decode(&raw) {
+    match decode(dir, &raw) {
         Ok(secrets) => secrets,
         Err(e) => {
             tracing::warn!(
@@ -115,18 +120,25 @@ pub fn save_to(dir: &Path, secrets: &Secrets) -> Result<()> {
         .with_context(|| format!("create {}", dir.display()))?;
     let file = path_in(dir);
     let tmp = file.with_extension("dat.tmp");
-    let bytes = encode(secrets)?;
+    let bytes = encode(dir, secrets)?;
     std::fs::write(&tmp, &bytes).with_context(|| format!("write {}", tmp.display()))?;
     std::fs::rename(&tmp, &file).with_context(|| format!("replace {}", file.display()))?;
     Ok(())
 }
 
-/// DPAPI-protects the document. An all-empty document is still written: the file
-/// exists so "the keys are gone" is a fact on disk rather than an absence.
-fn encode(secrets: &Secrets) -> Result<Vec<u8>> {
+/// Protects the document: DPAPI (machine scope) on Windows; on unix
+/// AES-256-GCM under a `0600` key file beside it — the file-key
+/// fallback whose limits `platform::keystore` states plainly, until
+/// Keychain / Secret Service lands. An all-empty document is still
+/// written: the file exists so "the keys are gone" is a fact on disk
+/// rather than an absence.
+fn encode(_dir: &Path, secrets: &Secrets) -> Result<Vec<u8>> {
     let json = serde_json::to_vec(secrets).context("serialize secrets")?;
+    #[cfg(windows)]
     let protected = windows_dpapi::encrypt_data(&json, windows_dpapi::Scope::Machine, None)
         .map_err(|e| anyhow::anyhow!("DPAPI protect failed: {e}"))?;
+    #[cfg(unix)]
+    let protected = crate::platform::keystore::protect(&_dir.join(KEY_FILE_NAME), &json)?;
     let mut out = Vec::with_capacity(MAGIC.len() + protected.len());
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&protected);
@@ -134,14 +146,21 @@ fn encode(secrets: &Secrets) -> Result<Vec<u8>> {
 }
 
 /// Reverses [`encode`], refusing anything that is not our document.
-fn decode(raw: &[u8]) -> Result<Secrets> {
+fn decode(_dir: &Path, raw: &[u8]) -> Result<Secrets> {
     if raw.len() <= MAGIC.len() || &raw[..MAGIC.len()] != MAGIC {
         bail!("not an MI CS secrets document (bad header)");
     }
+    #[cfg(windows)]
     let plain = windows_dpapi::decrypt_data(&raw[MAGIC.len()..], windows_dpapi::Scope::Machine, None)
         .map_err(|e| anyhow::anyhow!("DPAPI unprotect failed: {e}"))?;
+    #[cfg(unix)]
+    let plain = crate::platform::keystore::unprotect(&_dir.join(KEY_FILE_NAME), &raw[MAGIC.len()..])?;
     serde_json::from_slice(&plain).context("secrets document is not the expected JSON")
 }
+
+/// The unix file-key beside `secrets.dat` (see `platform::keystore`).
+#[cfg(unix)]
+const KEY_FILE_NAME: &str = ".secrets.key";
 
 #[cfg(test)]
 mod tests {
@@ -186,7 +205,7 @@ mod tests {
         // blob written for another scope fails to decode.
         let mut foreign = raw.clone();
         foreign[4] ^= 0xff;
-        assert!(decode(&foreign).is_err(), "a damaged blob must not decode");
+        assert!(decode(&dir, &foreign).is_err(), "a damaged blob must not decode");
         std::fs::remove_dir_all(&dir).ok();
     }
 

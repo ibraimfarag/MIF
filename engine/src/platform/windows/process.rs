@@ -287,6 +287,24 @@ mod tests {
                 "opens a link from a card action; the handle is dropped",
             ),
         ];
+        /// Files that run external tools through their own documented
+        /// runner instead of `ToolCall`: argv only, never a shell, and
+        /// the operation is named at the call site. Listed so a new
+        /// spawn site still has to argue for itself here.
+        const DOCUMENTED_RUNNERS: &[(&str, &str)] = &[
+            (
+                "src/notify/sound_unix.rs",
+                "starts the OS sound player for the alert cue; fire-and-forget",
+            ),
+            (
+                "src/platform/unix/helper.rs",
+                "the privileged helper's SystemRunner: closed op set, argv only",
+            ),
+            (
+                "src/platform/unix/mod.rs",
+                "read-only status tools for the unix collectors (spctl, ufw, ...)",
+            ),
+        ];
         /// Files allowed to spawn asynchronously, provided the future carries
         /// its own deadline.
         const ASYNC_SITES: &[(&str, &str)] = &[(
@@ -313,6 +331,9 @@ mod tests {
                 .replace('\\', "/");
             let source = std::fs::read_to_string(file).unwrap_or_default();
             let fire_and_forget = FIRE_AND_FORGET.iter().any(|(f, _)| *f == rel);
+            if DOCUMENTED_RUNNERS.iter().any(|(f, _)| *f == rel) {
+                continue;
+            }
             for (index, line) in source.lines().enumerate() {
                 let trimmed = line.trim_start();
                 if trimmed.starts_with("//") {
@@ -336,7 +357,9 @@ mod tests {
                     continue;
                 }
                 if line.contains("tokio::process::Command::new(") {
-                    if rel == "src/platform/windows/process.rs" {
+                    if rel == "src/platform/windows/process.rs"
+                        || rel == "src/platform/unix/process.rs"
+                    {
                         continue; // this scan's own source, not a spawn
                     }
                     if !ASYNC_SITES.iter().any(|(f, _)| *f == rel) {
@@ -349,7 +372,9 @@ mod tests {
                     }
                     continue;
                 }
-                if rel != "src/platform/windows/process.rs" {
+                if rel != "src/platform/windows/process.rs"
+                    && rel != "src/platform/unix/process.rs"
+                {
                     offenders.push(format!(
                         "{rel}:{} spawns a process outside process::ToolCall: {}",
                         index + 1,
@@ -367,7 +392,11 @@ mod tests {
 
         // The allowlist must not rot: those files exist, and a fire-and-forget
         // launch must never be waited on.
-        for (rel, why) in FIRE_AND_FORGET.iter().chain(ASYNC_SITES) {
+        for (rel, why) in FIRE_AND_FORGET
+            .iter()
+            .chain(ASYNC_SITES)
+            .chain(DOCUMENTED_RUNNERS)
+        {
             let path = manifest.join(rel);
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("the allowlist names {rel} ({why}): {e}"));

@@ -20,13 +20,19 @@ pub struct Storage {
 /// repair.
 pub fn readonly_hint() -> String {
     let dir = crate::settings::Settings::base_dir();
-    let integrity = crate::platform::windows::integrity::current()
-        .map(crate::platform::windows::integrity::name)
+    let integrity = crate::platform::integrity::current()
+        .map(crate::platform::integrity::name)
         .unwrap_or("unknown");
+    #[cfg(windows)]
+    let repair = "run MI CS once as administrator to repair the folder's permissions, and \
+                  start the installed copy rather than a build launched from a \
+                  Low-integrity or elevated session";
+    #[cfg(unix)]
+    let repair = "repair the folder's ownership (chown) or set MICS_DATA_DIR to a \
+                  writable directory";
     format!(
         "the files in {} are readable but not writable by this process (integrity {integrity}); \
-         run MI CS once as administrator to repair the folder's permissions, and start the \
-         installed copy rather than a build launched from a Low-integrity or elevated session",
+         {repair}",
         dir.display()
     )
 }

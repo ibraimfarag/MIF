@@ -6,10 +6,19 @@
 //! have come from any of the four calls below, and "which one" is the whole
 //! diagnosis.
 
+#[cfg(windows)]
 use windows::core::HSTRING;
+#[cfg(windows)]
 use windows::Data::Xml::Dom::XmlDocument;
+#[cfg(windows)]
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 
+#[cfg(not(windows))]
+fn main() {
+    println!("toast_probe is Windows-only: engine toasts do not exist on this platform (the UI owns notifications)");
+}
+
+#[cfg(windows)]
 fn main() {
     let aumid = std::env::args().nth(1).unwrap_or_else(|| "MICS".into());
     println!("aumid = {aumid}");

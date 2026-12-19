@@ -44,13 +44,13 @@ pub fn run() -> Benchmark {
         .map(|n| n.get())
         .unwrap_or(1);
     let start = Instant::now();
-    let before = crate::platform::windows::timing::own_cpu_seconds().unwrap_or(0.0);
+    let before = crate::platform::timing::own_cpu_seconds().unwrap_or(0.0);
 
     // One sleep, not six samples: the whole point is to measure the idle window
     // without doing work inside it.
     std::thread::sleep(WINDOW);
 
-    let after = crate::platform::windows::timing::own_cpu_seconds().unwrap_or(before);
+    let after = crate::platform::timing::own_cpu_seconds().unwrap_or(before);
     let elapsed = start.elapsed().as_secs_f64().max(0.001);
     let cpu_one_core = ((after - before) / elapsed * 100.0) as f32;
     let cpu_of_machine = cpu_one_core / cores as f32;

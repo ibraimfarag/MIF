@@ -125,7 +125,7 @@ impl VulnScanner {
     /// and the installed version. The job's only entry point: `vuln.scan` (the
     /// blocking variant) is gone, so there is exactly one scanning path (و4).
     async fn targets(&self, max_apps: usize) -> Result<Vec<(String, String, String)>> {
-        let collectors = crate::platform::windows::collectors::WindowsCollectors;
+        let collectors = crate::platform::collectors();
         let inventory = collectors.get_software_inventory().await?;
         let mut targets: Vec<(String, String, String)> = Vec::new();
         for sw in &inventory {

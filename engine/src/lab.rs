@@ -21,7 +21,9 @@ pub fn sandbox_exe() -> PathBuf {
 pub fn status() -> Value {
     let exe = sandbox_exe();
     json!({
-        "available": exe.exists(),
+        // Windows Sandbox is a Windows feature; on unix this is
+        // always false and `open` refuses naming that.
+        "available": cfg!(windows) && exe.exists(),
         "sandbox_exe": exe.to_string_lossy(),
         "network": "disabled",
         "mapped_read_only": true,
