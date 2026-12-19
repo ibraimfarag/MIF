@@ -1,0 +1,18 @@
+MICS — first open on macOS (free build, no App Store)
+
+1. Drag MICS.app onto the Applications folder in this window.
+2. Open MICS from Applications. macOS may say it cannot verify the
+   developer. This is expected for this free build: it is ad-hoc signed,
+   not signed with a paid Apple Developer ID and not notarized.
+3. If macOS blocks it, open System Settings → Privacy & Security,
+   scroll to Security, and click “Open Anyway” for MICS. Confirm with
+   your password or Touch ID if asked, then open MICS again.
+   Only do this if you downloaded MICS from a source you trust.
+4. Choose Arabic or English, then follow the short guided tour.
+5. For full protection, open Settings → Engine and press Install/Repair
+   helper. macOS may ask you to approve MICS in Login Items, or show one
+   administrator password prompt for the fallback helper install.
+   Approve only that MICS prompt.
+
+MICS never asks you to disable Gatekeeper or remove quarantine.
+© 2026 KullWorks

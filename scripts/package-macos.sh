@@ -5,8 +5,12 @@
 # inside-out so its signature is at least valid — thinning, the
 # bundled engine and the icon edit invalidate Xcode's signature, and
 # Apple Silicon refuses to launch arm64 code with a broken one.
-# Ad-hoc is still not a Developer ID: Gatekeeper blocks first launch
-# on other Macs and SMAppService will not register the helper.
+# Ad-hoc is still not a Developer ID: Gatekeeper asks the user to allow
+# first launch on other Macs (the DMG carries Arabic + English
+# FIRST-OPEN guides for the official Open Anyway path) and
+# SMAppService may not register the helper, so the app falls back to a
+# bundled classic-LaunchDaemon installer behind one administrator
+# prompt. Nothing here removes quarantine or weakens Gatekeeper.
 # Signing + notarization need a paid Apple Developer account and are
 # release-owner steps; see docs/PLATFORM-PARITY.md ("macOS signing
 # and notarization"). If MICS_MACOS_SIGN_IDENTITY is set, every
@@ -281,6 +285,20 @@ fi
 if [[ -f "$ENGINE_PLIST" ]]; then HAS_AGENT=1; fi
 if [[ -f "$PF_SNIPPET" ]]; then HAS_PF=1; fi
 UNINSTALL="$ROOT/packaging/macos/uninstall-macos.sh"
+FALLBACK_INSTALLER="$ROOT/packaging/macos/install-helper-fallback.sh"
+FIRST_OPEN_EN="$ROOT/packaging/macos/FIRST-OPEN-EN.txt"
+FIRST_OPEN_AR="$ROOT/packaging/macos/FIRST-OPEN-AR.txt"
+for required in "$FALLBACK_INSTALLER" "$FIRST_OPEN_EN" "$FIRST_OPEN_AR"; do
+  if [[ ! -f "$required" ]]; then
+    echo "error: required macOS install file missing: $required" >&2
+    exit 1
+  fi
+done
+mkdir -p "$APP/Contents/Resources"
+cp "$FALLBACK_INSTALLER" "$APP/Contents/Resources/install-helper-fallback.sh"
+chmod 755 "$APP/Contents/Resources/install-helper-fallback.sh"
+cp "$FIRST_OPEN_EN" "$FIRST_OPEN_AR" "$APP/Contents/Resources/"
+echo "==> first-open guides + helper fallback installer: Contents/Resources/"
 if [[ $HAS_AGENT -eq 0 ]]; then
   echo "note: no packaging/macos/com.kullworks.mics.engine.plist yet;"
   echo "      no engine LaunchAgent is installed by the PKG."
@@ -359,6 +377,8 @@ if [[ $WANT_DMG -eq 1 ]]; then
   if [[ $HAS_AGENT -eq 1 ]]; then cp "$ENGINE_PLIST" "$DMG_ROOT/"; fi
   if [[ $HAS_PF -eq 1 ]]; then cp "$PF_SNIPPET" "$DMG_ROOT/"; fi
   if [[ -f "$UNINSTALL" ]]; then cp "$UNINSTALL" "$DMG_ROOT/"; fi
+  cp "$FIRST_OPEN_AR" "$DMG_ROOT/ابدأ هنا - أول فتح.txt"
+  cp "$FIRST_OPEN_EN" "$DMG_ROOT/Start here - first open.txt"
   rm -f "$DMG"
   echo "==> hdiutil create $DMG"
   hdiutil create -volname "MICS $VERSION" -srcfolder "$DMG_ROOT" \
@@ -398,6 +418,7 @@ if [[ $WANT_PKG -eq 1 ]]; then
     cp "$UNINSTALL" "$PKG_ROOT/Library/Application Support/MICS/uninstall-macos.sh"
     chmod 755 "$PKG_ROOT/Library/Application Support/MICS/uninstall-macos.sh"
   fi
+  cp "$FIRST_OPEN_EN" "$FIRST_OPEN_AR" "$PKG_ROOT/Library/Application Support/MICS/"
   cat > "$SCRIPTS/postinstall" <<'EOF'
 #!/bin/sh
 # MICS postinstall. Every step is best-effort and idempotent: a
@@ -473,3 +494,4 @@ done
 echo "==> checksums: $SUMS"
 cat "$SUMS"
 echo "Done. Artifacts in $DIST"
+

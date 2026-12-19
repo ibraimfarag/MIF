@@ -4483,3 +4483,23 @@ reception at `reception@kullworks.com`.
    quarantine contents or crash bodies. This is not crash reporting
    and does not change the no-telemetry rule; `docs/PRIVACY.md` says
    so explicitly.
+
+
+## D-078 - macOS without an Apple subscription: easiest official path (2026-12-19)
+
+**Context.** The owner does not want the paid Apple Developer Program
+and does not need the Mac App Store, but wants the no-subscription
+install as easy as possible.
+
+**Decision.** Keep ad-hoc inside-out signing (nested Mach-O/frameworks,
+engine, then app; `codesign --verify --deep --strict`) and the DMG
+drag-to-Applications layout. Ship Arabic and English first-open guides
+in the DMG and inside the app for the official System Settings ->
+Privacy & Security -> Open Anyway confirmation. Try SMAppService first;
+when registration fails or macOS is older than 13, run the bundled
+`install-helper-fallback.sh` through one standard administrator prompt
+to install the classic LaunchDaemon, engine LaunchAgent, authorized
+uid record and pf anchor reference. Never remove quarantine, disable
+Gatekeeper, or instruct a bypass. This is not Developer ID signing or
+notarization and does not make the build trusted; Gatekeeper still
+warns once and real-Mac verification remains outstanding.

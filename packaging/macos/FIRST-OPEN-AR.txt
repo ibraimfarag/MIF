@@ -1,0 +1,17 @@
+MICS — أول فتح على macOS (نسخة مجانية، بدون App Store)
+
+١. اسحب MICS.app وحطّه على مجلد Applications اللي ظاهر في النافذة دي.
+٢. افتح MICS من Applications. ممكن macOS يقول إنه مش قادر يتحقق من
+   المطوّر. ده متوقع في النسخة المجانية دي: موقعة ad-hoc، مش موقعة
+   بـApple Developer ID مدفوع ومش موثقة notarization.
+٣. لو macOS منع الفتح، افتح System Settings ← Privacy & Security،
+   وانزل لقسم Security واضغط “Open Anyway” جنب MICS. أكّد بكلمة السر
+   أو Touch ID لو طلب، وبعدين افتح MICS تاني.
+   اعمل كده بس لو نزّلت MICS من مصدر تثق فيه.
+٤. اختار عربي أو English، وبعدين كمّل الجولة التعريفية القصيرة.
+٥. للحماية الكاملة افتح الإعدادات ← المحرك واضغط تثبيت/إصلاح المساعد.
+   ممكن macOS يطلب موافقة على MICS في Login Items، أو يعرض طلب كلمة
+   سر مدير واحد لتثبيت المساعد الاحتياطي. وافق على طلب MICS ده بس.
+
+MICS مش هيطلب منك أبدًا تعطيل Gatekeeper أو إزالة quarantine.
+© 2026 KullWorks

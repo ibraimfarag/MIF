@@ -6,8 +6,13 @@ engine agent runs `service` (the socket server — `serve` is stdio
 and must never appear in a plist). The app registers the daemon via
 SMAppService (`MainFlutterWindow.swift` + `helper_status.dart`),
 which needs a Developer ID signed build in `/Applications` and
-macOS 13+; the ad-hoc artifacts the Release workflow produces
-cannot register it. Nothing here has been verified on a real Mac.
+macOS 13+. The free ad-hoc artifacts cannot rely on it, so first open
+uses the official Privacy & Security -> Open Anyway path (Arabic and
+English guides in the DMG and inside the app) and helper install falls
+back to the bundled `install-helper-fallback.sh`: one standard
+administrator prompt installs the same engine as a classic
+LaunchDaemon plus the engine LaunchAgent and pf anchor reference.
+Nothing here has been verified on a real Mac.
 Do not quote this as "MICS supports macOS" — see
 `docs/PLATFORM-PARITY.md`.
 
@@ -19,6 +24,8 @@ Do not quote this as "MICS supports macOS" — see
 | `com.kullworks.mics.engine.plist` | `/Library/LaunchAgents/` (PKG) or `~/Library/LaunchAgents/` (DMG, manual) | unelevated engine |
 | `pf.conf.snippet` | appended to `/etc/pf.conf` (backup first) | makes pf evaluate the MICS anchor |
 | `uninstall-macos.sh` | beside the .app in the DMG; `/Library/Application Support/MICS/` via PKG | ordered removal (below) |
+| `install-helper-fallback.sh` | `MICS.app/Contents/Resources/` | classic LaunchDaemon fallback when SMAppService cannot register (free/ad-hoc build or macOS < 13) |
+| `FIRST-OPEN-AR.txt` / `FIRST-OPEN-EN.txt` | DMG root + `MICS.app/Contents/Resources/` | drag-to-Applications and Open Anyway first-open guide |
 
 Tray and notifications belong to the Flutter UI. A LaunchDaemon
 cannot (and must not) post UI into the user session; quitting the UI
@@ -126,8 +133,11 @@ Items.
 ## Known limits
 
 - Ad-hoc builds cannot use the SMAppService path (Developer ID +
-  notarization + macOS 13+ required); no real-Mac verification
-  (Intel or Apple Silicon) has happened yet.
+  notarization + macOS 13+ required); they use Open Anyway plus the
+  administrator-prompt LaunchDaemon fallback instead. That is the
+  easiest no-subscription path, not a trusted signature: Gatekeeper
+  still warns once, and no real-Mac verification (Intel or Apple
+  Silicon) has happened yet.
 - The DMG path records no authorized uid, so the helper's peer check
   is image-only there (see above); the PKG path records the console
   user's uid.
@@ -135,3 +145,4 @@ Items.
   needs a system extension with Apple-granted entitlements.
 - `systemsetup -setremotelogin` may require Full Disk Access for the
   helper on newer macOS; refusals are reported verbatim.
+

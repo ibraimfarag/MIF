@@ -62,6 +62,7 @@ fi
 rm -f /etc/pf.anchors/com.kullworks.mics
 
 echo "==> removing installed files"
+rm -f /Library/LaunchDaemons/com.kullworks.mics.helper.plist
 rm -f /Library/LaunchAgents/com.kullworks.mics.engine.plist
 if [ -n "$CONSOLE_USER" ]; then
   rm -f "/Users/$CONSOLE_USER/Library/LaunchAgents/com.kullworks.mics.engine.plist"
@@ -81,3 +82,4 @@ else
   echo "note: per-user data kept (~/Library/Application Support/MICS); re-run with --purge-data to delete it."
 fi
 echo "Done. Hardening fixes (Application Firewall/stealth, Gatekeeper, Remote Login) are not reverted here; roll them back in MICS before uninstalling if wanted."
+
