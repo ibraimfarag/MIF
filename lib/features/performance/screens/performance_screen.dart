@@ -81,6 +81,48 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
     }
   }
 
+  Future<void> _trimGroup(String name, int count) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final trimmedLabel = context.tr('perf.trimmed');
+    final failedLabel = context.tr('perf.trimFailed');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${context.tr('perf.trim')} $name'),
+        content: Text(context.tr('perf.trimConfirm')),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(context.tr('perf.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(context.tr('perf.trim')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final answer = await ref.read(engineIpcProvider).request(
+        'performance.trim_process',
+        <String, dynamic>{'name': name},
+      );
+      final map = (answer as Map).cast<String, dynamic>();
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+          '$trimmedLabel ${map['trimmed']} × $name '
+          '(${formatBytes(_int(map['bytes_before']))})',
+        ),
+      ));
+      await _read();
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('$failedLabel: $e')),
+      );
+    }
+  }
+
   double _num(Object? value) => (value as num?)?.toDouble() ?? 0;
   int _int(Object? value) => (value as num?)?.toInt() ?? 0;
   String _pct(Object? value) => '${_num(value).round()}%';
@@ -122,21 +164,53 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                 ],
               ),
             )
-          else ...<Widget>[
-            _stateCard(context, snap),
-            AppSpace.gapXl,
-            _hardware(context, snap),
-            AppSpace.gapXl,
-            _limits(context, settings, snap),
-            AppSpace.gapXl,
-            _actions(context, settings),
-            AppSpace.gapXl,
-            _learned(context, snap),
-            AppSpace.gapXl,
-            _topProcesses(context, snap),
-            AppSpace.gapXl,
-            _disksAndNetwork(context, snap),
-          ],
+          else
+            DefaultTabController(
+              length: 7,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  TabBar(
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    tabs: <Widget>[
+                      Tab(text: context.tr('perf.tabOverview')),
+                      Tab(text: context.tr('perf.tabCpus')),
+                      Tab(text: context.tr('perf.tabLimits')),
+                      Tab(text: context.tr('perf.tabProcesses')),
+                      Tab(text: context.tr('perf.tabLearned')),
+                      Tab(text: context.tr('perf.tabDisks')),
+                      Tab(text: context.tr('perf.tabNetwork')),
+                    ],
+                  ),
+                  AppSpace.gapLg,
+                  SizedBox(
+                    height: 640,
+                    child: TabBarView(
+                      children: <Widget>[
+                        ListView(children: <Widget>[
+                          _stateCard(context, snap),
+                          AppSpace.gapXl,
+                          _hardware(context, snap, compact: true),
+                        ]),
+                        ListView(children: <Widget>[_cpus(context, snap)]),
+                        ListView(children: <Widget>[
+                          _limits(context, settings, snap),
+                          AppSpace.gapXl,
+                          _actions(context, settings),
+                        ]),
+                        ListView(children: <Widget>[
+                          _topProcesses(context, snap),
+                        ]),
+                        ListView(children: <Widget>[_learned(context, snap)]),
+                        ListView(children: <Widget>[_disks(context, snap)]),
+                        ListView(children: <Widget>[_network(context, snap)]),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -238,6 +312,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
               '${context.tr('perf.actionsTaken')}: ${taken.join(' • ')}',
             ),
           ],
+          ..._enforcement(context, snap),
           AppSpace.gapLg,
           AppText.caption(context.tr('perf.honest')),
         ],
@@ -245,7 +320,137 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
     );
   }
 
-  Widget _hardware(BuildContext context, Map<String, dynamic> snap) {
+  List<Widget> _enforcement(
+    BuildContext context,
+    Map<String, dynamic> snap,
+  ) {
+    final report =
+        (snap['enforcement'] as Map?)?.cast<String, dynamic>();
+    if (report == null) return const <Widget>[];
+    final actions = (report['actions'] as List? ?? const [])
+        .map((e) => (e as Map).cast<String, dynamic>())
+        .toList();
+    return <Widget>[
+      AppSpace.gapLg,
+      AppText.subtitle(context.tr('perf.enforcement')),
+      AppSpace.gapSm,
+      AppText.body(
+        '${context.tr('perf.ram')} ${_pct(report['ram_before_percent'])} '
+        '→ ${_pct(report['ram_after_percent'])} '
+        '(${context.tr('perf.target')} ${_pct(report['target_ram_percent'])}) • '
+        '${context.tr('perf.trimmedCount')}: ${_int(report['trimmed_processes'])} • '
+        '${context.tr('perf.loweredCount')}: ${_int(report['lowered_processes'])} • '
+        '${context.tr('perf.standby')}: ${context.tr('perf.standby.${report['standby_purge']}')}',
+      ),
+      if (actions.isNotEmpty) ...<Widget>[
+        AppSpace.gapSm,
+        AppText.caption(
+          actions
+              .take(12)
+              .map((a) =>
+                  '${context.tr('perf.actionKind.${a['kind']}')} ${a['name']} '
+                  '(${formatBytes(_int(a['memory_before_bytes']))})')
+              .join(' • '),
+        ),
+      ],
+      if (report['main_cause'] != null) ...<Widget>[
+        AppSpace.gapSm,
+        AppText.body(
+          '${context.tr('perf.stillOver')} '
+          '${_num(report['still_over_percent']).toStringAsFixed(1)}% — '
+          '${context.tr('perf.mainCause')}: ${report['main_cause']}',
+        ),
+      ],
+    ];
+  }
+
+  Widget _cpuHeatmap(BuildContext context, List<Map<String, dynamic>> cores) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: <Widget>[
+        for (final core in cores)
+          Tooltip(
+            message:
+                '${context.tr('perf.core')} ${_int(core['index'])}: '
+                '${_pct(core['usage_percent'])}'
+                '${_int(core['frequency_mhz']) > 0 ? ' • ${_int(core['frequency_mhz'])} MHz' : ''}',
+            child: Container(
+              width: 58,
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(
+                color: _heat(_num(core['usage_percent']))
+                    .withValues(alpha: 0.18 + _num(core['usage_percent']) / 160),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: <Widget>[
+                  AppText.caption('${_int(core['index'])}'),
+                  AppText.body(_pct(core['usage_percent'])),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _cpus(BuildContext context, Map<String, dynamic> snap) {
+    final cores = (snap['cores'] as List? ?? const [])
+        .map((e) => (e as Map).cast<String, dynamic>())
+        .toList();
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          AppCardHeader(
+            title: snap['cpu_name'] as String? ?? context.tr('perf.cpu'),
+            subtitle:
+                '${cores.length} ${context.tr('perf.logicalCpus')} • '
+                '${context.tr('perf.cpuTotal')} ${_pct(snap['cpu_total_percent'])} • '
+                '${context.tr('perf.cpuHottest')} ${_pct(snap['cpu_max_core_percent'])}',
+          ),
+          AppSpace.gapLg,
+          _cpuHeatmap(context, cores),
+          AppSpace.gapLg,
+          ExpansionTile(
+            title: Text(context.tr('perf.coreDetails')),
+            children: <Widget>[
+              for (var start = 0; start < cores.length; start += 8)
+                ExpansionTile(
+                  title: Text(
+                    '${context.tr('perf.core')} $start–'
+                    '${(start + 7).clamp(0, cores.length - 1)}',
+                  ),
+                  children: <Widget>[
+                    for (final core in cores.skip(start).take(8))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpace.md),
+                        child: AppMeter(
+                          label:
+                              '${context.tr('perf.core')} ${_int(core['index'])}'
+                              '${_int(core['frequency_mhz']) > 0 ? ' • ${_int(core['frequency_mhz'])} MHz' : ''}',
+                          value: _num(core['usage_percent']) / 100,
+                          color: _heat(_num(core['usage_percent'])),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          AppText.caption(
+            '${context.tr('perf.swap')}: ${formatBytes(_int(snap['swap_used_bytes']))} / ${formatBytes(_int(snap['swap_total_bytes']))}',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _hardware(
+    BuildContext context,
+    Map<String, dynamic> snap, {
+    bool compact = false,
+  }) {
     final ramPercent = _num(snap['ram_percent']);
     final cpuTotal = _num(snap['cpu_total_percent']);
     final cpuMax = _num(snap['cpu_max_core_percent']);
@@ -301,16 +506,8 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                 subtitleKey: 'perf.cores',
               ),
               AppSpace.gapLg,
-              for (final core in cores) ...<Widget>[
-                AppMeter(
-                  label:
-                      '${context.tr('perf.core')} ${_int(core['index'])}'
-                      '${_int(core['frequency_mhz']) > 0 ? ' • ${_int(core['frequency_mhz'])} MHz' : ''}',
-                  value: _num(core['usage_percent']) / 100,
-                  color: _heat(_num(core['usage_percent'])),
-                ),
-                AppSpace.gapMd,
-              ],
+              _cpuHeatmap(context, cores),
+              AppSpace.gapMd,
               AppText.caption(
                 '${context.tr('perf.swap')}: ${formatBytes(_int(snap['swap_used_bytes']))} / ${formatBytes(_int(snap['swap_total_bytes']))}',
               ),
@@ -332,7 +529,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                   AppSpace.gapSm,
                   if (gpu['usage_percent'] != null)
                     AppMeter(
-                      label: context.tr('perf.gpu'),
+                      label: context.tr('perf.usage'),
                       value: _num(gpu['usage_percent']) / 100,
                       color: _heat(_num(gpu['usage_percent'])),
                     )
@@ -566,18 +763,28 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         AppText.body(
-                          '${process['name']} • PID ${_int(process['pid'])}',
+                          '${process['name']} ×${_int(process['process_count'])} • PID ${_int(process['pid'])}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         AppText.caption(
                           'CPU ${_num(process['cpu_percent']).toStringAsFixed(1)}% • '
-                          '${formatBytes(_int(process['memory_bytes']))}',
+                          '${formatBytes(_int(process['memory_bytes']))} (${_num(process['ram_percent']).toStringAsFixed(1)}% RAM)',
                         ),
                       ],
                     ),
                   ),
                   AppSpace.gapMd,
+                  AppButton.ghost(
+                    context.tr('perf.trim'),
+                    icon: Icons.cleaning_services_outlined,
+                    onPressed: process['protected'] == true
+                        ? null
+                        : () => _trimGroup(
+                              process['name'] as String? ?? '',
+                              _int(process['process_count']),
+                            ),
+                  ),
                   AppButton.ghost(
                     context.tr('perf.lower'),
                     icon: Icons.arrow_downward,
@@ -594,7 +801,17 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
     );
   }
 
-  Widget _disksAndNetwork(BuildContext context, Map<String, dynamic> snap) {
+  Widget _disks(BuildContext context, Map<String, dynamic> snap) =>
+      _disksAndNetwork(context, snap, disksOnly: true);
+
+  Widget _network(BuildContext context, Map<String, dynamic> snap) =>
+      _disksAndNetwork(context, snap, disksOnly: false);
+
+  Widget _disksAndNetwork(
+    BuildContext context,
+    Map<String, dynamic> snap, {
+    required bool disksOnly,
+  }) {
     final disks = (snap['disks'] as List? ?? const [])
         .map((e) => (e as Map).cast<String, dynamic>())
         .toList();
@@ -604,6 +821,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (disksOnly)
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -622,7 +840,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
             ],
           ),
         ),
-        AppSpace.gapXl,
+        if (!disksOnly)
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -697,3 +915,4 @@ class _ModeChoice extends StatelessWidget {
     );
   }
 }
+

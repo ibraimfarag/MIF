@@ -1207,6 +1207,14 @@ impl Dispatcher {
                     }
                 }
             }
+            "performance.trim_process" => {
+                let pid = req.params.as_ref().and_then(|p| p.get("pid")).and_then(|v| v.as_u64()).and_then(|v| u32::try_from(v).ok());
+                let name = req.params.as_ref().and_then(|p| p.get("name")).and_then(|v| v.as_str()).map(str::to_string);
+                match crate::performance::trim_processes(pid, name.as_deref()) {
+                    Ok((label, count, bytes)) => Some(json!({ "name": label, "trimmed": count, "bytes_before": bytes })),
+                    Err(e) => return detailed_error(req, "performance.trim_process", e),
+                }
+            }
             "settings.get" => Some(json!(crate::settings::current())),
             "settings.set" => {
                 let Some(patch) = req.params.clone() else {
@@ -1458,4 +1466,5 @@ fn autostart_remove() -> anyhow::Result<()> {
         Err(e) => Err(e.into()),
     }
 }
+
 

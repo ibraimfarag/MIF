@@ -13,7 +13,7 @@ stated where it is real.
 
 ## Where we are
 
-**Update 2026-12-19.** Auto Performance (D-076): engine-resident hardware monitor with Automatic AI Smart (local learned baselines) and Manual sliders, live Performance page, reversible actions only. **Update 2026-12-18.** The 2026-11-30 pending tree (D-071 grabbable ring, D-072 tray-surface focus/overlay) landed as one commit after `pipeline.ps1 -Tier fast` passed 5/5 (459 Flutter + 223 engine tests) and the functional probes passed (canary 20/20 on re-run; opsec's SYSTEM-account false positive measured and explained in the Done log). A deep security review the same day found 4 High items (helper caller identity, Low-integrity pipe methods, hosts injection, quarantine path traversal) — those were closed the same day in four commits (quarantine blob id, hosts validation, Low-integrity pipe gating, helper identity + rollback allow-list); 0.2.0 is rebuilt from that tree before any published; the table below is otherwise as it was.
+**Update 2026-12-19.** Auto Performance (D-076): engine-resident hardware monitor with Automatic AI Smart (local learned baselines) and Manual sliders, live Performance page (tabbed: Overview/CPUs/Limits & Actions/Processes/Learned/Disks/Network, compact CPU heatmap), real reversible enforcement: background working-set trims + EcoQoS/priority lowering over the limit with before/after report and named main cause, visible apps trimmed only by confirmed button, never kills. **Update 2026-12-18.** The 2026-11-30 pending tree (D-071 grabbable ring, D-072 tray-surface focus/overlay) landed as one commit after `pipeline.ps1 -Tier fast` passed 5/5 (459 Flutter + 223 engine tests) and the functional probes passed (canary 20/20 on re-run; opsec's SYSTEM-account false positive measured and explained in the Done log). A deep security review the same day found 4 High items (helper caller identity, Low-integrity pipe methods, hosts injection, quarantine path traversal) — those were closed the same day in four commits (quarantine blob id, hosts validation, Low-integrity pipe gating, helper identity + rollback allow-list); 0.2.0 is rebuilt from that tree before any published; the table below is otherwise as it was.
 
 `main`, **2026-11-10**. Everything
 that needed neither elevation nor money is implemented **and** measured: the nine small
@@ -357,4 +357,5 @@ moves to the Done log, it is not just ticked), this file's row updated, and the 
 checks green: `cargo test`, `cargo clippy --release -- -D warnings`,
 `flutter analyze --no-pub`, `flutter test --no-pub`. Say what was **measured**, not
 just what changed.
+
 

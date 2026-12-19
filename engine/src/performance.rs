@@ -12,9 +12,10 @@
 //! Honesty rule: Windows offers no safe hard cap on total system RAM or CPU
 //! for other programs, and this module never pretends otherwise. What it can
 //! really do, and does, is reversible: slow or pause MICS's own heavy scans,
-//! lower MICS's own priority, trim MICS's own working set, warn with the top
-//! processes named, and — only when the user presses the button for one
-//! process — lower that process's priority. It never kills a process, never
+//! lower MICS's own priority, trim background (no visible window) user
+//! processes' working sets, put background CPU hogs on EcoQoS/below-normal,
+//! warn with the top consumers named, and — only when the user presses the
+//! button — trim/lower a visible app. It never kills a process, never
 //! overclocks or undervolts, and never invents a sensor reading: a missing
 //! temperature or GPU counter is reported as unavailable.
 
@@ -31,7 +32,7 @@ const TICK: Duration = Duration::from_secs(5);
 /// GPU vendor tools are spawned processes; their answers are cached.
 const GPU_CACHE: Duration = Duration::from_secs(10);
 /// Working-set trims more often than this only churn the page file.
-const TRIM_COOLDOWN: Duration = Duration::from_secs(60);
+const TRIM_COOLDOWN: Duration = Duration::from_secs(45);
 /// One warning per quarter hour at most; the page keeps showing the state.
 const WARN_COOLDOWN: Duration = Duration::from_secs(900);
 
@@ -74,11 +75,45 @@ pub struct NetInfo {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TopProcess {
+    /// Largest process in the group (the one a button targets first).
     pub pid: u32,
     pub name: String,
-    /// Share of the whole machine (all logical CPUs), 0..100.
+    /// Processes sharing this name (Chrome is dozens, shown once).
+    pub process_count: u32,
+    /// Share of the whole machine (all logical CPUs), 0..100, group total.
     pub cpu_percent: f32,
     pub memory_bytes: u64,
+    pub ram_percent: f32,
+    pub has_visible_window: bool,
+    pub protected: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EnforcementAction {
+    /// `trim` | `lower_priority` | `ecoqos` | `standby_purge`
+    pub kind: String,
+    pub pid: u32,
+    pub name: String,
+    pub memory_before_bytes: u64,
+    pub cpu_percent: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EnforcementReport {
+    pub at_unix: i64,
+    pub target_ram_percent: f32,
+    pub ram_before_percent: f32,
+    pub ram_after_percent: f32,
+    pub ram_before_bytes: u64,
+    pub ram_after_bytes: u64,
+    pub trimmed_processes: u32,
+    pub lowered_processes: u32,
+    /// `purged` | `refused` | `not_needed` | `unsupported`
+    pub standby_purge: String,
+    pub still_over_percent: f32,
+    /// Honest remaining cause, e.g. `chrome.exe 11.1 GB (35% of RAM)`.
+    pub main_cause: Option<String>,
+    pub actions: Vec<EnforcementAction>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -115,6 +150,7 @@ pub struct Decision {
     pub pause_heavy_scans: bool,
     pub lower_own_priority: bool,
     pub trim_own_memory: bool,
+    pub enforce_background: bool,
     pub warn: bool,
     /// Machine-readable reasons, e.g. `ram`, `cpu`, `cpu_temp`, `gpu`.
     pub reasons: Vec<String>,
@@ -140,6 +176,7 @@ pub struct Snapshot {
     pub disks: Vec<DiskInfo>,
     pub networks: Vec<NetInfo>,
     pub top_processes: Vec<TopProcess>,
+    pub enforcement: Option<EnforcementReport>,
     pub learned: Learned,
     pub decision: Decision,
     pub sampled_at_unix: i64,
@@ -228,6 +265,7 @@ pub fn decide(settings: &Settings, learned: &Learned, m: &Metrics) -> Decision {
             pause_heavy_scans: false,
             lower_own_priority: false,
             trim_own_memory: false,
+            enforce_background: false,
             warn: false,
             reasons: Vec::new(),
             actions_taken: Vec::new(),
@@ -279,6 +317,9 @@ pub fn decide(settings: &Settings, learned: &Learned, m: &Metrics) -> Decision {
         lower_own_priority: pressure >= 0.85 && settings.perf_action_lower_priority,
         trim_own_memory: m.ram_percent >= effective_ram_limit(settings, learned)
             && settings.perf_action_trim_memory,
+        enforce_background: (m.ram_percent > effective_ram_limit(settings, learned)
+            && settings.perf_action_trim_memory)
+            || (pressure >= 1.0 && settings.perf_action_lower_priority),
         warn: pressure >= 1.0 && settings.perf_action_warn,
         reasons,
         actions_taken: Vec::new(),
@@ -327,6 +368,9 @@ struct Monitor {
     temp_history: Vec<(Instant, f32)>,
     gpu_cache: Option<(Instant, Vec<GpuInfo>)>,
     last_trim: Option<Instant>,
+    last_enforce: Option<Instant>,
+    last_enforcement: Option<EnforcementReport>,
+    lowered_pids: std::collections::HashSet<u32>,
     last_warn: Option<Instant>,
     own_priority_lowered: bool,
     last_decision: Option<Decision>,
@@ -341,6 +385,9 @@ fn monitor() -> &'static Mutex<Monitor> {
             temp_history: Vec::new(),
             gpu_cache: None,
             last_trim: None,
+            last_enforce: None,
+            last_enforcement: None,
+            lowered_pids: std::collections::HashSet::new(),
             last_warn: None,
             own_priority_lowered: false,
             last_decision: None,
@@ -449,30 +496,38 @@ fn sample_locked(mon: &mut Monitor, settings: &Settings, apply_actions: bool) ->
         }
     }
     let mut decision = decide(settings, &mon.learned, &metrics);
-    if apply_actions {
-        apply(mon, &mut decision);
-    }
-    mon.last_decision = Some(decision.clone());
-
     let logical = cores.len().max(1) as f32;
-    let mut top: Vec<TopProcess> = mon
+    let visible = visible_window_pids();
+    let candidates: Vec<Candidate> = mon
         .system
         .processes()
         .values()
-        .map(|p| TopProcess {
-            pid: p.pid().as_u32(),
-            name: p.name().to_string_lossy().into_owned(),
-            cpu_percent: p.cpu_usage() / logical,
-            memory_bytes: p.memory(),
+        .map(|p| {
+            let pid = p.pid().as_u32();
+            let name = p.name().to_string_lossy().into_owned();
+            Candidate {
+                pid,
+                protected: is_protected(&name) || pid <= 4,
+                visible: visible.contains(&pid),
+                name,
+                cpu_percent: p.cpu_usage() / logical,
+                memory_bytes: p.memory(),
+            }
         })
         .collect();
-    top.sort_by(|a, b| {
-        b.cpu_percent
-            .partial_cmp(&a.cpu_percent)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(b.memory_bytes.cmp(&a.memory_bytes))
-    });
-    top.truncate(8);
+    let top = group_top(&candidates, ram_total);
+    if apply_actions {
+        apply(mon, &mut decision, &candidates, &top, ram_total, ram_used, ram_percent);
+    }
+    mon.last_decision = Some(decision.clone());
+    // Re-read RAM so the page shows the post-enforcement number, not stale.
+    mon.system.refresh_memory();
+    let ram_used = mon.system.used_memory();
+    let ram_percent = if ram_total > 0 {
+        ram_used as f32 * 100.0 / ram_total as f32
+    } else {
+        0.0
+    };
 
     let disks = sysinfo::Disks::new_with_refreshed_list()
         .iter()
@@ -492,14 +547,16 @@ fn sample_locked(mon: &mut Monitor, settings: &Settings, apply_actions: bool) ->
             }
         })
         .collect();
-    let networks = sysinfo::Networks::new_with_refreshed_list()
-        .iter()
-        .map(|(name, data)| NetInfo {
-            name: name.clone(),
-            received_bytes: data.total_received(),
-            transmitted_bytes: data.total_transmitted(),
-        })
-        .collect();
+    let networks = dedupe_networks(
+        sysinfo::Networks::new_with_refreshed_list()
+            .iter()
+            .map(|(name, data)| NetInfo {
+                name: name.clone(),
+                received_bytes: data.total_received(),
+                transmitted_bytes: data.total_transmitted(),
+            })
+            .collect(),
+    );
 
     Snapshot {
         enabled: settings.perf_enabled,
@@ -519,6 +576,7 @@ fn sample_locked(mon: &mut Monitor, settings: &Settings, apply_actions: bool) ->
         disks,
         networks,
         top_processes: top,
+        enforcement: mon.last_enforcement.clone(),
         learned: mon.learned.clone(),
         decision,
         sampled_at_unix: SystemTime::now()
@@ -543,7 +601,15 @@ fn temp_trend_per_min(history: &[(Instant, f32)]) -> f32 {
 }
 
 /// Applies the reversible actions and records what really happened.
-fn apply(mon: &mut Monitor, decision: &mut Decision) {
+fn apply(
+    mon: &mut Monitor,
+    decision: &mut Decision,
+    candidates: &[Candidate],
+    top: &[TopProcess],
+    ram_total: u64,
+    ram_used: u64,
+    ram_percent: f32,
+) {
     SCAN_DELAY_MS.store(decision.scan_delay_ms, Ordering::Relaxed);
     PAUSE_HEAVY.store(decision.pause_heavy_scans, Ordering::Relaxed);
     if decision.pause_heavy_scans {
@@ -571,6 +637,32 @@ fn apply(mon: &mut Monitor, decision: &mut Decision) {
             mon.last_trim = Some(Instant::now());
             decision.actions_taken.push("trim_own_memory".into());
         }
+    }
+    if decision.enforce_background
+        && mon
+            .last_enforce
+            .is_none_or(|at| at.elapsed() >= TRIM_COOLDOWN)
+    {
+        let report = enforce_background(
+            mon,
+            candidates,
+            top,
+            decision.thresholds.ram_percent,
+            ram_total,
+            ram_used,
+            ram_percent,
+        );
+        if report.trimmed_processes > 0 {
+            decision.actions_taken.push("trim_background".into());
+        }
+        if report.lowered_processes > 0 {
+            decision.actions_taken.push("lower_background".into());
+        }
+        if report.standby_purge == "purged" {
+            decision.actions_taken.push("standby_purge".into());
+        }
+        mon.last_enforce = Some(Instant::now());
+        mon.last_enforcement = Some(report);
     }
     if decision.warn
         && mon
@@ -768,6 +860,418 @@ fn run_hidden(program: &str, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+
+// ---------- enforcement ----------
+
+#[derive(Debug, Clone)]
+struct Candidate {
+    pid: u32,
+    name: String,
+    cpu_percent: f32,
+    memory_bytes: u64,
+    visible: bool,
+    protected: bool,
+}
+
+fn is_protected(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "system" | "registry" | "memory compression" | "secure system" | "smss.exe"
+            | "csrss.exe" | "wininit.exe" | "winlogon.exe" | "services.exe" | "lsass.exe"
+            | "svchost.exe" | "dwm.exe" | "explorer.exe" | "fontdrvhost.exe" | "sihost.exe"
+            | "taskhostw.exe" | "ctfmon.exe" | "audiodg.exe" | "msmpeng.exe" | "nissrv.exe"
+            | "securityhealthservice.exe" | "mics_app.exe" | "mics-engine.exe" | "idle"
+    )
+}
+
+fn group_top(candidates: &[Candidate], ram_total: u64) -> Vec<TopProcess> {
+    let mut groups: std::collections::HashMap<String, TopProcess> = Default::default();
+    let mut largest_pid: std::collections::HashMap<String, (u64, u32)> = Default::default();
+    for c in candidates {
+        let key = c.name.to_ascii_lowercase();
+        let entry = groups.entry(key.clone()).or_insert_with(|| TopProcess {
+            pid: c.pid,
+            name: c.name.clone(),
+            process_count: 0,
+            cpu_percent: 0.0,
+            memory_bytes: 0,
+            ram_percent: 0.0,
+            has_visible_window: false,
+            protected: true,
+        });
+        // Keep the largest single pid as the button target: candidates are
+        // not sorted, so compare against the running average is wrong —
+        // track via a side map below instead.
+        let largest = largest_pid.entry(key.clone()).or_insert((0, c.pid));
+        if c.memory_bytes >= largest.0 {
+            *largest = (c.memory_bytes, c.pid);
+            entry.pid = c.pid;
+        }
+        entry.process_count += 1;
+        entry.cpu_percent += c.cpu_percent;
+        entry.memory_bytes += c.memory_bytes;
+        entry.has_visible_window |= c.visible;
+        entry.protected &= c.protected;
+    }
+    let mut top: Vec<TopProcess> = groups.into_values().collect();
+    for t in &mut top {
+        t.ram_percent = if ram_total > 0 {
+            t.memory_bytes as f32 * 100.0 / ram_total as f32
+        } else {
+            0.0
+        };
+    }
+    top.sort_by(|a, b| {
+        b.memory_bytes
+            .cmp(&a.memory_bytes)
+            .then(b.cpu_percent.partial_cmp(&a.cpu_percent).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    top.truncate(10);
+    top
+}
+
+/// The real enforcement pass. Background = no visible window, not a system /
+/// security / shell process, not MICS. Trimming pages a working set out; the
+/// program keeps running and pages back in on use — reversible, never a kill.
+/// Visible apps are only trimmed from their button, after confirmation.
+fn enforce_background(
+    mon: &mut Monitor,
+    candidates: &[Candidate],
+    top: &[TopProcess],
+    target_ram_percent: f32,
+    ram_total: u64,
+    ram_before_bytes: u64,
+    ram_before_percent: f32,
+) -> EnforcementReport {
+    let mut actions = Vec::new();
+    let mut trimmed = 0u32;
+    let mut lowered = 0u32;
+    if ram_before_percent > target_ram_percent && ram_total > 0 {
+        let excess = ram_before_bytes
+            .saturating_sub((ram_total as f64 * target_ram_percent as f64 / 100.0) as u64);
+        let mut pool: Vec<&Candidate> = candidates
+            .iter()
+            .filter(|c| {
+                !c.visible
+                    && !c.protected
+                    && c.pid != std::process::id()
+                    && c.memory_bytes >= 64 * 1024 * 1024
+            })
+            .collect();
+        pool.sort_by_key(|c| std::cmp::Reverse(c.memory_bytes));
+        let mut covered = 0u64;
+        for c in pool.into_iter().take(32) {
+            if covered >= excess.saturating_mul(6) / 5 && trimmed >= 4 {
+                break;
+            }
+            if trim_working_set(c.pid) {
+                trimmed += 1;
+                covered += c.memory_bytes;
+                actions.push(EnforcementAction {
+                    kind: "trim".into(),
+                    pid: c.pid,
+                    name: c.name.clone(),
+                    memory_before_bytes: c.memory_bytes,
+                    cpu_percent: c.cpu_percent,
+                });
+            }
+        }
+    }
+    // Background CPU hogs: below-normal + EcoQoS, once per pid.
+    let mut hogs: Vec<&Candidate> = candidates
+        .iter()
+        .filter(|c| {
+            !c.visible
+                && !c.protected
+                && c.pid != std::process::id()
+                && c.cpu_percent >= 2.0
+                && !mon.lowered_pids.contains(&c.pid)
+        })
+        .collect();
+    hogs.sort_by(|a, b| b.cpu_percent.partial_cmp(&a.cpu_percent).unwrap_or(std::cmp::Ordering::Equal));
+    for c in hogs.into_iter().take(8) {
+        let eco = set_ecoqos(c.pid);
+        let prio = set_process_priority(c.pid, true);
+        if eco || prio {
+            lowered += 1;
+            mon.lowered_pids.insert(c.pid);
+            actions.push(EnforcementAction {
+                kind: if eco { "ecoqos".into() } else { "lower_priority".into() },
+                pid: c.pid,
+                name: c.name.clone(),
+                memory_before_bytes: c.memory_bytes,
+                cpu_percent: c.cpu_percent,
+            });
+        }
+    }
+    if trimmed > 0 {
+        std::thread::sleep(Duration::from_millis(400));
+    }
+    mon.system.refresh_memory();
+    let mut ram_after_bytes = mon.system.used_memory();
+    let mut ram_after_percent = if ram_total > 0 {
+        ram_after_bytes as f32 * 100.0 / ram_total as f32
+    } else {
+        0.0
+    };
+    let mut standby = "not_needed".to_string();
+    if ram_after_percent > target_ram_percent {
+        standby = match purge_standby_list() {
+            Ok(()) => {
+                std::thread::sleep(Duration::from_millis(300));
+                mon.system.refresh_memory();
+                ram_after_bytes = mon.system.used_memory();
+                ram_after_percent = if ram_total > 0 {
+                    ram_after_bytes as f32 * 100.0 / ram_total as f32
+                } else {
+                    0.0
+                };
+                "purged".into()
+            }
+            Err(_) => "refused".into(),
+        };
+    }
+    let still_over = (ram_after_percent - target_ram_percent).max(0.0);
+    let main_cause = if still_over > 0.0 {
+        top.first().map(|t| {
+            format!(
+                "{} {:.1} GB ({:.0}% of RAM, {} processes{})",
+                t.name,
+                t.memory_bytes as f64 / 1_073_741_824.0,
+                t.ram_percent,
+                t.process_count,
+                if t.has_visible_window { ", visible app — trim it from Processes" } else { "" }
+            )
+        })
+    } else {
+        None
+    };
+    EnforcementReport {
+        at_unix: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0),
+        target_ram_percent,
+        ram_before_percent,
+        ram_after_percent,
+        ram_before_bytes,
+        ram_after_bytes,
+        trimmed_processes: trimmed,
+        lowered_processes: lowered,
+        standby_purge: standby,
+        still_over_percent: still_over,
+        main_cause,
+        actions,
+    }
+}
+
+/// Windows lists the same adapter several times (WFP/QoS filter bindings).
+/// Keep one row per physical adapter, the one with the largest totals.
+fn dedupe_networks(networks: Vec<NetInfo>) -> Vec<NetInfo> {
+    let mut by_base: std::collections::HashMap<String, NetInfo> = Default::default();
+    for net in networks {
+        let lower = net.name.to_ascii_lowercase();
+        if lower.contains("wfp") || lower.contains("qos packet") || lower.contains("lightweight filter") {
+            continue;
+        }
+        let base = lower
+            .split('-')
+            .next()
+            .unwrap_or(&lower)
+            .trim()
+            .to_string();
+        let entry = by_base.entry(base).or_insert_with(|| net.clone());
+        if net.received_bytes + net.transmitted_bytes
+            > entry.received_bytes + entry.transmitted_bytes
+        {
+            *entry = net;
+        }
+    }
+    let mut out: Vec<NetInfo> = by_base.into_values().collect();
+    out.sort_by_key(|n| std::cmp::Reverse(n.received_bytes + n.transmitted_bytes));
+    out
+}
+
+#[cfg(windows)]
+fn visible_window_pids() -> std::collections::HashSet<u32> {
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+    };
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() {
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                if pid != 0 {
+                    (*(lparam.0 as *mut std::collections::HashSet<u32>)).insert(pid);
+                }
+            }
+        }
+        windows::core::BOOL(1)
+    }
+    let mut set = std::collections::HashSet::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut set as *mut _ as isize));
+    }
+    set
+}
+
+#[cfg(not(windows))]
+fn visible_window_pids() -> std::collections::HashSet<u32> {
+    Default::default()
+}
+
+/// One-click trim for a process group the user chose (confirmation in UI).
+/// Returns (name, trimmed count, working-set bytes before).
+pub fn trim_processes(pid: Option<u32>, name: Option<&str>) -> anyhow::Result<(String, u32, u64)> {
+    let mut system = sysinfo::System::new();
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing().with_memory(),
+    );
+    let mut label = String::new();
+    let mut count = 0u32;
+    let mut bytes = 0u64;
+    for p in system.processes().values() {
+        let pname = p.name().to_string_lossy().into_owned();
+        let matches = match (pid, name) {
+            (_, Some(n)) => pname.eq_ignore_ascii_case(n),
+            (Some(id), None) => p.pid().as_u32() == id,
+            _ => false,
+        };
+        if !matches || is_protected(&pname) || p.pid().as_u32() <= 4 {
+            continue;
+        }
+        label = pname;
+        if trim_working_set(p.pid().as_u32()) {
+            count += 1;
+            bytes += p.memory();
+        }
+    }
+    if count == 0 {
+        anyhow::bail!("nothing could be trimmed (protected, gone, or Windows refused)");
+    }
+    Ok((label, count, bytes))
+}
+
+#[cfg(windows)]
+fn trim_working_set(pid: u32) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA};
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_SET_QUOTA, false, pid) else {
+            return false;
+        };
+        let ok = EmptyWorkingSet(handle).is_ok();
+        let _ = CloseHandle(handle);
+        ok
+    }
+}
+
+#[cfg(not(windows))]
+fn trim_working_set(_pid: u32) -> bool {
+    false
+}
+
+/// EcoQoS: Windows efficiency mode for a background process.
+#[cfg(windows)]
+fn set_ecoqos(pid: u32) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_INFORMATION};
+    #[repr(C)]
+    struct PowerThrottlingState {
+        version: u32,
+        control_mask: u32,
+        state_mask: u32,
+    }
+    unsafe extern "system" {
+        fn SetProcessInformation(
+            process: isize,
+            class: i32,
+            info: *const std::ffi::c_void,
+            size: u32,
+        ) -> i32;
+    }
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_SET_INFORMATION, false, pid) else {
+            return false;
+        };
+        // ProcessPowerThrottling = 4, EXECUTION_SPEED = 0x1.
+        let state = PowerThrottlingState { version: 1, control_mask: 1, state_mask: 1 };
+        let ok = SetProcessInformation(
+            handle.0 as isize,
+            4,
+            &state as *const _ as *const std::ffi::c_void,
+            std::mem::size_of::<PowerThrottlingState>() as u32,
+        ) != 0;
+        let _ = CloseHandle(handle);
+        ok
+    }
+}
+
+#[cfg(not(windows))]
+fn set_ecoqos(_pid: u32) -> bool {
+    false
+}
+
+/// Purge the standby list. Needs SeProfileSingleProcessPrivilege, so it
+/// succeeds when the engine runs as the watchdog service / elevated and is
+/// honestly reported `refused` otherwise. Standby is reclaimable cache;
+/// purging never touches a program's live memory.
+#[cfg(windows)]
+fn purge_standby_list() -> anyhow::Result<()> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID};
+    use windows::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe extern "system" {
+        fn NtSetSystemInformation(class: i32, info: *mut std::ffi::c_void, len: u32) -> i32;
+    }
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token)
+            .map_err(|e| anyhow::anyhow!("token: {e}"))?;
+        let name: Vec<u16> = "SeProfileSingleProcessPrivilege\0".encode_utf16().collect();
+        let mut luid = LUID::default();
+        let lookup = LookupPrivilegeValueW(None, windows::core::PCWSTR(name.as_ptr()), &mut luid);
+        if lookup.is_err() {
+            let _ = CloseHandle(token);
+            anyhow::bail!("privilege lookup failed");
+        }
+        let mut privileges = TOKEN_PRIVILEGES {
+            PrivilegeCount: 1,
+            Privileges: [windows::Win32::Security::LUID_AND_ATTRIBUTES {
+                Luid: luid,
+                Attributes: SE_PRIVILEGE_ENABLED,
+            }],
+        };
+        let adjusted = AdjustTokenPrivileges(token, false, Some(&mut privileges), 0, None, None);
+        let _ = CloseHandle(token);
+        adjusted.map_err(|e| anyhow::anyhow!("adjust privilege: {e}"))?;
+        // SystemMemoryListInformation = 80, MemoryPurgeStandbyList = 4.
+        let mut command: u32 = 4;
+        let status = NtSetSystemInformation(
+            80,
+            &mut command as *mut u32 as *mut std::ffi::c_void,
+            4,
+        );
+        if status < 0 {
+            anyhow::bail!("NtSetSystemInformation status {status:#x}");
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+fn purge_standby_list() -> anyhow::Result<()> {
+    anyhow::bail!("unsupported on this platform")
+}
+
 // ---------- reversible OS actions ----------
 
 /// Lowers (or restores) this engine's own scheduling priority.
@@ -792,13 +1296,7 @@ pub fn lower_process_priority(pid: u32) -> anyhow::Result<String> {
         .process(sys_pid)
         .map(|p| p.name().to_string_lossy().into_owned())
         .ok_or_else(|| anyhow::anyhow!("process {pid} no longer exists"))?;
-    let lowered_name = name.to_ascii_lowercase();
-    if matches!(
-        lowered_name.as_str(),
-        "system" | "registry" | "smss.exe" | "csrss.exe" | "wininit.exe" | "winlogon.exe"
-            | "services.exe" | "lsass.exe" | "svchost.exe" | "dwm.exe" | "mics_app.exe"
-            | "mics-engine.exe"
-    ) {
+    if is_protected(&name) {
         anyhow::bail!("refusing to change the priority of {name}");
     }
     if set_process_priority(pid, true) {
@@ -987,5 +1485,43 @@ mod tests {
         assert_eq!(learned.samples, 1);
         assert_eq!(learned.avg_ram_percent, 80.0);
         assert_eq!(learned.peak_cpu_temp_c, Some(70.0));
+    }
+
+    #[test]
+    fn chrome_group_is_one_row_with_total() {
+        let cands = vec![
+            Candidate { pid: 10, name: "chrome.exe".into(), cpu_percent: 20.0, memory_bytes: 11_000_000_000, visible: true, protected: false },
+            Candidate { pid: 11, name: "chrome.exe".into(), cpu_percent: 2.0, memory_bytes: 400_000_000, visible: false, protected: false },
+            Candidate { pid: 12, name: "explorer.exe".into(), cpu_percent: 1.0, memory_bytes: 500_000_000, visible: true, protected: true },
+        ];
+        let top = group_top(&cands, 32_000_000_000);
+        assert_eq!(top[0].name, "chrome.exe");
+        assert_eq!(top[0].process_count, 2);
+        assert_eq!(top[0].pid, 10);
+        assert!(top[0].has_visible_window);
+        assert!(!top[0].protected);
+    }
+
+    #[test]
+    fn network_filter_bindings_deduped() {
+        let nets = vec![
+            NetInfo { name: "Ethernet".into(), received_bytes: 100, transmitted_bytes: 50 },
+            NetInfo { name: "Ethernet-WFP Native MAC Layer LightWeight Filter-0000".into(), received_bytes: 100, transmitted_bytes: 50 },
+            NetInfo { name: "Ethernet-QoS Packet Scheduler-0000".into(), received_bytes: 100, transmitted_bytes: 50 },
+            NetInfo { name: "Wi-Fi".into(), received_bytes: 10, transmitted_bytes: 5 },
+        ];
+        let out = dedupe_networks(nets);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].name, "Ethernet");
+    }
+
+    #[test]
+    fn over_ram_limit_enforces_background() {
+        let mut s = settings("manual");
+        s.perf_max_ram_percent = 74;
+        let m = Metrics { ram_percent: 87.0, ..Metrics::default() };
+        let d = decide(&s, &Learned::default(), &m);
+        assert!(d.enforce_background);
+        assert!(matches!(d.state.as_str(), "pressure" | "critical"));
     }
 }
