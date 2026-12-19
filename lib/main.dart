@@ -72,7 +72,7 @@ class Bootstrap extends ConsumerStatefulWidget {
 }
 
 class _BootstrapState extends ConsumerState<Bootstrap>
-    with WindowListener, TrayListener {
+    with WindowListener, TrayListener, WidgetsBindingObserver {
   bool _ready = false;
   AppHandoff? _handoffSub;
 
@@ -99,6 +99,7 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     super.initState();
     windowManager.addListener(this);
     trayManager.addListener(this);
+    WidgetsBinding.instance.addObserver(this);
     // Explorer drag-and-drop: the Windows runner forwards dropped paths over
     // this channel; they land in the scanner's custom target list.
     const MethodChannel('mics/drop').setMethodCallHandler((call) async {
@@ -128,7 +129,14 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     _desktopAlerts.dispose();
     _showTimer?.cancel();
     _handoffSub?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    // "Follow the system" flipped: the frame colour follows it too.
+    if (mounted) _syncFrameColour();
   }
 
   /// The icon's right-click menu: the native fallback (D-040). It stays two
@@ -260,36 +268,18 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     await _quit();
   }
 
-  void _applyCorners({required bool rounded}) {
+  /// The corner shape is the runner's (see `window_corners.dart`): it
+  /// rebuilds the region on the native size/DPI/maximize messages, which
+  /// arrive after the change — window_manager's Dart events arrive before
+  /// it, or not at all for a programmatic resize. Dart only reports the
+  /// theme, so the frame borders paint in the surface colour.
+  void _syncFrameColour() {
     final mode = ref.read(settingsProvider).value?.themeMode ?? ThemeMode.dark;
     final dark = mode == ThemeMode.dark ||
         (mode == ThemeMode.system &&
             WidgetsBinding.instance.platformDispatcher.platformBrightness ==
                 Brightness.dark);
-    WindowCorners.apply(rounded: rounded, dark: dark);
-  }
-
-  @override
-  void onWindowMaximize() {
-    // A rounding region would cut the corners of a maximized window.
-    _applyCorners(rounded: false);
-  }
-
-  @override
-  void onWindowUnmaximize() {
-    _applyCorners(rounded: true);
-  }
-
-  @override
-  void onWindowRestore() {
-    _applyCorners(rounded: true);
-  }
-
-  @override
-  void onWindowResize() {
-    // The corner region is built for one exact window size; a resize that
-    // kept the old region would clip the new bounds wrongly.
-    _applyCorners(rounded: true);
+    WindowCorners.apply(dark: dark);
   }
 
   Future<void> _init() async {
@@ -305,7 +295,7 @@ class _BootstrapState extends ConsumerState<Bootstrap>
       () async {
         await windowManager.setPreventClose(true);
         await _setupTray();
-        _applyCorners(rounded: true);
+        _syncFrameColour();
         // Deliberately no `show()` here: the runner no longer shows the window
         // either (D-059), and whether *this* process is the window is decided
         // below by the handover.
@@ -327,7 +317,7 @@ class _BootstrapState extends ConsumerState<Bootstrap>
       final s = next.value;
       if (s != null) ipc.spawnEnv = s.engineEnv();
       // The frame colour follows the theme surface.
-      _applyCorners(rounded: true);
+      _syncFrameColour();
     });
     final s = ref.read(settingsProvider).value;
     if (s != null) ipc.spawnEnv = s.engineEnv();

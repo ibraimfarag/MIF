@@ -1,6 +1,7 @@
 // UI phase: the button standard, the window radius constant, and the
 // previous/current scan separation on the vulnerability screen.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -77,6 +78,24 @@ void main() {
 
   test('the window corner radius is the approved exact 28', () {
     expect(WindowCorners.baseRadius, 28);
+  });
+
+  test('the runner owns the corner region and tracks every resize', () {
+    // The shape is native because Dart learns about a resize before it
+    // happens (WM_SIZING) or not at all (a programmatic setSize), which
+    // left a stale region clipping the new size. Pin the contract: the
+    // same 28, rebuilt on the native size/DPI messages, square while
+    // maximized, and no DWM border/caption outline.
+    final runner =
+        File('windows/runner/flutter_window.cpp').readAsStringSync();
+    expect(runner, contains('kWindowCornerRadius = 28'));
+    expect(runner, contains('CreateRoundRectRgn'));
+    expect(runner, contains('case WM_SIZE:'));
+    expect(runner, contains('case WM_WINDOWPOSCHANGED:'));
+    expect(runner, contains('case WM_DPICHANGED:'));
+    expect(runner, contains('IsZoomed'));
+    expect(runner, contains('DWMWA_COLOR_NONE'));
+    expect(runner, contains('DWMWCP_DONOTROUND'));
   });
 
   testWidgets('labelled buttons share height/min-width; icon-only is square',
