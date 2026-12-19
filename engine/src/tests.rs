@@ -268,6 +268,29 @@ mod tests {
     }
 
     #[test]
+    fn hardening_state_migrates_two_column_database() {
+        use crate::storage::sqlite::Storage;
+        let path = temp_db("hardening-state-old-db");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE hardening_state (action_id TEXT PRIMARY KEY, applied INTEGER);
+                 INSERT INTO hardening_state VALUES ('uac_on', 1);",
+            )
+            .unwrap();
+        }
+        let storage = Storage::open_at(&path).unwrap();
+        assert!(storage.hardening_applied("uac_on"));
+        storage
+            .mark_hardening_applied("defender_scan_quick", true, Some("started"))
+            .unwrap();
+        let (applied, at, result) = storage.hardening_state("defender_scan_quick").unwrap();
+        assert!(applied && at.is_some());
+        assert_eq!(result.as_deref(), Some("started"));
+    }
+
+    #[test]
     fn ids_domain_counts_separate_manual_from_intel() {
         use crate::storage::sqlite::Storage;
         let path = temp_db("ids-counts");

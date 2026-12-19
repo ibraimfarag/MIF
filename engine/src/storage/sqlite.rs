@@ -675,7 +675,7 @@ impl Storage {
             |r| r.get(0),
         )?;
         conn.execute(
-            "INSERT INTO incident_events VALUES (?1,?2,?3)",
+            "INSERT INTO incident_events (incident_id, seq, payload) VALUES (?1,?2,?3)",
             rusqlite::params![id, seq, serde_json::to_string(ev)?],
         )?;
         Ok(())
@@ -761,7 +761,7 @@ impl Storage {
     pub fn save_hardening_snapshot(&self, action_id: &str, snapshot: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO hardening_snapshots VALUES (?1,?2,strftime('%s','now'))",
+            "INSERT INTO hardening_snapshots (action_id, snapshot, taken_at) VALUES (?1,?2,strftime('%s','now'))",
             rusqlite::params![action_id, snapshot],
         )?;
         Ok(())
