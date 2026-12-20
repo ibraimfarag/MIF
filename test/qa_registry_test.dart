@@ -155,12 +155,13 @@ void main() {
 }
 
 /// Every string in [value] that looks like a path placeholder must be an
-/// `@sandbox/...` one: the harness substitutes those and nothing else, so a
+/// `@sandbox/...` one (or `@self`, the harness's own executable — a real
+/// file on every platform): the harness substitutes those and nothing else, so a
 /// literal `C:\...` in the registry would make the suite machine-specific.
 void _assertNoPlaceholderEscapes(String method, String field, Object? value) {
   if (value is String) {
     if (value.startsWith('@')) {
-      expect(value.startsWith('@sandbox/'), isTrue,
+      expect(value.startsWith('@sandbox/') || value == '@self', isTrue,
           reason: '$method $field: unknown placeholder $value');
     }
     return;
