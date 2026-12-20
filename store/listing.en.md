@@ -38,6 +38,7 @@ total. Every field below is inside its limit.
 > Evidence reports you can read and share
 > No account, no telemetry, works offline
 > English and Arabic interface, dark and light themes
+> "Scan with MICS" right in the Windows 11 Explorer context menu
 
 **What's new in this version** (leave blank on the first submission; text ready
 for the first update):

@@ -38,9 +38,13 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap10 rescap desktop6">
+  IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 desktop6 desktop10 com">
 
   <Identity
     Name="__IDENTITY__"
@@ -84,6 +88,40 @@
             StartAccount="localSystem"
             Arguments="helper-service" />
         </desktop6:Extension>
+        <!-- Windows 11 modern Explorer menu (D-082), declared in the full
+             package the same way the sparse package declares it for the
+             unpackaged build: a COM surrogate class in mics_shell.dll plus
+             the fileExplorerContextMenus verbs that point at it. desktop5
+             ItemType covers files, folders and folder background from
+             Windows 10 1809; the Drive verb needs desktop10 (Windows 11
+             22H2), which is why desktop10 sits in IgnorableNamespaces -
+             older Windows ignores that one verb and keeps the package,
+             so MinVersion stays at the Windows 10 floor. The DLL ships
+             plain, without the sparse identity resource: inside this
+             package the registration below is the identity. -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="MICS Explorer command">
+              <com:Class Id="823a8ab0-40da-4b06-8b2a-a46db1acda9e" Path="mics_shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="MICSFile" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="MICSFolder" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="MICSBackground" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop5:ItemType>
+            <desktop10:ItemType Type="Drive">
+              <desktop10:Verb Id="MICSDrive" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop10:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
       </Extensions>
     </Application>
   </Applications>

@@ -216,6 +216,36 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Write-Host "staging $Source -> $stage"
 $sw = [Diagnostics.Stopwatch]::StartNew()
 Copy-Item -Path (Join-Path $Source '*') -Destination $stage -Recurse -Force
+
+# The sparse package is the unpackaged build's identity grant; inside the
+# full package it is dead weight with a second identity, so it never ships.
+foreach ($sparse in @("MICS.Shell.msix", "MICS.Shell.msixbundle")) {
+    $stagedSparse = Join-Path $stage $sparse
+    if (Test-Path -LiteralPath $stagedSparse) { Remove-Item -LiteralPath $stagedSparse -Force }
+}
+
+# The Explorer context-menu handler the manifest registers (D-082/D-083).
+# The portable folder may already carry it (make-shell-package.ps1 copies
+# it there, with the sparse identity resource embedded - harmless here,
+# the package registration is the identity that counts); otherwise take
+# the plain cargo build. A package whose manifest names a DLL it does
+# not contain registers a menu entry that fails on click, so a missing
+# or wrong-architecture handler is a hard failure, not a warning.
+$shellDll = Join-Path $stage "mics_shell.dll"
+if (-not (Test-Path -LiteralPath $shellDll)) {
+    $shellBuild = Join-Path $repo "shell\target\release\mics_shell.dll"
+    if (-not (Test-Path -LiteralPath $shellBuild)) {
+        throw "mics_shell.dll is in neither '$Source' nor shell\target\release - build it first (cd shell; cargo build --release), the manifest registers it as the Explorer context-menu handler"
+    }
+    Copy-Item -LiteralPath $shellBuild -Destination $shellDll -Force
+    Write-Host "shell handler: $shellBuild"
+}
+$shellMachine = Get-PeMachine $shellDll
+if ($shellMachine -ne $expectedMachine) {
+    throw "mics_shell.dll is machine 0x{0:X4}, but -Arch $Arch was requested - build the shell crate for $Arch or pack the matching architecture" -f $shellMachine
+}
+. (Join-Path $PSScriptRoot "stage-vc-runtime.ps1")
+[void](Copy-MicsVcRuntime -Arch $Arch -Destination $stage)
 $assetsDir = Join-Path $stage "Assets"
 New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
 
@@ -277,15 +307,22 @@ if ($manifest -match '__[A-Z][A-Z_]*__') { throw "The manifest still contains an
 # installed - by the NSIS installer, or by `mics-engine.exe install-helper` with one
 # UAC prompt - and the app has to say so instead of failing silently.
 if ($ServiceMode -eq "None") {
-    $manifest = [regex]::Replace($manifest, '(?s)\s*<Extensions>.*?</Extensions>', '')
+    # Only the service declaration goes. The Explorer context-menu
+    # extensions (comServer + fileExplorerContextMenus, D-083) are not
+    # privileged and stay in both shapes - stripping the whole
+    # <Extensions> block, as this once did, would silently drop them.
+    $manifest = [regex]::Replace($manifest, '(?s)\s*<desktop6:Extension.*?</desktop6:Extension>', '')
     $manifest = [regex]::Replace($manifest, '\s*<rescap:Capability Name="packagedServices" />', '')
     $manifest = [regex]::Replace($manifest, '\s*<rescap:Capability Name="localSystemServices" />', '')
     # Assert on elements, not on the text: the manifest's own header comment names
     # these declarations, and a substring check would trip on its own explanation.
-    foreach ($forbidden in @('<Extensions', '<desktop6:Extension', '<desktop6:Service', '<rescap:Capability Name="packagedServices"', '<rescap:Capability Name="localSystemServices"')) {
+    foreach ($forbidden in @('<desktop6:Extension', '<desktop6:Service', '<rescap:Capability Name="packagedServices"', '<rescap:Capability Name="localSystemServices"')) {
         if ($manifest -match [regex]::Escape($forbidden)) { throw "ServiceMode None left '$forbidden' in the manifest" }
     }
     if ($manifest -notmatch 'Name="runFullTrust"') { throw "ServiceMode None removed runFullTrust, which a packaged Win32 app still needs" }
+}
+foreach ($required in @('<com:Extension Category="windows.comServer"', '<desktop4:Extension Category="windows.fileExplorerContextMenus"', 'Path="mics_shell.dll"')) {
+    if ($manifest -notmatch [regex]::Escape($required)) { throw "The manifest lost '$required' - the Explorer context menu would register nothing" }
 }
 $manifestPath = Join-Path $stage "AppxManifest.xml"
 [IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))

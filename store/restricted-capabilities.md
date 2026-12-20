@@ -75,7 +75,14 @@ Use the paragraph above, then add one paragraph per extra capability:
 > The app never disables Windows Defender or SmartScreen, never adds a
 > certificate to a trust store, and installs no driver. No account, no
 > telemetry: the only outbound requests are the public threat-intelligence
-> feeds visible in Settings (StevenBlack hosts list, CISA KEV; NVD only when
-> the user starts a vulnerability scan) and a payload-free connectivity probe.
+> feeds visible in Settings (StevenBlack hosts list, CISA KEV, botvrij.eu
+> hash list, ipdeny.com country zones; NVD only when the user starts a
+> vulnerability scan) and a payload-free connectivity probe.
+>
+> Right-clicking a file, folder or drive in Windows 11 Explorer shows a
+> "Scan with MICS" entry (and sub-commands). It is declared in the package
+> manifest (comServer + fileExplorerContextMenus) and implemented by
+> mics_shell.dll inside the package; it only launches the app with the
+> selected path, and the classic menu keeps working on Windows 10.
 > Privacy policy: https://github.com/ibraimfarag/MIF/blob/main/docs/PRIVACY.md
 > Source: https://github.com/ibraimfarag/MIF (GPL-3.0-or-later).

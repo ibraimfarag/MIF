@@ -7,7 +7,7 @@ Store.
 ## In one line
 
 MICS has **no accounts, no telemetry and no cloud**. Everything it learns about this
-computer stays on this computer, except the short list in §3: two public threat feeds
+computer stays on this computer, except the short list in §3: four public threat feeds
 it fetches every six hours by default, one vulnerability lookup you start yourself, a
 payload-free connectivity probe, an update check that has no default address, and one thing only you can start: a Report Bug mail draft in your own mail app (§3).
 
@@ -41,12 +41,14 @@ shared. Contact:
 |---|---|---|
 | `raw.githubusercontent.com` (the StevenBlack hosts list, MIT) | a GET; nothing machine-specific | intel sync — **on by default, every 6 hours** |
 | `cisa.gov` (Known Exploited Vulnerabilities feed) | a GET | intel sync — **on by default, every 6 hours** |
+| `www.botvrij.eu` (OSINT sha256 hash list) | a GET; nothing machine-specific | intel sync — **on by default, every 6 hours**; a user-configured feed or `off` in Settings replaces it |
+| `www.ipdeny.com` (country CIDR zones archive) | a GET; nothing machine-specific | intel sync — **on by default, every 6 hours** (GeoIP country lists) |
 | `services.nvd.nist.gov` | the installed product identifiers being looked up (CPE/keyword), and an API key if you gave one | a vulnerability scan you start |
 | `dns.google` and `1.1.1.1` | a payload-free HEAD/GET probe | the "is this machine online?" check, cached 30 s |
 | an update-manifest URL | a GET | only if you configure one — **there is no default address today** |
 | your own mail app (`mailto:` draft to `reception@kullworks.com`) | only what you type (category, 0–5 rating, description, steps) plus, if you leave the switch on, app/version, language, OS name/version and engine-connected state | only when you press **Open mail app** in Settings → Report Bug, and it is sent only if you then press Send in your mail app — MICS sends nothing itself |
 
-The two feed addresses are built into the engine (`engine/src/sync/mod.rs`), so a
+The four feed addresses are built into the engine (`engine/src/sync/mod.rs`), so a
 fresh install does fetch them; `sync_interval_hours` sets the interval (6 by default)
 and each address can be overridden in the settings file or by the environment
 variables the engine documents. The connectivity probe and the NVD lookup are not on a
@@ -59,7 +61,7 @@ breaks the feeds **by design** (no corporate CA is trusted). `settings.rs` accep
 the same table, with the code behind it, is `docs/THREAT-MODEL.md` §B6.
 
 **What the destinations can see:** the intel feeds see this machine's IP address and
-the query, under their own policies (NIST, CISA, GitHub). The NVD lookup is the one
+the query, under their own policies (NIST, CISA, GitHub, botvrij.eu, ipdeny.com). The NVD lookup is the one
 case where **information about this computer** leaves it — the list of products being
 checked — and that sentence is the reason this policy has to exist.
 

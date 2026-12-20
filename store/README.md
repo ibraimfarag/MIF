@@ -49,6 +49,16 @@ Do **not** sign the submission package and do not pass `-SelfSigned`,
 `-Thumbprint` or `-Install` with `-StoreConfig` (the script refuses): Microsoft
 re-signs the package after certification.
 
+The package declares the Windows 11 Explorer context menu itself
+(`comServer` + `fileExplorerContextMenus`, D-083) and ships `mics_shell.dll`;
+`make-msix.ps1` refuses to pack without a matching-architecture handler and
+never includes the sparse `MICS.Shell.msix` (that is the unpackaged build's
+identity grant, not part of the Store package).
+
+Screenshots in `screenshots/`: `dashboard-dark.png` / `dashboard-light.png`
+(1440×900) and `store-logo-1024.png`. That meets the one-screenshot minimum;
+the four-shot set in `docs/STORE.md` §4 and an Arabic RTL set are still open.
+
 ## Architecture: x64 now, arm64 when the UI exists
 
 `make-msix.ps1 -Arch x64|arm64` stamps `ProcessorArchitecture` and verifies the

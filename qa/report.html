@@ -69,7 +69,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td>Shipped files</td>
-      <td>9 binaries in <code>qa&#47;opsec-baseline.json</code></td>
+      <td>10 binaries in <code>qa&#47;opsec-baseline.json</code></td>
       <td>every count carries a written reason, and may only fall</td>
       <td><code>scripts&#47;verify-opsec.ps1</code>, <code>test&#47;opsec_baseline_test.dart</code></td>
     </tr>
@@ -780,7 +780,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
   </tbody>
 </table>
 <p>The direction of a language, and its name in its own script, live in <code>lib&#47;core&#47;i18n&#47;app_i18n.dart</code>, which the registry test reads; this table is the packs on disk. A language directory that is not listed under <code>assets:</code> is not shipped, so the report test fails when the two sets disagree.</p>
-<h2>The shipped files: 9 binaries</h2>
+<h2>The shipped files: 10 binaries</h2>
 <p>Five markers are counted, case-insensitively, over the ISO-8859-1 bytes of every binary in a package: <code>flutter</code>, <code>dart</code>, <code>cargo</code>, <code>rustc</code>, <code>pubspec</code>. The baseline is an allowance that may only fall; the build account&#39;s profile path - computed on the machine that runs the probe, never stored in the repository - must appear zero times.</p>
 <table>
   <thead><tr>
@@ -831,21 +831,30 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     </tr>
     <tr>
       <td><code>mics-engine.exe</code></td>
-      <td class="num">84</td>
+      <td class="num">86</td>
       <td class="num">1</td>
       <td class="num">1234</td>
-      <td class="num">98</td>
+      <td class="num">100</td>
       <td class="num">0</td>
-      <td class="num">1417</td>
+      <td class="num">1421</td>
     </tr>
     <tr>
       <td><code>mics_app.exe</code></td>
+      <td class="num">66</td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">66</td>
+    </tr>
+    <tr>
+      <td><code>mics_shell.dll</code></td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">2</td>
       <td class="num">38</td>
       <td class="num">0</td>
-      <td class="num">0</td>
-      <td class="num">0</td>
-      <td class="num">0</td>
-      <td class="num">38</td>
+      <td class="num">40</td>
     </tr>
     <tr>
       <td><code>screen_retriever_windows_plugin.dll</code></td>
@@ -923,7 +932,7 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     <tr>
       <td><code>mics-engine.exe</code></td>
       <td><code>flutter</code></td>
-      <td>the manifest names every shipped file and 78 of them sit under data\flutter_assets\, with flutter_windows.dll making 79. Raised 75 -&gt; 79 on 2026-12-18: the four realistic alert sounds added four shipped files under that directory: these are the paths the start-up self-check hashes, not the toolchain that built the engine. Raised 79 -&gt; 81 on 2026-12-18: the Developer Lab added two i18n pack files under that directory. Raised 81 -&gt; 84 on 2026-12-19, measured in the D-077 signed portable build: the injected manifest names three more shipped files under data\flutter_assets than the 2026-12-18 baseline recorded; these are self-check paths, not toolchain fingerprints, and the forbidden-path check stayed at zero hits.</td>
+      <td>the manifest names every shipped file and 78 of them sit under data\flutter_assets\, with flutter_windows.dll making 79. Raised 75 -&gt; 79 on 2026-12-18: the four realistic alert sounds added four shipped files under that directory: these are the paths the start-up self-check hashes, not the toolchain that built the engine. Raised 79 -&gt; 81 on 2026-12-18: the Developer Lab added two i18n pack files under that directory. Raised 81 -&gt; 84 on 2026-12-19, measured in the D-077 signed portable build: the injected manifest names three more shipped files under data\flutter_assets than the 2026-12-18 baseline recorded; these are self-check paths, not toolchain fingerprints, and the forbidden-path check stayed at zero hits. Raised 84 -&gt; 86 on 2026-12-20, measured by diffing the staged file list against the 2026-12-19 portable: the two files that appeared under datalutter_assets are the FluentSystemIcons Filled and Regular font files from the Fluent System Icons switch (bdedf15), and the manifest names each once.</td>
     </tr>
     <tr>
       <td><code>mics-engine.exe</code></td>
@@ -938,12 +947,22 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
     <tr>
       <td><code>mics-engine.exe</code></td>
       <td><code>rustc</code></td>
-      <td>the engine&#39;s panic, version and RUST_BACKTRACE strings name the compiler that produced them; none of them carries a path. Raised 97 -&gt; 98 on 2026-12-19: resolving SetProcessInformation at runtime (so the Legacy engine still loads on Windows 7) monomorphized one more compiler-named string; the forbidden-path check stayed at zero hits in the same run, so it carries no build path.</td>
+      <td>the engine&#39;s panic, version and RUST_BACKTRACE strings name the compiler that produced them; none of them carries a path. Raised 97 -&gt; 98 on 2026-12-19: resolving SetProcessInformation at runtime (so the Legacy engine still loads on Windows 7) monomorphized one more compiler-named string; the forbidden-path check stayed at zero hits in the same run, so it carries no build path. Raised 98 -&gt; 100 on 2026-12-20 in the signed portable build after the yara-x 1.22.1 -&gt; 1.25.0 update (rsa 0.10.0, closing the Dependabot Marvin alert): the new yara-x&#47;wasmtime crates monomorphize two more compiler-named strings, cargo stayed 1234, and the forbidden-path check for this file was zero hits in the same staging run.</td>
     </tr>
     <tr>
       <td><code>mics_app.exe</code></td>
       <td><code>flutter</code></td>
-      <td>the C++ runner calls the Flutter C API by name (DartProject, the view controller, the messenger). Fell 39 -&gt; 38 on 2026-11-14: the D-057..D-061 batch removed exactly one Flutter-named call from windows\runner\flutter_window.cpp - FlutterEngine::SetNextFrameCallback, which D-059 replaced with the explicit show after the hand-off - and one import-table name is one occurrence. The new mics_app.exe no longer contains that string; the previous package was not on disk to diff, so the removal is matched to the fall of exactly one rather than proven by comparison.</td>
+      <td>the C++ runner calls the Flutter C API by name (DartProject, the view controller, the messenger). Fell 39 -&gt; 38 on 2026-11-14: the D-057..D-061 batch removed exactly one Flutter-named call from windows\runner\flutter_window.cpp - FlutterEngine::SetNextFrameCallback, which D-059 replaced with the explicit show after the hand-off - and one import-table name is one occurrence. The new mics_app.exe no longer contains that string; the previous package was not on disk to diff, so the removal is matched to the fall of exactly one rather than proven by comparison. Raised 38 -&gt; 66 on 2026-12-20, measured string by string against the 2026-12-19 portable runner: the 13 strings that appeared are MSVC RTTI type names for the flutter::MethodChannel templates the runner now registers (MethodCall&#47;MethodResult&#47;EncodableValue, StandardMethodCodec, ByteStreamReader&#47;Writer and their ref-count wrappers), each carrying the namespace two to four times, which is the whole rise. None carries a path, and the forbidden-path check for this file was zero hits in the same staging run.</td>
+    </tr>
+    <tr>
+      <td><code>mics_shell.dll</code></td>
+      <td><code>cargo</code></td>
+      <td>the Windows 11 Explorer context-menu handler (D-082) is a Rust cdylib; rustc records two crate source paths and the profile prefix is remapped to &#47;build by scripts&#47;make-shell-package.ps1 using the same engine rustflags, so what is left is the toolchain layout, not the account. Added 2026-12-20 when the handler first shipped in the portable package; the first build without the remap was refused by this gate for naming the build account, which is how the missing flags were found.</td>
+    </tr>
+    <tr>
+      <td><code>mics_shell.dll</code></td>
+      <td><code>rustc</code></td>
+      <td>the handler&#39;s panic, version and RUST_BACKTRACE strings name the compiler that produced them; none of them carries a path, and the forbidden-path check for this file was zero hits in the 2026-12-20 staging run after the remap fix.</td>
     </tr>
     <tr>
       <td><code>screen_retriever_windows_plugin.dll</code></td>

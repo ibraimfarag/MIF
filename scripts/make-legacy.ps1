@@ -73,6 +73,10 @@ Copy-Item $uiExe $stage
 Copy-Item "$uiExe.config" $stage
 Copy-Item "$root\engine\rules" (Join-Path $stage 'rules') -Recurse
 Copy-Item "$root\LICENSE" $stage
+# Clean Windows 7/8 has neither the VC++ runtime nor the UCRT in-box;
+# the engine imports both, so they ship app-local (stage-vc-runtime.ps1).
+. (Join-Path $PSScriptRoot 'stage-vc-runtime.ps1')
+[void](Copy-MicsVcRuntime -Arch $Arch -Destination $stage -IncludeUcrt)
 foreach ($extra in @('THIRD-PARTY-NOTICES', 'sbom.cdx.json')) {
     if (Test-Path (Join-Path $root $extra)) { Copy-Item (Join-Path $root $extra) $stage }
 }

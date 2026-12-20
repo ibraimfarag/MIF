@@ -6,10 +6,17 @@ Microsoft Store re-signing. The *why* lives there and in **D-036** (the two free
 declares no service, so it needs no administrator and no restricted-capability approval).
 This file is only what to do, in order, and how to know each step worked.
 
-State on 2026-11-07: the artifact exists and is measured
-(`scripts\make-msix.ps1 -ServiceMode None` → 75 files, 22.11 MB, `runFullTrust` alone,
-registers unelevated in developer mode). Two things are missing and neither is code: the
-developer account, and Microsoft's certification.
+State on 2026-12-20: the developer account exists, the name is reserved
+(Store ID `9NSFB8Z0JZ7X`), the Partner Center draft is saved and the identity
+values live in the git-ignored `store/store.config.json` — nothing has been
+submitted. The package is built with
+`scripts\make-msix.ps1 -StoreConfig store\store.config.json` (unsigned,
+`serviceMode: "None"`, `runFullTrust` alone, plus the Windows 11 Explorer
+context-menu declaration and `mics_shell.dll` since D-083). Paste-ready
+listing text (EN/AR), capability justifications and certification notes are
+in [`../store/`](../store/README.md); that folder, not §2–§3 below, is the
+current copy. What is missing is Microsoft's certification, which only an
+actual submission can measure.
 
 ## 0. What only the owner can do
 
@@ -106,7 +113,8 @@ can see what the app does and what it does not do has nothing to guess.
 > The app never disables Windows Defender, never disables SmartScreen, never adds a
 > certificate to a trust store, and installs no driver. No telemetry, no account, no cloud:
 > the only outbound requests are the intel feeds the user can see and configure (StevenBlack
-> hosts, CISA KEV, NVD) and a 30-second connectivity probe to `dns.google`/`1.1.1.1`.
+> hosts, CISA KEV, botvrij.eu hashes, ipdeny.com country zones, NVD on a
+> user-started scan) and a 30-second connectivity probe to `dns.google`/`1.1.1.1`.
 >
 > Uninstalling the package leaves the state folder in place on purpose (quarantined files and
 > the audit log); the helper is removable from Settings → Engine → Uninstall helper.

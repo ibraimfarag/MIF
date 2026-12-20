@@ -37,7 +37,12 @@ yara-x = "1.25.0"
 aes-gcm = { version = "0.11.1", features = ["aes", "alloc", "getrandom"] }
 sha2 = "0.11.1"
 hex = "0.4.3"
-reqwest = { version = "0.12", features = ["rustls-tls", "json"] }
+# default-features off: reqwest's defaults pull native-tls (Schannel /
+# OpenSSL / SecureTransport) and Client::builder() would use it, while
+# PRIVACY.md and THREAT-MODEL B6 promise rustls with the Mozilla root
+# store. Naming the features keeps the promise true and drops the
+# OpenSSL system dependency from the Linux/macOS builds.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2", "charset"] }
 chrono = { version = "0.4", features = ["serde"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 walkdir = "2"

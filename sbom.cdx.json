@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:2367f24b-cd5f-57a2-bd60-954b96ff3cba",
+  "serialNumber": "urn:uuid:98808446-6add-51d5-8611-aa51152d247b",
   "version": 1,
   "metadata": {
     "tools": {
@@ -29,7 +29,7 @@
       "properties": [
         {
           "name": "mics:sbom:componentCount",
-          "value": "577"
+          "value": "560"
         },
         {
           "name": "mics:sbom:reproducible",
@@ -1165,50 +1165,6 @@
       "version": "0.8.7",
       "scope": "required",
       "purl": "pkg:cargo/core-foundation-sys@0.8.7",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2012-2013 Mozilla Foundation"
-    },
-    {
-      "type": "library",
-      "name": "core-foundation",
-      "version": "0.10.1",
-      "scope": "required",
-      "purl": "pkg:cargo/core-foundation@0.10.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2012-2013 Mozilla Foundation"
-    },
-    {
-      "type": "library",
-      "name": "core-foundation",
-      "version": "0.9.4",
-      "scope": "required",
-      "purl": "pkg:cargo/core-foundation@0.9.4",
       "licenses": [
         {
           "license": {
@@ -2386,7 +2342,7 @@
       "type": "library",
       "name": "fastrand",
       "version": "2.5.0",
-      "scope": "required",
+      "scope": "excluded",
       "purl": "pkg:cargo/fastrand@2.5.0",
       "licenses": [
         {
@@ -2400,6 +2356,12 @@
             "id": "MIT",
             "acknowledgement": "declared"
           }
+        }
+      ],
+      "properties": [
+        {
+          "name": "mics:sbom:note",
+          "value": "in the lockfile, reachable only from a dev or build dependency"
         }
       ]
     },
@@ -2578,50 +2540,6 @@
         }
       ],
       "copyright": "Copyright (c) 2024 Orson Peters"
-    },
-    {
-      "type": "library",
-      "name": "foreign-types-shared",
-      "version": "0.1.1",
-      "scope": "required",
-      "purl": "pkg:cargo/foreign-types-shared@0.1.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2017 The foreign-types Developers"
-    },
-    {
-      "type": "library",
-      "name": "foreign-types",
-      "version": "0.3.2",
-      "scope": "required",
-      "purl": "pkg:cargo/foreign-types@0.3.2",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2017 The foreign-types Developers"
     },
     {
       "type": "library",
@@ -3377,28 +3295,6 @@
         }
       ],
       "copyright": "Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>"
-    },
-    {
-      "type": "library",
-      "name": "hyper-tls",
-      "version": "0.6.0",
-      "scope": "required",
-      "purl": "pkg:cargo/hyper-tls@0.6.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2017 Sean McArthur"
     },
     {
       "type": "library",
@@ -4495,28 +4391,6 @@
     },
     {
       "type": "library",
-      "name": "native-tls",
-      "version": "0.2.18",
-      "scope": "required",
-      "purl": "pkg:cargo/native-tls@0.2.18",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2016 The rust-native-tls Developers"
-    },
-    {
-      "type": "library",
       "name": "nix",
       "version": "0.31.3",
       "scope": "required",
@@ -5032,82 +4906,6 @@
         }
       ],
       "copyright": "Copyright (c) Individual contributors"
-    },
-    {
-      "type": "library",
-      "name": "openssl-macros",
-      "version": "0.1.1",
-      "scope": "required",
-      "purl": "pkg:cargo/openssl-macros@0.1.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2022 Steven Fackler"
-    },
-    {
-      "type": "library",
-      "name": "openssl-probe",
-      "version": "0.2.2",
-      "scope": "required",
-      "purl": "pkg:cargo/openssl-probe@0.2.2",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2014 Alex Crichton"
-    },
-    {
-      "type": "library",
-      "name": "openssl-sys",
-      "version": "0.9.117",
-      "scope": "required",
-      "purl": "pkg:cargo/openssl-sys@0.9.117",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2014 Alex Crichton"
-    },
-    {
-      "type": "library",
-      "name": "openssl",
-      "version": "0.10.81",
-      "scope": "required",
-      "purl": "pkg:cargo/openssl@0.10.81",
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright 2011-2017 Google Inc."
     },
     {
       "type": "library",
@@ -6508,22 +6306,6 @@
     },
     {
       "type": "library",
-      "name": "schannel",
-      "version": "0.1.30",
-      "scope": "required",
-      "purl": "pkg:cargo/schannel@0.1.30",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2015 steffengy"
-    },
-    {
-      "type": "library",
       "name": "scopeguard",
       "version": "1.2.0",
       "scope": "required",
@@ -6565,50 +6347,6 @@
         }
       ],
       "copyright": "Copyright (c) 2021-2026 The RustCrypto Project Developers"
-    },
-    {
-      "type": "library",
-      "name": "security-framework-sys",
-      "version": "2.17.0",
-      "scope": "required",
-      "purl": "pkg:cargo/security-framework-sys@2.17.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2015 Steven Fackler"
-    },
-    {
-      "type": "library",
-      "name": "security-framework",
-      "version": "3.7.0",
-      "scope": "required",
-      "purl": "pkg:cargo/security-framework@3.7.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2015 Steven Fackler"
     },
     {
       "type": "library",
@@ -7258,50 +6996,6 @@
     },
     {
       "type": "library",
-      "name": "system-configuration-sys",
-      "version": "0.6.0",
-      "scope": "required",
-      "purl": "pkg:cargo/system-configuration-sys@0.6.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2024 Mullvad VPN AB"
-    },
-    {
-      "type": "library",
-      "name": "system-configuration",
-      "version": "0.7.0",
-      "scope": "required",
-      "purl": "pkg:cargo/system-configuration@0.7.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2024 Mullvad VPN AB"
-    },
-    {
-      "type": "library",
       "name": "tap",
       "version": "1.0.1",
       "scope": "required",
@@ -7341,7 +7035,7 @@
       "type": "library",
       "name": "tempfile",
       "version": "3.27.0",
-      "scope": "required",
+      "scope": "excluded",
       "purl": "pkg:cargo/tempfile@3.27.0",
       "licenses": [
         {
@@ -7357,7 +7051,13 @@
           }
         }
       ],
-      "copyright": "Copyright (c) 2015 Steven Allen"
+      "copyright": "Copyright (c) 2015 Steven Allen",
+      "properties": [
+        {
+          "name": "mics:sbom:note",
+          "value": "in the lockfile, reachable only from a dev or build dependency"
+        }
+      ]
     },
     {
       "type": "library",
@@ -7647,22 +7347,6 @@
         }
       ],
       "copyright": "Copyright (c) 2019 Yoshua Wuyts Copyright (c) Tokio Contributors"
-    },
-    {
-      "type": "library",
-      "name": "tokio-native-tls",
-      "version": "0.3.1",
-      "scope": "required",
-      "purl": "pkg:cargo/tokio-native-tls@0.3.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2019 Tokio Contributors"
     },
     {
       "type": "library",
@@ -9283,28 +8967,6 @@
       "version": "0.3.1",
       "scope": "required",
       "purl": "pkg:cargo/windows-numerics@0.3.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) Microsoft Corporation."
-    },
-    {
-      "type": "library",
-      "name": "windows-registry",
-      "version": "0.6.1",
-      "scope": "required",
-      "purl": "pkg:cargo/windows-registry@0.6.1",
       "licenses": [
         {
           "license": {

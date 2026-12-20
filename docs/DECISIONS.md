@@ -4573,3 +4573,51 @@ hosts-applied domains with intel-known ones.
 **Context.** The classic cascading submenu (D-081) showed its arrow but opened nothing on the owner's machine, and on Windows 11 it only appears under "Show more options" anyway. Root cause of the dead arrow: the submenu registration was written over the older single-verb registration, leaving a root `command` subkey and default value; Explorer draws the cascading arrow from `SubCommands` but treats the root as a plain verb and opens no submenu.
 
 **Decision.** `explorer.enable` and the installer macro now delete each class's whole `MICS` tree before writing the submenu shape, with a regression test seeding the old shape. Verified by constructing the real menu through `IContextMenu` (`shell/examples/menu_probe.rs`, driving `WM_INITMENUPOPUP` as Explorer does): `MICS` expands to the nine actions. For the modern first menu, `shell/` is a small Rust `IExplorerCommand` handler (`mics_shell.dll`, root + same nine subcommands, one `--explorer-action` launch per selected item) registered by a sparse MSIX (`installer/msix/SparseAppxManifest.xml`, identity `MICS.Shell`, external location = the app folder, `desktop10:ItemType` for files/folders/background/drives, Windows 11 22H2+). `scripts/make-shell-package.ps1` builds the DLL, embeds the msix identity in it, packs and signs the sparse package, and with `-Install` registers it per user. The installer registers it when present (failure logged, classic menu unaffected) and the uninstaller removes the package. Honest limit: MSIX deployment requires the signing root trusted on the machine, so with the self-signed development certificate registration needs that trust step (one administrator approval); a Store/CA-signed package registers without it.
+
+## D-083 - The Store package declares the Explorer menu itself (2026-12-20)
+
+**Context.** D-082 registered the Windows 11 modern Explorer menu through a
+sparse package, which is the shape for an unpackaged folder. The full MSIX
+(`installer/msix/AppxManifest.xml`) declared no shell extension at all, so a
+Store install would have lost the modern menu entry - and
+`make-msix.ps1 -ServiceMode None` stripped the whole `<Extensions>` block,
+which would have deleted the shell declaration even if one had existed.
+
+**Decision.** The full package declares the same COM surrogate class and
+`fileExplorerContextMenus` verbs as the sparse package, and ships
+`mics_shell.dll` plain (no sparse identity resource; the package
+registration is the identity). Files, folders and folder background use
+`desktop5:ItemType` (Windows 10 1809+); the Drive verb uses
+`desktop10:ItemType` (Windows 11 22H2+) with `desktop10` in
+`IgnorableNamespaces`, so `MinVersion` stays at the Windows 10 19044 floor
+and older Windows ignores only that verb. `make-msix.ps1` now strips only
+the `desktop6` service in `-ServiceMode None`, refuses to pack without a
+matching-architecture `mics_shell.dll`, and never ships the sparse
+`MICS.Shell.msix` inside the full package. The sparse package remains the
+unpackaged build's route; nothing about D-038 (no service in the first
+submission) changes.
+
+## D-084 - rustls is the only TLS, and the VC runtime ships app-local (2026-12-20)
+
+**Context.** Two measured gaps between the documents and the binaries.
+(1) `PRIVACY.md` and THREAT-MODEL B6 promise rustls with the Mozilla root
+store, but `reqwest` was declared with default features, which pull
+native-tls (Schannel/OpenSSL/SecureTransport), and `Client::builder()`
+without `use_rustls_tls()` uses the native backend - the promise was
+false, and Linux/macOS builds carried a system OpenSSL dependency that
+blocked cross-compilation checks for aarch64/darwin targets.
+(2) `dumpbin /imports` shows `mics_app.exe` importing
+MSVCP140/VCRUNTIME140/VCRUNTIME140_1 and `mics-engine.exe` importing
+VCRUNTIME140, but no package staged them, so a clean Windows without the
+VC++ redistributable could not start the app; Windows 7/8 also lack the
+UCRT (`api-ms-win-crt-*`) in-box.
+
+**Decision.** `reqwest` is `default-features = false` with
+`rustls-tls, json, http2, charset` named explicitly - rustls is now the
+only TLS in the tree (no openssl-sys) and the documented root-store
+behaviour is the real one. `scripts/stage-vc-runtime.ps1` stages the VC++
+CRT DLLs app-local into the MSIX and legacy packages, plus the UCRT
+redistributable set for legacy only (Windows 10/11 ship the UCRT in-box
+and must not carry a second copy). The portable ZIP still relies on the
+machine's redistributable; staging it there touches the integrity
+manifest/opsec baseline and is a separate phase.

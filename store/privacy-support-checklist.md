@@ -7,42 +7,38 @@ submission — every box is a submission blocker until checked.
 
 ## Privacy policy
 
-- [ ] **URL decided and reachable without sign-in.** Current candidate:
+- [x] **URL decided and reachable without sign-in.** (verified 2026-12-20: HTTP 200 unauthenticated) Current candidate:
   `https://github.com/ibraimfarag/MIF/blob/main/docs/PRIVACY.md`
   (already written for this route). Open it in a private/incognito window and
   confirm it renders — a URL that requires login or 404s fails certification.
-- [ ] **Name updated.** `docs/PRIVACY.md` still says "MI CS"; the product is now
-  **MICS — Machine Intel Cyber Security** (© 2026 KullWorks). Update the title,
-  body references and the effective date/version in the same commit, and state
-  who the publisher is exactly as Partner Center shows it
-  (`publisherDisplayName`). Do not claim a registered company.
-- [ ] **Outbound-traffic table still true for the submitted build.** Re-check
-  `docs/PRIVACY.md` §3 against the engine: intel feeds (StevenBlack hosts,
-  CISA KEV) on by default every 6 hours, NVD lookup only on a user-started
-  scan, `dns.google`/`1.1.1.1` connectivity probe, update check only when
-  configured/pressed. Any new destination means the policy changes in the same
-  commit (AGENTS.md rule 8) — and the listing text in `listing.en.md` /
-  `listing.ar.md` must stay consistent with it.
-- [ ] **Arabic privacy summary.** The Arabic listing promises no telemetry; if
-  an Arabic listing is submitted, provide at least an Arabic summary of the
-  policy (or a full translation) at a stable URL and link it from the Arabic
-  listing's privacy field if Partner Center offers per-language URLs.
+- [x] **Name updated.** `docs/PRIVACY.md` says **MICS — Machine Intel Cyber
+  Security** (© 2026 KullWorks), effective 2026-12-19, publisher named as a
+  person, no registered company claimed.
+- [x] **Outbound-traffic table still true for the submitted build.**
+  Re-checked 2026-12-20 against `engine/src/sync/mod.rs`: four default feeds
+  every 6 hours (StevenBlack hosts, CISA KEV, botvrij.eu hashes, ipdeny.com
+  country zones — the last two were missing from §3 and are now in it), NVD
+  only on a user-started scan, `dns.google`/`1.1.1.1` probe, update check
+  only when configured, Report Bug mailto only on the user's press.
+- [x] **Arabic privacy summary.** `docs/PRIVACY.ar.md` (2026-12-20) —
+  `https://github.com/ibraimfarag/MIF/blob/main/docs/PRIVACY.ar.md`; use it
+  for the Arabic listing's privacy field if Partner Center offers
+  per-language URLs, otherwise the English URL.
 - [ ] **Data-collection declarations match the policy.** In Partner Center's
   privacy / age-rating (IARC) questionnaire answer: no personal data
   collected, no account, no ads, no in-app purchases, no location, no
   user-generated content. The NVD lookup (installed-product identifiers sent
   only on a user-started scan) is disclosed in the policy — keep the
   questionnaire answer consistent with that disclosure.
-- [ ] **Same URL everywhere.** Privacy URL in Partner Center, in
-  `docs/STORE.md`, and in the notes for certification
-  (`restricted-capabilities.md`) are identical.
+- [x] **Same URL everywhere** in the repo (`docs/STORE.md`,
+  `restricted-capabilities.md`, listings). Partner Center field itself is
+  set at upload time — check it there.
 
 ## Support
 
-- [ ] **Support URL decided and monitored.** Current candidate:
-  `https://github.com/ibraimfarag/MIF/issues`. Confirm issues are enabled and
-  that whoever owns the account actually reads them; an unmonitored support
-  link is a certification and rating risk.
+- [x] **Support URL decided.** `https://github.com/ibraimfarag/MIF/issues`
+  (HTTP 200 unauthenticated, 2026-12-20). Monitoring it is the account
+  owner's habit, not a build step.
 - [ ] **Support email (optional but recommended).** If a KullWorks mailbox is
   used, create/confirm it first and test it receives mail before entering it
   in Partner Center. Never enter an address that has not been test-mailed.

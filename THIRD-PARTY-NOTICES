@@ -9,29 +9,29 @@ The same inventory in machine-readable form is `sbom.cdx.json` (CycloneDX 1.6).
 
 | Ecosystem | Components | Shipped |
 |---|---|---|
-| Rust crates | 480 | 445 |
+| Rust crates | 463 | 426 |
 | Dart packages | 88 | 86 |
 | Flutter SDK | 6 | 6 |
 | Fonts | 2 | 2 |
 | Runtime prerequisites (not shipped) | 1 | 0 |
-| **total** | **577** | **539** |
+| **total** | **560** | **520** |
 
 | License we rely on | Components (incl. excluded) |
 |---|---|
-| Apache-2.0 | 36 |
+| Apache-2.0 | 35 |
 | BSD-3-Clause | 73 |
 | CDLA-Permissive-2.0 | 1 |
 | ISC | 2 |
-| MIT | 441 |
+| MIT | 425 |
 | OFL-1.1 | 2 |
 | Unicode-3.0 | 18 |
 | Zlib | 3 |
 
 ## Audit
 
-Audited: the 539 components that end up in the shipped artifact. The other 38 are in the lockfiles but reach only dev or build dependencies, so they are listed for completeness and not audited.
+Audited: the 520 components that end up in the shipped artifact. The other 40 are in the lockfiles but reach only dev or build dependencies, so they are listed for completeness and not audited.
 
-- Permissive: 539 of 539
+- Permissive: 520 of 520
 - Copyleft: 0
 - Unclassified: 0
 - License texts missing: 0
@@ -40,7 +40,7 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 
 ## Components
 
-### Apache-2.0 (36)
+### Apache-2.0 (35)
 
 | Component | Version | Ecosystem | Scope | Copyright notice |
 |---|---|---|---|---|
@@ -61,7 +61,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | cranelift-srcgen | 0.135.12 | cargo | excluded |  |
 | fake_async | 1.3.3 | pub | required |  |
 | material_color_utilities | 0.13.0 | pub | required |  |
-| openssl | 0.10.81 | cargo | required | Copyright 2011-2017 Google Inc. |
 | pulley-interpreter | 48.0.12 | cargo | required |  |
 | pulley-macros | 48.0.12 | cargo | required |  |
 | regalloc2 | 0.15.2 | cargo | required |  |
@@ -172,7 +171,7 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | rustls-webpki | 0.103.16 | cargo | required | Copyright 2015 Brian Smith. |
 | untrusted | 0.9.0 | cargo | required |  |
 
-### MIT (441)
+### MIT (425)
 
 | Component | Version | Ecosystem | Scope | Copyright notice |
 |---|---|---|---|---|
@@ -234,8 +233,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | colorchoice | 1.0.5 | cargo | required | Copyright (c) Individual contributors |
 | const-oid | 0.10.3 | cargo | required | Copyright (c) 2020-2026 The RustCrypto Project Developers |
 | core-foundation-sys | 0.8.7 | cargo | required | Copyright (c) 2012-2013 Mozilla Foundation |
-| core-foundation | 0.10.1 | cargo | required | Copyright (c) 2012-2013 Mozilla Foundation |
-| core-foundation | 0.9.4 | cargo | required | Copyright (c) 2012-2013 Mozilla Foundation |
 | core_detect | 1.0.0 | cargo | required | Copyright (c) 2017-2020 The Rust Project Developers |
 | countme | 3.0.1 | cargo | required |  |
 | cpp_demangle | 0.5.1 | cargo | required | Copyright (c) 2015 The Rust Project Developers |
@@ -276,7 +273,7 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | errno | 0.3.14 | cargo | required | Copyright (c) 2014 Chris Wong |
 | fallible-iterator | 0.3.0 | cargo | required | Copyright (c) 2015 The rust-openssl-verify Developers |
 | fallible-streaming-iterator | 0.1.9 | cargo | required | Copyright (c) 2016 The fallible-streaming-iterator Developers |
-| fastrand | 2.5.0 | cargo | required |  |
+| fastrand | 2.5.0 | cargo | excluded |  |
 | ferrisetw | 1.2.0 | cargo | required | Copyright 2021-2022, authors of ferrisetw |
 | ff | 0.14.0 | cargo | required | Copyright (c) 2017 Sean Bowe |
 | fiat-crypto | 0.3.0 | cargo | required | Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file). |
@@ -285,8 +282,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | fluentui_system_icons | 1.1.273 | pub | required | Copyright (c) Microsoft Corporation. |
 | flutter_riverpod | 3.4.3 | pub | required | Copyright (c) 2020 Remi Rousselet |
 | fnv | 1.0.7 | cargo | required | Copyright (c) 2017 Contributors |
-| foreign-types-shared | 0.1.1 | cargo | required | Copyright (c) 2017 The foreign-types Developers |
-| foreign-types | 0.3.2 | cargo | required | Copyright (c) 2017 The foreign-types Developers |
 | form_urlencoded | 1.2.2 | cargo | required | Copyright (c) 2013-2016 The rust-url developers |
 | funty | 2.0.0 | cargo | required | Copyright (c) 2020 myrrlyn (Alexander Payne) |
 | futures-channel | 0.3.34 | cargo | required | Copyright (c) 2016 Alex Crichton Copyright (c) 2017 The Tokio Authors |
@@ -322,7 +317,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | httparse | 1.10.1 | cargo | required | Copyright (c) 2015-2025 Sean McArthur |
 | hybrid-array | 0.4.15 | cargo | required | Copyright (c) 2022-2026 The RustCrypto Project Developers |
 | hyper-rustls | 0.27.10 | cargo | required | Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com> |
-| hyper-tls | 0.6.0 | cargo | required | Copyright (c) 2017 Sean McArthur |
 | hyper-util | 0.1.21 | cargo | required | Copyright (c) 2023-2025 Sean McArthur |
 | hyper | 1.12.0 | cargo | required | Copyright (c) 2014-2026 Sean McArthur |
 | iana-time-zone-haiku | 0.1.2 | cargo | required | Copyright (c) 2020 Andrew D. Straw |
@@ -368,7 +362,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | miniz_oxide | 0.9.1 | cargo | required | Copyright 2013-2014 RAD Game Tools and Valve Software Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC Copyright (c) 2017 Frommi Copyright (c) 2017-2024 oyvindln |
 | mio | 1.2.4 | cargo | required | Copyright (c) 2014 Carl Lerche and other MIO contributors |
 | multiversion_no_op | 1.0.0 | cargo | required | Copyright Mozilla Foundation |
-| native-tls | 0.2.18 | cargo | required | Copyright (c) 2016 The rust-native-tls Developers |
 | nix | 0.31.3 | cargo | required | Copyright (c) 2015 Carl Lerche + nix-rust Authors |
 | nom | 7.1.3 | cargo | required | Copyright (c) 2014-2019 Geoffroy Couprie |
 | nom | 8.0.0 | cargo | required | Copyright (c) 2014-2019 Geoffroy Couprie |
@@ -394,9 +387,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | oid-registry | 0.8.1 | cargo | required | Copyright (c) 2017 Pierre Chifflier |
 | once_cell | 1.21.4 | cargo | required |  |
 | once_cell_polyfill | 1.70.2 | cargo | required | Copyright (c) Individual contributors |
-| openssl-macros | 0.1.1 | cargo | required | Copyright (c) 2022 Steven Fackler |
-| openssl-probe | 0.2.2 | cargo | required | Copyright (c) 2014 Alex Crichton |
-| openssl-sys | 0.9.117 | cargo | required | Copyright (c) 2014 Alex Crichton |
 | p256 | 0.14.0 | cargo | required | Copyright (c) 2020-2026 RustCrypto Developers |
 | p384 | 0.14.0 | cargo | required | Copyright (c) 2020-2021 RustCrypto Developers |
 | parking_lot | 0.12.5 | cargo | required | Copyright (c) 2016 The Rust Project Developers |
@@ -455,7 +445,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | rustls | 0.23.46 | cargo | required | Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com> |
 | rustversion | 1.0.23 | cargo | required |  |
 | same-file | 1.0.6 | cargo | required | Copyright (c) 2017 Andrew Gallant |
-| schannel | 0.1.30 | cargo | required | Copyright (c) 2015 steffengy |
 | scopeguard | 1.2.0 | cargo | required | Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers |
 | screen_retriever | 0.2.2 | pub | required | Copyright (c) 2022-2024 LiJianying <lijy91@foxmail.com> |
 | screen_retriever_linux | 0.2.2 | pub | required | Copyright (c) 2022-2024 LiJianying <lijy91@foxmail.com> |
@@ -463,8 +452,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | screen_retriever_platform_interface | 0.2.2 | pub | required | Copyright (c) 2022-2024 LiJianying <lijy91@foxmail.com> |
 | screen_retriever_windows | 0.2.2 | pub | required | Copyright (c) 2022-2024 LiJianying <lijy91@foxmail.com> |
 | sec1 | 0.8.1 | cargo | required | Copyright (c) 2021-2026 The RustCrypto Project Developers |
-| security-framework-sys | 2.17.0 | cargo | required | Copyright (c) 2015 Steven Fackler |
-| security-framework | 3.7.0 | cargo | required | Copyright (c) 2015 Steven Fackler |
 | semver | 1.0.28 | cargo | required |  |
 | serde | 1.0.229 | cargo | required |  |
 | serde_core | 1.0.229 | cargo | required |  |
@@ -497,10 +484,8 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | synstructure | 0.13.2 | cargo | required | Copyright 2016 Nika Layzell |
 | synstructure | 0.14.0 | cargo | required | Copyright 2016 Nika Layzell |
 | sysinfo | 0.39.6 | cargo | required | Copyright (c) 2015 Guillaume Gomez |
-| system-configuration-sys | 0.6.0 | cargo | required | Copyright (c) 2024 Mullvad VPN AB |
-| system-configuration | 0.7.0 | cargo | required | Copyright (c) 2024 Mullvad VPN AB |
 | tap | 1.0.1 | cargo | required | Copyright (c) 2017 Elliot Linder <darfink@gmail.com> |
-| tempfile | 3.27.0 | cargo | required | Copyright (c) 2015 Steven Allen |
+| tempfile | 3.27.0 | cargo | excluded | Copyright (c) 2015 Steven Allen |
 | termcolor | 1.4.1 | cargo | required | Copyright (c) 2015 Andrew Gallant |
 | text-size | 1.1.1 | cargo | required |  |
 | thiserror-impl | 1.0.69 | cargo | required |  |
@@ -514,7 +499,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | tinyvec | 1.13.3 | cargo | required |  |
 | tinyzip | 0.4.0 | cargo | required |  |
 | tokio-macros | 2.7.2 | cargo | required | Copyright (c) 2019 Yoshua Wuyts Copyright (c) Tokio Contributors |
-| tokio-native-tls | 0.3.1 | cargo | required | Copyright (c) 2019 Tokio Contributors |
 | tokio-rustls | 0.26.6 | cargo | required | Copyright (c) 2017 quininer kel |
 | tokio-util | 0.7.20 | cargo | required | Copyright (c) Tokio Contributors |
 | tokio | 1.54.1 | cargo | required | Copyright (c) Tokio Contributors |
@@ -582,7 +566,6 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | windows-interface | 0.59.3 | cargo | required | Copyright (c) Microsoft Corporation. |
 | windows-link | 0.2.1 | cargo | required | Copyright (c) Microsoft Corporation. |
 | windows-numerics | 0.3.1 | cargo | required | Copyright (c) Microsoft Corporation. |
-| windows-registry | 0.6.1 | cargo | required | Copyright (c) Microsoft Corporation. |
 | windows-result | 0.1.2 | cargo | required | Copyright (c) Microsoft Corporation. |
 | windows-result | 0.4.1 | cargo | required | Copyright (c) Microsoft Corporation. |
 | windows-strings | 0.5.1 | cargo | required | Copyright (c) Microsoft Corporation. |
