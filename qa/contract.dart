@@ -69,18 +69,21 @@ Future<void> main(List<String> args) async {
   print('');
 
   EngineHost? host;
-  PipeClient? pipe;
+  RpcTransport? pipe;
   var ok = true;
   try {
     host = await EngineHost.start(
-        enginePath: enginePath, sandbox: sandbox, pipeName: pipeName);
+        enginePath: enginePath,
+        sandbox: sandbox,
+        pipeName: pipeName,
+        stdio: !Platform.isWindows);
     _engine = host;
     final early = await host.exitCodeWithin(const Duration(seconds: 2));
     if (early != null) {
       print(host.diagnostics);
       _die('the engine exited with $early before it served the pipe');
     }
-    pipe = PipeClient.connect(pipeName, timeout: const Duration(seconds: 20));
+    pipe = _connect(host, pipeName);
 
     // A method that is not registered must not be answered as if it were.
     final unknown = await pipe.call('qa.definitely.not.a.method');
@@ -148,7 +151,7 @@ Future<void> main(List<String> args) async {
 
 // ------------------------------------------------------------------- one row
 
-Future<bool> _runEntry(PipeClient pipe, Map<String, dynamic> entry,
+Future<bool> _runEntry(RpcTransport pipe, Map<String, dynamic> entry,
     Directory sandbox, Directory empty) async {
   final method = entry['method'] as String;
   final params = entry['params'];
@@ -266,7 +269,7 @@ bool _record(String method, String kind, RpcReply reply,
 
 /// Prints what was waiting on the pipe after a timeout, so a missed reply is
 /// evidence instead of a mystery.
-Future<void> _drain(PipeClient pipe) async {
+Future<void> _drain(RpcTransport pipe) async {
   final stale = await pipe.drain();
   if (stale.isEmpty) {
     print('        (nothing was waiting on the pipe)');
@@ -332,7 +335,7 @@ dynamic _substitute(dynamic value, Directory sandbox, Directory empty) {
 
 /// The scan path end to end: start a job, watch it finish, read it back, list
 /// it, and prove a finished job cannot be cancelled.
-Future<bool> _scanScenario(PipeClient pipe, Directory empty) async {
+Future<bool> _scanScenario(RpcTransport pipe, Directory empty) async {
   var ok = true;
   final start = await pipe.call('scan.start',
       params: {'path': empty.path, 'quarantine': false},
@@ -408,7 +411,7 @@ Future<bool> _scanScenario(PipeClient pipe, Directory empty) async {
 /// The refused value is `english`, not `xx`: a language tag the UI has no pack
 /// for is *accepted* (the UI owns the packs, the engine only owns the shape), so
 /// the refusal case has to be something that is not a tag at all.
-Future<bool> _settingsScenario(PipeClient pipe) async {
+Future<bool> _settingsScenario(RpcTransport pipe) async {
   var ok = true;
   final toEnglish = await pipe.call('settings.set', params: {'lang': 'en'});
   ok &= toEnglish.ok;
@@ -458,9 +461,11 @@ Future<bool> _crashScenario(
   try {
     // A fresh data dir: starting with no marker means nothing to report.
     first = await EngineHost.start(
-        enginePath: enginePath, sandbox: scratch, pipeName: '${pipeName}c1');
-    var pipe = PipeClient.connect('${pipeName}c1',
-        timeout: const Duration(seconds: 20));
+        enginePath: enginePath,
+        sandbox: scratch,
+        pipeName: '${pipeName}c1',
+        stdio: !Platform.isWindows);
+    var pipe = _connect(first, '${pipeName}c1');
     final clean = await pipe.call('crash.list');
     final cleanList = clean.result as List? ?? const [];
     final cleanOk = clean.ok && cleanList.isEmpty;
@@ -481,9 +486,11 @@ Future<bool> _crashScenario(
     first = null;
 
     second = await EngineHost.start(
-        enginePath: enginePath, sandbox: scratch, pipeName: '${pipeName}c2');
-    pipe = PipeClient.connect('${pipeName}c2',
-        timeout: const Duration(seconds: 20));
+        enginePath: enginePath,
+        sandbox: scratch,
+        pipeName: '${pipeName}c2',
+        stdio: !Platform.isWindows);
+    pipe = _connect(second, '${pipeName}c2');
     final after = await pipe.call('crash.list');
     final afterList = after.result as List? ?? const [];
     final reportedOk =
@@ -561,6 +568,14 @@ Future<bool> _crashScenario(
     await second?.stop();
   }
   return ok;
+}
+
+/// Windows speaks the shipped named pipe; Linux/macOS speak stdio `serve`
+/// (the same dispatcher, the transport the platform smoke already uses).
+RpcTransport _connect(EngineHost host, String pipeName) {
+  final stdio = host.stdio;
+  if (stdio != null) return stdio;
+  return PipeClient.connect(pipeName, timeout: const Duration(seconds: 20));
 }
 
 // ------------------------------------------------------------------- output

@@ -9,12 +9,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'stdio_client.dart';
+
 class EngineHost {
-  EngineHost._(this.process, this.pipeName, this.sandbox);
+  EngineHost._(this.process, this.pipeName, this.sandbox, this.stdio);
 
   final Process process;
   final String pipeName;
   final Directory sandbox;
+
+  /// The stdio transport, when started in `serve` mode (non-Windows).
+  final StdioRpcClient? stdio;
 
   final StringBuffer _stdout = StringBuffer();
   final StringBuffer _stderr = StringBuffer();
@@ -23,6 +28,7 @@ class EngineHost {
     required String enginePath,
     required Directory sandbox,
     required String pipeName,
+    bool stdio = false,
   }) async {
     final dataDir = Directory('${sandbox.path}${Platform.pathSeparator}data')
       ..createSync(recursive: true);
@@ -36,7 +42,7 @@ class EngineHost {
       // it directly. The pipe hook gets the full path: `pipe_path` accepts both
       // spellings, and the full one also works on an engine built before that
       // helper existed (a bare name produced Win32 error 123 there).
-      'MICS_PIPE_NAME': r'\\.\pipe\' + pipeName,
+      if (!stdio) 'MICS_PIPE_NAME': r'\\.\pipe\' + pipeName,
       'MICS_DATA_DIR': dataDir.path,
       'PROGRAMDATA': programData.path,
       'MICS_NO_SINGLETON': '1',
@@ -48,7 +54,7 @@ class EngineHost {
 
     final process = await Process.start(
       enginePath,
-      const ['service'],
+      stdio ? const ['serve'] : const ['service'],
       environment: environment,
       // The engine shells out (netsh, sc, powershell) through ToolCall, so it
       // needs the real PATH; every process-wide hook above still wins over the
@@ -58,8 +64,11 @@ class EngineHost {
       runInShell: false,
     );
 
-    final host = EngineHost._(process, pipeName, sandbox);
-    process.stdout.transform(utf8.decoder).listen(host._stdout.write);
+    final host = EngineHost._(
+        process, pipeName, sandbox, stdio ? StdioRpcClient(process) : null);
+    if (!stdio) {
+      process.stdout.transform(utf8.decoder).listen(host._stdout.write);
+    }
     process.stderr.transform(utf8.decoder).listen(host._stderr.write);
     return host;
   }

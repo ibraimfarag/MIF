@@ -94,7 +94,18 @@ class RpcReply {
   }
 }
 
-class PipeClient {
+/// The contract harness speaks to the engine over one of two transports:
+/// the named pipe on Windows (the shipped path) and stdio `serve` elsewhere
+/// (qa/support/stdio_client.dart), so the same 80-method registry runs on
+/// Linux and macOS runners too.
+abstract class RpcTransport {
+  Future<RpcReply> call(String method,
+      {Object? params, Duration timeout = const Duration(seconds: 30)});
+  Future<List<String>> drain({Duration wait});
+  void close();
+}
+
+class PipeClient implements RpcTransport {
   PipeClient._(this._handle);
 
   final int _handle;
@@ -133,6 +144,7 @@ class PipeClient {
   /// — measured as "the engine stopped reading the pipe" after a few chatty
   /// calls, with the process still alive. Yielding between polls keeps the drain
   /// alive and makes the client's deadline mean what it says.
+  @override
   Future<RpcReply> call(String method,
       {Object? params, Duration timeout = const Duration(seconds: 30)}) async {
     if (_closed) throw StateError('pipe already closed');
@@ -167,6 +179,7 @@ class PipeClient {
     }
   }
 
+  @override
   void close() {
     if (_closed) return;
     _closed = true;
@@ -179,6 +192,7 @@ class PipeClient {
   /// be skipped by the next `call` (its id does not match) and every later call
   /// would time out in turn. Draining turns that cascade into one honest
   /// failure plus the evidence that was stuck behind it.
+  @override
   Future<List<String>> drain(
       {Duration wait = const Duration(milliseconds: 300)}) async {
     final lines = <String>[];

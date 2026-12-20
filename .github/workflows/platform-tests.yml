@@ -91,6 +91,17 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy
 
+      - name: Cache cargo registry and target
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-
+
       - name: Flutter analyze and tests
         shell: pwsh
         run: |
@@ -106,9 +117,9 @@ jobs:
         shell: pwsh
         run: |
           Push-Location engine
-          cargo test --release --locked *>&1 | Tee-Object ../build/test-logs/engine-test.txt
+          cargo test --locked *>&1 | Tee-Object ../build/test-logs/engine-test.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo clippy --release --locked -- -D warnings *>&1 | Tee-Object ../build/test-logs/engine-clippy.txt
+          cargo clippy --locked -- -D warnings *>&1 | Tee-Object ../build/test-logs/engine-clippy.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --release --locked *>&1 | Tee-Object ../build/test-logs/engine-build.txt
           exit $LASTEXITCODE
@@ -136,6 +147,36 @@ jobs:
           $output | Tee-Object build/test-logs/engine-smoke.txt
           if ($output -notmatch 'pong') { throw 'engine ping smoke did not return pong' }
 
+
+      - name: Engine contract (all 80 RPC methods)
+        shell: pwsh
+        run: |
+          dart run qa/contract.dart --engine engine/target/release/mics-engine.exe *>&1 | Tee-Object build/test-logs/qa-contract.txt
+          $code = $LASTEXITCODE
+          if (Test-Path build/qa-contract.json) { Copy-Item build/qa-contract.json build/test-logs/ }
+          exit $code
+
+      - name: Visual gate (every screen, light and dark)
+        shell: pwsh
+        run: |
+          flutter test --no-pub qa/ui/visual_gate_test.dart *>&1 | Tee-Object build/test-logs/visual-gate.txt
+          exit $LASTEXITCODE
+
+      - name: Helper and firewall probes (isolated runner)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-helper.ps1 -EnginePath engine/target/release/mics-engine.exe *>&1 | Tee-Object build/test-logs/verify-helper.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-firewall.ps1 -EngineExe engine/target/release/mics-engine.exe *>&1 | Tee-Object build/test-logs/verify-firewall.txt
+          exit $LASTEXITCODE
+
+      - name: Real app screenshot on this OS
+        shell: pwsh
+        run: |
+          Copy-Item engine/target/release/mics-engine.exe "build/windows/${{ matrix.arch }}/runner/Release/" -Force
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-screenshot-windows.ps1 -Exe "build/windows/${{ matrix.arch }}/runner/Release/mics_app.exe" -Out "build/screenshots/windows-${{ matrix.arch }}-app.png" *>&1 | Tee-Object build/test-logs/screenshot.txt
+          exit $LASTEXITCODE
+
       - name: Job summary
         if: always()
         shell: pwsh
@@ -153,8 +194,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: platform-test-logs-windows-${{ matrix.arch }}
-          path: build/test-logs/
+          name: platform-test-windows-${{ matrix.arch }}
+          path: |
+            build/test-logs/
+            build/visual/
+            build/screenshots/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -187,7 +231,7 @@ jobs:
             clang cmake ninja-build pkg-config libssl-dev \
             libgtk-3-dev liblzma-dev libstdc++-12-dev \
             libayatana-appindicator3-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev file
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev file xvfb scrot imagemagick fonts-noto-core
 
       - name: Setup Flutter (Linux x64)
         if: matrix.arch == 'x64'
@@ -216,6 +260,17 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy
 
+      - name: Cache cargo registry and target
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-
+
       - name: Flutter analyze and tests
         shell: bash
         run: |
@@ -230,8 +285,8 @@ jobs:
         run: |
           set -euo pipefail
           cd engine
-          cargo test --release --locked 2>&1 | tee ../build/test-logs/engine-test.txt
-          cargo clippy --release --locked -- -D warnings 2>&1 | tee ../build/test-logs/engine-clippy.txt
+          cargo test --locked 2>&1 | tee ../build/test-logs/engine-test.txt
+          cargo clippy --locked -- -D warnings 2>&1 | tee ../build/test-logs/engine-clippy.txt
           cargo build --release --locked 2>&1 | tee ../build/test-logs/engine-build.txt
 
       - name: Flutter Linux release build
@@ -257,6 +312,34 @@ jobs:
           cat build/test-logs/engine-smoke.txt
           grep -q 'pong' build/test-logs/engine-smoke.txt
 
+
+      - name: Engine contract (all 80 RPC methods, stdio)
+        shell: bash
+        run: |
+          set -o pipefail
+          dart run qa/contract.dart --engine engine/target/release/mics-engine 2>&1 | tee build/test-logs/qa-contract.txt
+          cp build/qa-contract.json build/test-logs/ 2>/dev/null || true
+
+      - name: Visual gate (every screen, light and dark)
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test --no-pub qa/ui/visual_gate_test.dart 2>&1 | tee build/test-logs/visual-gate.txt
+
+      - name: Package smoke (DEB and tar, engine bundled)
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/package-linux.sh --deb --tar --skip-build 2>&1 | tee build/test-logs/package-linux.txt
+          ls -la dist/ | tee -a build/test-logs/package-linux.txt
+
+      - name: Real app screenshot on this OS (Xvfb)
+        shell: bash
+        run: |
+          set -o pipefail
+          cp engine/target/release/mics-engine "build/linux/${{ matrix.bundle_arch }}/release/bundle/" || true
+          bash scripts/ci-screenshot-unix.sh "build/linux/${{ matrix.bundle_arch }}/release/bundle/mics_app" "build/screenshots/linux-${{ matrix.arch }}-app.png" 2>&1 | tee build/test-logs/screenshot.txt
+
       - name: Job summary
         if: always()
         shell: bash
@@ -274,8 +357,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: platform-test-logs-linux-${{ matrix.arch }}
-          path: build/test-logs/
+          name: platform-test-linux-${{ matrix.arch }}
+          path: |
+            build/test-logs/
+            build/visual/
+            build/screenshots/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -315,6 +401,17 @@ jobs:
           components: clippy
           targets: ${{ matrix.engine_target }}
 
+      - name: Cache cargo registry and target
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-
+
       - name: Flutter analyze and tests
         shell: bash
         run: |
@@ -329,8 +426,8 @@ jobs:
         run: |
           set -euo pipefail
           cd engine
-          cargo test --release --locked 2>&1 | tee ../build/test-logs/engine-test.txt
-          cargo clippy --release --locked -- -D warnings 2>&1 | tee ../build/test-logs/engine-clippy.txt
+          cargo test --locked 2>&1 | tee ../build/test-logs/engine-test.txt
+          cargo clippy --locked -- -D warnings 2>&1 | tee ../build/test-logs/engine-clippy.txt
           cargo build --release --locked --target '${{ matrix.engine_target }}' \
             2>&1 | tee ../build/test-logs/engine-build.txt
 
@@ -367,6 +464,33 @@ jobs:
           cat build/test-logs/engine-smoke.txt
           grep -q 'pong' build/test-logs/engine-smoke.txt
 
+
+      - name: Engine contract (all 80 RPC methods, stdio)
+        shell: bash
+        run: |
+          set -o pipefail
+          dart run qa/contract.dart --engine "engine/target/${{ matrix.engine_target }}/release/mics-engine" 2>&1 | tee build/test-logs/qa-contract.txt
+          cp build/qa-contract.json build/test-logs/ 2>/dev/null || true
+
+      - name: Visual gate (every screen, light and dark)
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test --no-pub qa/ui/visual_gate_test.dart 2>&1 | tee build/test-logs/visual-gate.txt
+
+      - name: Package smoke (DMG, ad-hoc signed)
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/package-macos.sh --dmg --arch ${{ matrix.arch }} 2>&1 | tee build/test-logs/package-macos.txt
+          ls -la dist/ | tee -a build/test-logs/package-macos.txt
+
+      - name: Real app screenshot on this OS
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/ci-screenshot-unix.sh "build/macos/Build/Products/Release/MICS.app/Contents/MacOS/MICS" "build/screenshots/macos-${{ matrix.arch }}-app.png" 2>&1 | tee build/test-logs/screenshot.txt
+
       - name: Job summary
         if: always()
         shell: bash
@@ -385,8 +509,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: platform-test-logs-macos-${{ matrix.arch }}
-          path: build/test-logs/
+          name: platform-test-macos-${{ matrix.arch }}
+          path: |
+            build/test-logs/
+            build/visual/
+            build/screenshots/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -407,6 +534,17 @@ jobs:
         with:
           toolchain: nightly
           components: rust-src
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-
 
       - name: Build Legacy engine and UI (no installer or release package)
         shell: pwsh
@@ -459,6 +597,16 @@ jobs:
             if (-not $engine.HasExited) { Stop-Process -Id $engine.Id -Force }
           }
 
+
+      # Honest label: this is the Legacy (Win7/8-target) UI running on the
+      # modern hosted Windows runner. GitHub has no Win7/8 runner and no
+      # legal Win7/8 image is available to CI; see docs/PLATFORM-TESTS.md.
+      - name: Legacy UI screenshot (on modern Windows, not Win7/8)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-screenshot-windows.ps1 -Exe "dist/MICS-legacy-${{ matrix.arch }}/MICS-Legacy.exe" -Out "build/screenshots/legacy-${{ matrix.arch }}-ui-on-modern-windows.png" *>&1 | Tee-Object build/test-logs/screenshot.txt
+          exit $LASTEXITCODE
+
       - name: Job summary
         if: always()
         shell: pwsh
@@ -477,8 +625,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: platform-test-logs-legacy-${{ matrix.arch }}
-          path: build/test-logs/
+          name: platform-test-legacy-${{ matrix.arch }}
+          path: |
+            build/test-logs/
+            build/visual/
+            build/screenshots/
           if-no-files-found: ignore
           retention-days: 14
 
