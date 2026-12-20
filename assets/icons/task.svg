@@ -3,11 +3,11 @@
   <defs>
     <style>
       .cls-1 {
-        fill: #00d527;
+        fill: #00d5d1;
       }
 
       .cls-2 {
-        fill: #1bac36;
+        fill: #1bacaa;
       }
 
       .cls-3, .cls-4 {
@@ -19,12 +19,12 @@
       }
 
       .cls-6 {
-        fill: #16942d;
+        fill: #169492;
         opacity: .35;
       }
 
       .cls-7 {
-        fill: #28e24a;
+        fill: #28e2df;
       }
 
       .cls-4, .cls-8 {
@@ -36,15 +36,15 @@
       }
 
       .cls-10 {
-        fill: #25c943;
+        fill: #25c9c6;
       }
 
       .cls-11 {
-        fill: #1dbc3a;
+        fill: #1dbcb9;
       }
 
       .cls-9 {
-        fill: #1b261d;
+        fill: #1b2626;
       }
     </style>
   </defs>
