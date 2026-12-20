@@ -155,7 +155,9 @@ Future<bool> _runEntry(RpcTransport pipe, Map<String, dynamic> entry,
     Directory sandbox, Directory empty) async {
   final method = entry['method'] as String;
   final params = entry['params'];
-  final expect = entry['expect'] as String?;
+  final expect = (!Platform.isWindows && entry['unixExpect'] != null)
+      ? entry['unixExpect'] as String
+      : entry['expect'] as String?;
   final timeout = _slowMethods.contains(method) ? _longTimeout : _defaultTimeout;
   var ok = true;
 
@@ -316,6 +318,8 @@ bool _shape(String expect, dynamic result) {
 dynamic _substitute(dynamic value, Directory sandbox, Directory empty) {
   if (value is String) {
     if (value == '@sandbox/empty') return empty.path;
+    // A real file on every platform (the Dart VM running this harness).
+    if (value == '@self') return Platform.resolvedExecutable;
     if (value.startsWith('@sandbox/')) {
       final name = value.substring('@sandbox/'.length);
       return '${sandbox.path}${Platform.pathSeparator}$name';

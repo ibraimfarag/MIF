@@ -87,7 +87,8 @@
       "class": "read",
       "params": null,
       "expect": "array",
-      "note": "Reads the firewall rules through the Windows Firewall API (D-028)."
+      "note": "Reads the firewall rules through the Windows Firewall API (D-028). On Linux/macOS without the privileged helper installed this is an honest error (unknown is not off), which the contract accepts via unixExpect.",
+      "unixExpect": "error"
     },
     {
       "method": "fw.rules.add",
@@ -114,7 +115,8 @@
       "class": "read",
       "params": null,
       "expect": "object",
-      "note": "Reads the outbound policy."
+      "note": "Reads the outbound policy. On Linux/macOS without the privileged helper installed this is an honest error (unknown is not off), which the contract accepts via unixExpect.",
+      "unixExpect": "error"
     },
     {
       "method": "fw.country.block",
@@ -496,14 +498,18 @@
     {
       "method": "file.inspect",
       "class": "read",
-      "params": {"path": "C:\\Windows\\System32\\kernel32.dll"},
+      "params": {
+        "path": "@self"
+      },
       "expect": "object",
       "note": "Hash, IOC-cache reputation, signer and properties for one path (Explorer submenu D-081). Local cache only; unknown is reported as unknown."
     },
     {
       "method": "file.shred",
       "class": "mutating",
-      "invalid": {"path": "C:\\Windows\\System32\\kernel32.dll"},
+      "invalid": {
+        "path": "C:\\Windows\\System32\\kernel32.dll"
+      },
       "note": "Overwrite-then-delete one regular file (D-081). System locations, folders, links and MICS own files are refused; the harness only runs the refusal."
     },
     {
