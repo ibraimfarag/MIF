@@ -31,16 +31,25 @@ fallen out of every list.
 
 ## Minutes
 
-Measured run 50669403682 (before contract/visual/screenshot steps):
-**39.6 min wall clock, 183.8 summed job-minutes** across 9 jobs
-(macOS Intel 39.4 and Windows x64 35.6 are the long poles; jobs run in
-parallel). The repo is public, so standard hosted runners are free; the
-summed figure is what would be billed on a private repo (macOS minutes
-bill at a multiplier there). Optimisations in place: cargo registry +
-`engine/target` cache per OS/arch, Flutter SDK cache, debug-profile
-tests/Clippy sharing artifacts (the release binary is still built and is
-what the contract and screenshot run), `fail-fast: false` so one platform
-never hides another's result.
+Measured runs:
+
+- 50669403682 (before contract/visual/screenshot steps): **39.6 min
+  wall, 183.8 summed job-minutes** across 9 jobs.
+- 50686017183 (full coverage, first green): **42.5 min wall, 152.1
+  summed job-minutes** (Windows x64 42.4 cold-cache long pole; Linux
+  x64/ARM64 8.8 each once the cargo cache hit). All 8 platform jobs +
+  summary green; real screenshots captured on Windows 11 ARM64,
+  Windows Server 2025 x64, macOS 15.8.3 Intel + Apple Silicon,
+  Ubuntu 24.04 x64 + ARM64, and the Legacy UI on modern Windows.
+
+The repo is public, so standard hosted runners are free; the summed
+figure is what would be billed on a private repo (macOS minutes bill at
+a multiplier there). Optimisations in place: cargo registry +
+`engine/target` cache per OS/arch (restore + always-save, so a failed
+job still seeds the next run), Flutter SDK cache, release-profile
+tests/Clippy sharing artifacts with the shipped binary the contract and
+screenshot run, `fail-fast: false` so one platform never hides another's
+result. Jobs run in parallel; wall clock is the slowest job.
 
 ## Explicitly not proven here (untestable on hosted runners)
 
