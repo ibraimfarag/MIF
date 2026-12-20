@@ -522,7 +522,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bash scripts/package-macos.sh --dmg --arch ${{ matrix.arch }} 2>&1 | tee build/test-logs/package-macos.txt
+          bash scripts/package-macos.sh --dmg --pkg --arch ${{ matrix.arch }} 2>&1 | tee build/test-logs/package-macos.txt
           ls -la dist/ | tee -a build/test-logs/package-macos.txt
 
       - name: Real app screenshot on this OS
@@ -531,6 +531,13 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/ci-screenshot-unix.sh "build/macos/Build/Products/Release/MICS.app/Contents/MacOS/MICS" "build/screenshots/macos-${{ matrix.arch }}-app.png" 2>&1 | tee build/test-logs/screenshot.txt
+
+      - name: Installer E2E (DMG + PKG install, launch, uninstall)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/ci-macos-installer-e2e.sh "${{ matrix.arch }}" "build/screenshots/macos-${{ matrix.arch }}-installed.png" 2>&1 | tee build/test-logs/installer-e2e.txt
 
       - name: Save cargo cache
         if: always()
