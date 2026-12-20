@@ -336,7 +336,11 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
               onOpenNotifications: _openNotifications,
             ),
             const SizedBox(width: 8),
-            _TrafficLight(color: _dotClose, glyph: _WindowGlyph.close, onTap: () => windowManager.close()),
+            // Green square: maximize / restore.
+            _TrafficLight(
+                color: _dotMaximize,
+                glyph: _WindowGlyph.maximize,
+                onTap: _toggleMaximize),
             const SizedBox(width: 2),
             // Yellow minus: minimize to the taskbar.
             _TrafficLight(
@@ -344,11 +348,8 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
                 glyph: _WindowGlyph.minus,
                 onTap: () => windowManager.minimize()),
             const SizedBox(width: 2),
-            // Green square: maximize / restore.
-            _TrafficLight(
-                color: _dotMaximize,
-                glyph: _WindowGlyph.maximize,
-                onTap: _toggleMaximize),
+            // Red X outermost: rightmost in English, leftmost in Arabic.
+            _TrafficLight(color: _dotClose, glyph: _WindowGlyph.close, onTap: () => windowManager.close()),
           ],
         ),
       ),
