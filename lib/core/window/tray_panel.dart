@@ -502,7 +502,11 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
             borderRadius: AppRadius.borderXxl,
           ),
           padding: const EdgeInsets.all(AppSpace.xxl),
-          child: Column(
+          // Scrollable: font metrics differ per OS, and a 32px overflow on
+          // Linux/macOS runners must not clip the panel's last rows.
+          child: SingleChildScrollView(
+            child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
@@ -659,7 +663,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                 onChanged: (v) =>
                     ref.read(settingsProvider.notifier).setCloseToTray(v),
               ),
-              const Spacer(),
+              AppSpace.gapXxl,
               Row(
                 children: [
                   Expanded(
@@ -700,6 +704,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                 ],
               ),
             ],
+            ),
           ),
         ),
       ),

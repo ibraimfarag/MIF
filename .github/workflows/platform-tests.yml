@@ -114,6 +114,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Engine tests, clippy, and release build
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           Push-Location engine
@@ -125,12 +126,14 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Flutter Windows release build
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           flutter build windows --release *>&1 | Tee-Object build/test-logs/flutter-build-windows.txt
           exit $LASTEXITCODE
 
       - name: Verify architecture and engine ping smoke
+        if: ${{ !cancelled() }}
         shell: pwsh
         env:
           MICS_NO_GUARD: "1"
@@ -149,6 +152,7 @@ jobs:
 
 
       - name: Engine contract (all 80 RPC methods)
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           dart run qa/contract.dart --engine engine/target/release/mics-engine.exe *>&1 | Tee-Object build/test-logs/qa-contract.txt
@@ -284,6 +288,7 @@ jobs:
           flutter test --no-pub 2>&1 | tee build/test-logs/flutter-test.txt
 
       - name: Engine tests, clippy, and release build
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -293,12 +298,14 @@ jobs:
           cargo build --release --locked 2>&1 | tee ../build/test-logs/engine-build.txt
 
       - name: Flutter Linux release build
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
           flutter build linux --release 2>&1 | tee build/test-logs/flutter-build-linux.txt
 
       - name: Verify architecture and engine ping smoke
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           MICS_NO_GUARD: "1"
@@ -317,6 +324,7 @@ jobs:
 
 
       - name: Engine contract (all 80 RPC methods, stdio)
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -o pipefail
@@ -428,6 +436,7 @@ jobs:
           flutter test --no-pub 2>&1 | tee build/test-logs/flutter-test.txt
 
       - name: Engine tests, clippy, and release build
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -438,12 +447,14 @@ jobs:
             2>&1 | tee ../build/test-logs/engine-build.txt
 
       - name: Flutter macOS release build
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
           flutter build macos --release 2>&1 | tee build/test-logs/flutter-build-macos.txt
 
       - name: Verify architecture and engine ping smoke
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           MICS_NO_GUARD: "1"
@@ -472,6 +483,7 @@ jobs:
 
 
       - name: Engine contract (all 80 RPC methods, stdio)
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -o pipefail
