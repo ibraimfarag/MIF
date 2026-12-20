@@ -184,7 +184,10 @@ mod tests {
     fn shred_refuses_system_and_relative_paths() {
         assert!(shred_refusal(Path::new(r"C:\Windows\System32\kernel32.dll")).is_some());
         assert!(shred_refusal(Path::new("relative.txt")).is_some());
+        #[cfg(windows)]
         assert!(shred_refusal(Path::new(r"C:\Users\me\Downloads\sample.exe")).is_none());
+        #[cfg(not(windows))]
+        assert!(shred_refusal(Path::new("/home/me/Downloads/sample.bin")).is_none());
     }
 
     #[test]
