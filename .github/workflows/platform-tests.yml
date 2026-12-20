@@ -92,7 +92,7 @@ jobs:
           components: clippy
 
       - name: Cache cargo registry and target
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -184,6 +184,16 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-screenshot-windows.ps1 -Exe "build/windows/${{ matrix.arch }}/runner/Release/mics_app.exe" -Out "build/screenshots/windows-${{ matrix.arch }}-app.png" *>&1 | Tee-Object build/test-logs/screenshot.txt
           exit $LASTEXITCODE
 
+      - name: Save cargo cache
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
+
       - name: Job summary
         if: always()
         shell: pwsh
@@ -268,7 +278,7 @@ jobs:
           components: clippy
 
       - name: Cache cargo registry and target
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -354,6 +364,16 @@ jobs:
           cp engine/target/release/mics-engine "build/linux/${{ matrix.bundle_arch }}/release/bundle/" || true
           bash scripts/ci-screenshot-unix.sh "build/linux/${{ matrix.bundle_arch }}/release/bundle/mics_app" "build/screenshots/linux-${{ matrix.arch }}-app.png" 2>&1 | tee build/test-logs/screenshot.txt
 
+      - name: Save cargo cache
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
+
       - name: Job summary
         if: always()
         shell: bash
@@ -416,7 +436,7 @@ jobs:
           targets: ${{ matrix.engine_target }}
 
       - name: Cache cargo registry and target
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -512,6 +532,16 @@ jobs:
           set -o pipefail
           bash scripts/ci-screenshot-unix.sh "build/macos/Build/Products/Release/MICS.app/Contents/MacOS/MICS" "build/screenshots/macos-${{ matrix.arch }}-app.png" 2>&1 | tee build/test-logs/screenshot.txt
 
+      - name: Save cargo cache
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
+
       - name: Job summary
         if: always()
         shell: bash
@@ -557,7 +587,7 @@ jobs:
           components: rust-src
 
       - name: Cache cargo registry and target
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -627,6 +657,16 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-screenshot-windows.ps1 -Exe "dist/MICS-legacy-${{ matrix.arch }}/MICS-Legacy.exe" -Out "build/screenshots/legacy-${{ matrix.arch }}-ui-on-modern-windows.png" *>&1 | Tee-Object build/test-logs/screenshot.txt
           exit $LASTEXITCODE
+
+      - name: Save cargo cache
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ env.RUST_VERSION }}-${{ hashFiles('engine/Cargo.lock') }}
 
       - name: Job summary
         if: always()
