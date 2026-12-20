@@ -857,6 +857,14 @@ fn parse_hwinfo_cpu_temp(bytes: &[u8]) -> Option<f32> {
         } else {
             String::new()
         };
+        let label_lower = label.to_ascii_lowercase();
+        if label_lower.contains("gpu")
+            || label_lower.contains("drive")
+            || label_lower.contains("ssd")
+            || label_lower.contains("hdd")
+        {
+            continue;
+        }
         if !is_cpu_temp_label(&label) && !is_cpu_temp_label(&parent) {
             continue;
         }
