@@ -565,6 +565,10 @@ Write-Host "assembling $staging ..."
 if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 Copy-Item (Join-Path $buildDir "*") $staging -Recurse -Force
+# A renamed-aside binary from an earlier session (mics-engine.old.exe) is not
+# part of this package: shipping it would put a second, stale engine in the
+# zip and fail the opsec baseline for a file nobody meant to publish.
+Get-ChildItem $staging -Filter "*.old.exe" -File | Remove-Item -Force
 Copy-Item $rulesSrc (Join-Path $staging "rules") -Recurse -Force
 # The one file that comes from cargo rather than from the Flutter build.
 Copy-Item $EnginePath (Join-Path $staging "mics-engine.exe") -Force

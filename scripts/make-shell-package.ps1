@@ -42,11 +42,20 @@ foreach ($tool in @(@{N="makeappx.exe";T=$makeappx},@{N="signtool.exe";T=$signto
 }
 
 if (-not $SkipBuild) {
+    # Same rustflags as the engine: Control Flow Guard plus the profile-path
+    # remap, or the DLL ships the build account in its panic paths and the
+    # portable opsec gate (scripts/verify-opsec.ps1) refuses the package.
+    . (Join-Path $PSScriptRoot "engine-rustflags.ps1")
+    $previousRustFlags = $env:CARGO_ENCODED_RUSTFLAGS
+    $env:CARGO_ENCODED_RUSTFLAGS = Get-EngineRustFlags -Repo $repo
     Push-Location (Join-Path $repo "shell")
     try {
         & cargo build --release
         if ($LASTEXITCODE -ne 0) { throw "cargo build (shell) failed ($LASTEXITCODE)" }
-    } finally { Pop-Location }
+    } finally {
+        Pop-Location
+        $env:CARGO_ENCODED_RUSTFLAGS = $previousRustFlags
+    }
 }
 $dllSource = Join-Path $repo "shell\target\release\mics_shell.dll"
 if (-not (Test-Path -LiteralPath $dllSource)) { throw "mics_shell.dll missing - run without -SkipBuild" }
