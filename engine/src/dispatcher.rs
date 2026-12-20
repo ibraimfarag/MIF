@@ -545,7 +545,17 @@ impl Dispatcher {
                     .and_then(|v| v.as_str())
                     .map(str::trim)
                     .filter(|p| !p.is_empty());
-                Some(json!({"delivered": crate::jobs::announce_activation(path)}))
+                // Explorer submenu action (D-081); unknown actions are
+                // dropped to a plain activation, never executed.
+                let action = req
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("action"))
+                    .and_then(|v| v.as_str())
+                    .filter(|a| {
+                        crate::explorer::ACTIONS.iter().any(|(_, id)| id == a)
+                    });
+                Some(json!({"delivered": crate::jobs::announce_activation_action(path, action)}))
             }
             "scan.schedule" => Some(json!(crate::scanner::schedule_status())),
             "scan.start" => {
@@ -567,9 +577,16 @@ impl Dispatcher {
                     .unwrap_or(false);
                 // Returns immediately: the scan itself runs as a durable job and
                 // reports through `progress` / `job_finished` notifications.
-                match crate::scanner::start_scan(
+                let deep = req
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("deep"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                match crate::scanner::start_scan_deep(
                     root.clone(),
                     quarantine,
+                    deep,
                     tokio::runtime::Handle::current(),
                 ) {
                     Ok(job_id) => Some(json!({
@@ -1067,6 +1084,26 @@ impl Dispatcher {
                     Err(e) => { error!("hardening.rollback: {e:#}"); return detailed_error(req, "hardening.rollback", e); }
                 }
             }
+            "file.inspect" => {
+                let path = req.params.as_ref()
+                    .and_then(|p| p.get("path"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                match crate::file_ops::inspect(path) {
+                    Ok(v) => Some(v),
+                    Err(e) => { error!("file.inspect: {e:#}"); return detailed_error(req, "file.inspect", e); }
+                }
+            }
+            "file.shred" => {
+                let path = req.params.as_ref()
+                    .and_then(|p| p.get("path"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                match crate::file_ops::shred(path) {
+                    Ok(v) => Some(v),
+                    Err(e) => { error!("file.shred: {e:#}"); return detailed_error(req, "file.shred", e); }
+                }
+            }
             "lab.status" => Some(crate::lab::status()),
             "lab.open" => {
                 let path = req.params.as_ref()
@@ -1262,21 +1299,35 @@ impl Dispatcher {
                         .unwrap_or_default()
                         .trim()
                         .to_string();
-                    let file_label = params
-                        .get("file_label")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_default()
-                        .to_string();
-                    let folder_label = params
-                        .get("folder_label")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_default()
-                        .to_string();
+                    // Labels from the app's pack; English fallback per
+                    // missing key so an older UI still registers a
+                    // complete submenu.
+                    let mut labels = crate::explorer::ExplorerLabels::english();
+                    let label = |key: &str, slot: &mut String| {
+                        if let Some(v) = params
+                            .get("labels")
+                            .and_then(|l| l.get(key))
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|v| !v.is_empty())
+                        {
+                            *slot = v.to_string();
+                        }
+                    };
+                    label("root", &mut labels.root);
+                    label("scan", &mut labels.scan);
+                    label("deep_scan", &mut labels.deep_scan);
+                    label("quarantine", &mut labels.quarantine);
+                    label("sandbox", &mut labels.sandbox);
+                    label("hash", &mut labels.hash);
+                    label("exclude", &mut labels.exclude);
+                    label("shred", &mut labels.shred);
+                    label("report", &mut labels.report);
+                    label("properties", &mut labels.properties);
                     crate::explorer::enable(
                         &crate::explorer::UserRegistry,
                         &app_path,
-                        &file_label,
-                        &folder_label,
+                        &labels,
                     )
                 } else {
                     crate::explorer::disable(&crate::explorer::UserRegistry)

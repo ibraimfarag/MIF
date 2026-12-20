@@ -106,7 +106,7 @@ $syntheticProvider = "HKCU:\Software\MICS-verify-helper"
 # a file (`*`), a folder (`Directory`), and the empty space inside one
 # (`Directory\Background`, whose %V is the folder itself). The `*` key really is
 # a literal asterisk, so every read of it has to be -LiteralPath.
-$verbClasses = @("*", "Directory", "Directory\Background")
+$verbClasses = @("*", "Directory", "Directory\Background", "Drive")
 function Get-VerbProvider([string]$class) { "HKCU:\Software\Classes\$class\shell\MICS" }
 
 $deskLnk = Join-Path $desktop "$appName.lnk"
@@ -275,13 +275,17 @@ try {
   foreach ($class in $verbClasses) {
     $provider = Get-VerbProvider $class
     $verb = Get-ItemProperty -LiteralPath $provider -ErrorAction SilentlyContinue
-    $command = Get-ItemProperty -LiteralPath "$provider\command" -ErrorAction SilentlyContinue
     $argument = if ($class -eq "Directory\Background") { "%V" } else { "%1" }
-    $expected = "`"$(Join-Path $install 'mics_app.exe')`" --scan `"$argument`""
-    Note "verb on '$class': [$($verb.'(default)')] -> [$($command.'(default)')]"
-    Check ($null -ne $verb -and $verb.'(default)' -eq "Scan with $appName") "the verb on '$class' is labelled 'Scan with $appName'"
-    Check ($null -ne $verb -and $verb.Icon -eq (Join-Path $install "mics_app.exe")) "the verb on '$class' carries the app's icon"
-    Check ($null -ne $command -and $command.'(default)' -eq $expected) "the verb on '$class' runs: $expected"
+    Note "submenu on '$class': MUIVerb=[$($verb.MUIVerb)] SubCommands=[$($verb.SubCommands)]"
+    Check ($null -ne $verb -and $verb.MUIVerb -eq "MICS") "the submenu on '$class' is labelled 'MICS'"
+    Check ($null -ne $verb -and $verb.Icon -eq (Join-Path $install "mics_app.exe")) "the submenu on '$class' carries the app's icon"
+    Check ($null -ne $verb -and $verb.PSObject.Properties.Name -contains "SubCommands") "the submenu on '$class' is a cascading menu"
+    foreach ($sub in @("01-scan","02-deep-scan","03-quarantine","04-sandbox","05-hash","06-exclude","07-shred","08-report","09-properties")) {
+      $action = $sub.Substring(3)
+      $command = Get-ItemProperty -LiteralPath "$provider\shell\$sub\command" -ErrorAction SilentlyContinue
+      $expected = "`"$(Join-Path $install 'mics_app.exe')`" --explorer-action $action --path `"$argument`""
+      Check ($null -ne $command -and $command.'(default)' -eq $expected) "the '$sub' action on '$class' runs: $expected"
+    }
   }
 
   # The Shell's own start-menu index, which is cached and refreshes a few seconds

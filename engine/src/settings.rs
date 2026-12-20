@@ -91,6 +91,11 @@ pub struct Settings {
     pub scan_target: String,
     /// Extra canary paths; empty = engine defaults.
     pub canary_paths: Vec<String>,
+    /// Paths the scanner skips (files or folders, from the Explorer
+    /// submenu's Exclude action or Settings). Absolute paths only;
+    /// a scan rooted exactly at an excluded path still scans it —
+    /// exclusion means "do not wander into this", not "refuse me".
+    pub scan_exclusions: Vec<String>,
     /// The Explorer right-click entry ("Scan this file/folder with MI CS").
     ///
     /// **Off by default** (D-054): the installer writes the entry for an
@@ -151,6 +156,7 @@ impl Default for Settings {
             scan_interval_hours: 0,
             scan_target: String::new(),
             canary_paths: Vec::new(),
+            scan_exclusions: Vec::new(),
             explorer_menu: false,
             hero_style: "islands".into(),
             perf_enabled: true,
@@ -284,6 +290,29 @@ impl Settings {
                         }
                     }
                     self.canary_paths = paths;
+                }
+                "scan_exclusions" => {
+                    let arr = value
+                        .as_array()
+                        .with_context(|| format!("{key} must be an array of strings"))?;
+                    let mut paths: Vec<String> = Vec::with_capacity(arr.len());
+                    for p in arr {
+                        let v = p
+                            .as_str()
+                            .with_context(|| format!("{key} entries must be strings"))?
+                            .trim()
+                            .to_string();
+                        if v.is_empty() {
+                            continue;
+                        }
+                        if !std::path::Path::new(&v).is_absolute() {
+                            bail!("scan_exclusions entries must be absolute paths: {v}");
+                        }
+                        if !paths.iter().any(|x| x.eq_ignore_ascii_case(&v)) {
+                            paths.push(v);
+                        }
+                    }
+                    self.scan_exclusions = paths;
                 }
                 "explorer_menu" => self.explorer_menu = boolean(value, key)?,
                 "hero_style" => {

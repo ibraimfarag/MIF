@@ -64,7 +64,41 @@ SetCompressor /SOLID lzma
 ; path, handed to the window that is already open, or opened in a new one.
 !define SCAN_KEY "Software\Classes"
 !define SCAN_VERB "MICS"
-!define SCAN_LABEL "Scan with ${APP_NAME}"
+!define SCAN_LABEL "${APP_NAME}"
+
+; Explorer submenu writer (D-081), one insert per class in the install section.
+  !macro MICS_EXPLORER_MENU CLASS PLACEHOLDER
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}" "MUIVerb" "${SCAN_LABEL}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}" "SubCommands" ""
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\01-scan" "MUIVerb" "Scan with ${APP_NAME}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\01-scan" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\01-scan\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action scan --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\02-deep-scan" "MUIVerb" "Deep scan with ${APP_NAME}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\02-deep-scan" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\02-deep-scan\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action deep-scan --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\03-quarantine" "MUIVerb" "Quarantine with ${APP_NAME}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\03-quarantine" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\03-quarantine\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action quarantine --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\04-sandbox" "MUIVerb" "Test in Developer Lab (Sandbox)"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\04-sandbox" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\04-sandbox\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action sandbox --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\05-hash" "MUIVerb" "Hash & reputation"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\05-hash" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\05-hash\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action hash --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\06-exclude" "MUIVerb" "Exclude from ${APP_NAME} scans"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\06-exclude" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\06-exclude\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action exclude --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\07-shred" "MUIVerb" "Shred securely with ${APP_NAME}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\07-shred" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\07-shred\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action shred --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\08-report" "MUIVerb" "${APP_NAME} report"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\08-report" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\08-report\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action report --path "${PLACEHOLDER}"'
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\09-properties" "MUIVerb" "${APP_NAME} properties"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\09-properties" "Icon" "$INSTDIR\${APP_EXE}"
+    WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}\shell\09-properties\command" "" '"$INSTDIR\${APP_EXE}" --explorer-action properties --path "${PLACEHOLDER}"'
+  !macroend
 
 ; The privileged helper the app installs (engine\src\privileged\ops.rs,
 ; SERVICE_NAME). This installer never creates it - it only asks whose it is before
@@ -392,21 +426,17 @@ Section "MICS" SecMain
   WriteRegStr HKCU "${AUMID_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "${AUMID_KEY}" "IconUri" "$INSTDIR\${APP_EXE}"
 
-  ; "Scan with MICS" in Explorer's context menu (D-041). Three verbs, because
-  ; Windows splits the menu by what was clicked: `*` is a file, `Directory` is a
-  ; folder, and `Directory\Background` is the empty space inside one (where
-  ; Explorer substitutes %V, the folder, for the %1 a selection gives). The
-  ; label is the same text Explorer shows and the icon is the app's own; the
-  ; command is the `--scan` entry point, quoted so a path with spaces survives.
-  WriteRegStr HKCU "${SCAN_KEY}\*\shell\${SCAN_VERB}" "" "${SCAN_LABEL}"
-  WriteRegStr HKCU "${SCAN_KEY}\*\shell\${SCAN_VERB}" "Icon" "$INSTDIR\${APP_EXE}"
-  WriteRegStr HKCU "${SCAN_KEY}\*\shell\${SCAN_VERB}\command" "" '"$INSTDIR\${APP_EXE}" --scan "%1"'
-  WriteRegStr HKCU "${SCAN_KEY}\Directory\shell\${SCAN_VERB}" "" "${SCAN_LABEL}"
-  WriteRegStr HKCU "${SCAN_KEY}\Directory\shell\${SCAN_VERB}" "Icon" "$INSTDIR\${APP_EXE}"
-  WriteRegStr HKCU "${SCAN_KEY}\Directory\shell\${SCAN_VERB}\command" "" '"$INSTDIR\${APP_EXE}" --scan "%1"'
-  WriteRegStr HKCU "${SCAN_KEY}\Directory\Background\shell\${SCAN_VERB}" "" "${SCAN_LABEL}"
-  WriteRegStr HKCU "${SCAN_KEY}\Directory\Background\shell\${SCAN_VERB}" "Icon" "$INSTDIR\${APP_EXE}"
-  WriteRegStr HKCU "${SCAN_KEY}\Directory\Background\shell\${SCAN_VERB}\command" "" '"$INSTDIR\${APP_EXE}" --scan "%V"'
+  ; The MICS submenu in Explorer's context menu (D-041, D-081): files,
+  ; folders, folder background (%V) and drives. Root verb carries
+  ; MUIVerb + Icon + empty SubCommands; each numbered subkey is one
+  ; action, in display order. Per-user HKCU (the invoking user's hive,
+  ; even from the elevated installer), so no extra prompt and nothing
+  ; machine-wide; the app's Settings switch rewrites the same keys in
+  ; the app's language.
+  !insertmacro MICS_EXPLORER_MENU "*" "%1"
+  !insertmacro MICS_EXPLORER_MENU "Directory" "%1"
+  !insertmacro MICS_EXPLORER_MENU "Directory\Background" "%V"
+  !insertmacro MICS_EXPLORER_MENU "Drive" "%1"
 
   !ifdef TESTUSER
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME} ${VERSION}"
@@ -542,6 +572,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "${SCAN_KEY}\*\shell\${SCAN_VERB}"
   DeleteRegKey HKCU "${SCAN_KEY}\Directory\shell\${SCAN_VERB}"
   DeleteRegKey HKCU "${SCAN_KEY}\Directory\Background\shell\${SCAN_VERB}"
+  DeleteRegKey HKCU "${SCAN_KEY}\Drive\shell\${SCAN_VERB}"
   DeleteRegKey HKCU "${UNINST_KEY}"
   !ifndef TESTUSER
     DeleteRegKey HKLM "${UNINST_KEY}"

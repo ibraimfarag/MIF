@@ -158,6 +158,7 @@ class ScannerState {
 class ScannerNotifier extends Notifier<ScannerState> {
   final List<String> _queue = <String>[];
   bool _quarantine = true;
+  bool _deep = false;
   bool _opened = false;
 
   ScannerState _carry({
@@ -355,7 +356,8 @@ class ScannerNotifier extends Notifier<ScannerState> {
   /// partitions, quick folders, or a custom file/folder list). The engine
   /// scans one root per job, so targets run sequentially and each finished
   /// report joins the current run; the previous scan stays untouched.
-  Future<void> scanTargets(List<String> paths, bool quarantine) async {
+  Future<void> scanTargets(List<String> paths, bool quarantine,
+      {bool deep = false}) async {
     final targets = paths
         .map((p) => p.trim())
         .where((p) => p.isNotEmpty)
@@ -363,6 +365,7 @@ class ScannerNotifier extends Notifier<ScannerState> {
         .toList();
     if (targets.isEmpty || state.scanning) return;
     _quarantine = quarantine;
+    _deep = deep;
     _queue
       ..clear()
       ..addAll(targets.skip(1));
@@ -399,6 +402,7 @@ class ScannerNotifier extends Notifier<ScannerState> {
       final res = await ref.read(engineIpcProvider).request('scan.start', {
         'path': path,
         'quarantine': _quarantine,
+        'deep': _deep,
       });
       state = _carry(
         jobId: (res as Map)['job_id'] as String?,
@@ -625,6 +629,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
   final _customController = TextEditingController();
   String? _customError;
   bool _previousOpen = false;
+  bool _deep = false;
   late final List<String> _drives = _detectDrives();
 
   static List<String> _detectDrives() {
@@ -864,7 +869,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
                   ? null
                   : () => ref
                       .read(scannerProvider.notifier)
-                      .scanTargets(targets, widget.quarantine),
+                      .scanTargets(targets, widget.quarantine, deep: _deep),
             ),
             if (st.scanning) ...<Widget>[
               AppSpace.gapHMd,
@@ -880,6 +885,14 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
                 labelKey: 'scanner.autoQuarantine',
                 value: widget.quarantine,
                 onChanged: (v) => widget.onQuarantineChanged(v),
+              ),
+            ),
+            AppSpace.gapHMd,
+            Expanded(
+              child: AppSwitchRow(
+                labelKey: 'scanner.deepScan',
+                value: _deep,
+                onChanged: (v) => setState(() => _deep = v),
               ),
             ),
           ],

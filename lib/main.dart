@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/audio/sound_service.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
+import 'package:mics_app/core/ipc/explorer_actions.dart';
 import 'package:mics_app/core/ipc/handoff.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/core/notify/alert_card_tile.dart';
@@ -46,22 +47,29 @@ void main(List<String> args) {
   // `--scan "<path>"` (D-041); a plain second launch carries nothing and only
   // comes forward.
   final scanPath = AppHandoff.scanPathFrom(args);
+  final explorerAction = AppHandoff.explorerActionFrom(args);
   // window_manager must be initialized before runApp for TitleBarStyle.hidden
   // to take effect on the first frame.
   windowManager.ensureInitialized().then((_) {
     runApp(ProviderScope(
         child: Bootstrap(
-            scanPath: scanPath, startHidden: args.contains('--tray'))));
+            scanPath: scanPath,
+            explorerAction: explorerAction,
+            startHidden: args.contains('--tray'))));
   });
 }
 
 /// Boots the window (hidden title bar, rounded corners, sizing), then swaps
 /// in the real app once settings + i18n are warm.
 class Bootstrap extends ConsumerStatefulWidget {
-  const Bootstrap({super.key, this.scanPath, this.startHidden = false});
+  const Bootstrap(
+      {super.key, this.scanPath, this.explorerAction, this.startHidden = false});
 
   /// The path this launch was started to scan (`--scan`), or null.
   final String? scanPath;
+
+  /// Explorer submenu action + path (D-081), or null.
+  final (String, String)? explorerAction;
 
   /// Autostart (`--tray`): come up in the tray without showing the
   /// window. The tray panel / a later launch raises it.
@@ -380,7 +388,11 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     // listening for later launches.
     handoff.listen();
     final scanPath = widget.scanPath;
-    final delivered = await handoff.announce(path: scanPath);
+    final explorer = widget.explorerAction;
+    final delivered = await handoff.announce(
+      path: explorer?.$2 ?? scanPath,
+      action: explorer?.$1,
+    );
     if (!mounted) return false;
     if (delivered) {
       // Another window has it: leave without touching the engine (a second
@@ -390,13 +402,17 @@ class _BootstrapState extends ConsumerState<Bootstrap>
       await ref.read(trayPanelProvider.notifier).endHandedOver();
       return false;
     }
-    if (scanPath != null) _onActivate(scanPath);
+    if (explorer != null) {
+      _onActivate(explorer.$2, explorer.$1);
+    } else if (scanPath != null) {
+      _onActivate(scanPath);
+    }
     return true;
   }
 
   /// Raises this window for a handover, and shows + starts the scan when the
   /// handover carried a path.
-  void _onActivate(String? path) {
+  void _onActivate(String? path, [String? action]) {
     if (!mounted) return;
     unawaited(windowManager.show());
     unawaited(windowManager.focus());
@@ -404,6 +420,10 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     // Absolute, so the path means what the caller typed: the engine resolves a
     // relative one against its own directory, which is not the user's.
     final absolute = File(path).absolute.path;
+    if (action != null && explorerActions.contains(action)) {
+      ref.read(explorerActionsProvider.notifier).enqueue(action, absolute);
+      return;
+    }
     ref.read(handedScanProvider.notifier).handOver(absolute);
     appRouter.go('/scanner');
   }

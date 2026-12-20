@@ -1990,8 +1990,7 @@ mod tests {
         crate::explorer::enable(
             &registry,
             EXPLORER_EXE,
-            "Scan this file with MI CS",
-            "Scan this folder with MI CS",
+            &crate::explorer::ExplorerLabels::english(),
         )
         .unwrap();
         registry
@@ -2004,15 +2003,21 @@ mod tests {
         let registry = enabled_registry();
         assert_eq!(
             registry.values.borrow().len(),
-            9,
-            "three classes x (label, Icon, command)"
+            4 * (3 + 9 * 3),
+            "four classes x (root MUIVerb/Icon/SubCommands + 9 actions x 3)"
         );
 
+        // Every written key sits under one of the verb roots disable removes.
         let written: HashSet<String> = registry
             .values
             .borrow()
             .keys()
-            .map(|(key, _)| key.split(r"\command").next().unwrap().to_string())
+            .map(|(key, _)| {
+                crate::explorer::verb_keys()
+                    .into_iter()
+                    .find(|root| key == root || key.starts_with(&format!(r"{root}\")))
+                    .unwrap_or_else(|| panic!("{key} is outside every verb root"))
+            })
             .collect();
         let keys: HashSet<String> = crate::explorer::verb_keys().into_iter().collect();
         assert_eq!(written, keys, "register and unregister must agree");
@@ -2032,28 +2037,41 @@ mod tests {
     fn the_explorer_command_is_a_quoted_scan_with_explorers_own_placeholder() {
         let registry = enabled_registry();
         let values = registry.values.borrow();
-        let command = |class: &str| {
+        let command = |class: &str, sub: &str| {
             values
                 .get(&(
-                    format!(r"Software\Classes\{class}\shell\MICS\command"),
+                    format!(r"Software\Classes\{class}\shell\MICS\shell\{sub}\command"),
                     String::new(),
                 ))
                 .cloned()
                 .unwrap_or_default()
         };
         assert_eq!(
-            command("*"),
-            r#""C:\Program Files\MI CS\mics_app.exe" --scan "%1""#
+            command("*", "01-scan"),
+            r#""C:\Program Files\MI CS\mics_app.exe" --explorer-action scan --path "%1""#
         );
         assert_eq!(
-            command(r"Directory"),
-            r#""C:\Program Files\MI CS\mics_app.exe" --scan "%1""#
+            command(r"Directory", "02-deep-scan"),
+            r#""C:\Program Files\MI CS\mics_app.exe" --explorer-action deep-scan --path "%1""#
         );
         assert_eq!(
-            command(r"Directory\Background"),
-            r#""C:\Program Files\MI CS\mics_app.exe" --scan "%V""#,
+            command(r"Drive", "09-properties"),
+            r#""C:\Program Files\MI CS\mics_app.exe" --explorer-action properties --path "%1""#
+        );
+        assert_eq!(
+            command(r"Directory\Background", "01-scan"),
+            r#""C:\Program Files\MI CS\mics_app.exe" --explorer-action scan --path "%V""#,
             "the folder's empty space is %V, not %1"
         );
+        // The cascading shape: root carries MUIVerb + empty SubCommands.
+        let root = |name: &str| {
+            values
+                .get(&(r"Software\Classes\*\shell\MICS".to_string(), name.to_string()))
+                .cloned()
+                .unwrap_or_default()
+        };
+        assert_eq!(root("MUIVerb"), "MICS");
+        assert_eq!(root("SubCommands"), "");
     }
 
     /// The menu text is the app's, not the engine's: whatever the pack says is
@@ -2061,26 +2079,22 @@ mod tests {
     #[test]
     fn the_explorer_label_is_the_callers_own_text() {
         let registry = FakeRegistry::default();
-        crate::explorer::enable(
-            &registry,
-            EXPLORER_EXE,
-            "فحص هذا الملف باستخدام MI CS",
-            "فحص هذا المجلد باستخدام MI CS",
-        )
-        .unwrap();
+        let mut labels = crate::explorer::ExplorerLabels::english();
+        labels.scan = "فحص باستخدام MICS".into();
+        crate::explorer::enable(&registry, EXPLORER_EXE, &labels).unwrap();
         let values = registry.values.borrow();
         let label = |class: &str| {
             values
                 .get(&(
-                    format!(r"Software\Classes\{class}\shell\MICS"),
-                    String::new(),
+                    format!(r"Software\Classes\{class}\shell\MICS\shell\01-scan"),
+                    "MUIVerb".to_string(),
                 ))
                 .cloned()
                 .unwrap_or_default()
         };
-        assert_eq!(label("*"), "فحص هذا الملف باستخدام MI CS");
-        assert_eq!(label(r"Directory"), "فحص هذا المجلد باستخدام MI CS");
-        assert_eq!(label(r"Directory\Background"), "فحص هذا المجلد باستخدام MI CS");
+        assert_eq!(label("*"), "فحص باستخدام MICS");
+        assert_eq!(label(r"Directory"), "فحص باستخدام MICS");
+        assert_eq!(label(r"Drive"), "فحص باستخدام MICS");
     }
 
     /// The status check reads back the same command line the writer produced, so
@@ -2113,12 +2127,19 @@ for bad in [
             r"C:\MI CS\mics_app.exe\",
         ] {
             assert!(
-                crate::explorer::enable(&registry, bad, "Scan", "Scan").is_err(),
+                crate::explorer::enable(
+                    &registry,
+                    bad,
+                    &crate::explorer::ExplorerLabels::english()
+                )
+                .is_err(),
                 "{bad} must be refused"
             );
         }
+        let mut blank = crate::explorer::ExplorerLabels::english();
+        blank.shred = "  ".into();
         assert!(
-            crate::explorer::enable(&registry, EXPLORER_EXE, "  ", "Scan").is_err(),
+            crate::explorer::enable(&registry, EXPLORER_EXE, &blank).is_err(),
             "a blank label would be an empty menu line"
         );
         assert!(

@@ -44,6 +44,17 @@ void main() {
       expect(AppHandoff.scanPathFrom(['--scan=']), isNull);
     });
 
+    test('parses an Explorer submenu action with its path', () {
+      expect(
+        AppHandoff.explorerActionFrom(
+            ['--explorer-action', 'deep-scan', '--path', r'D:\a b\x.zip']),
+        ('deep-scan', r'D:\a b\x.zip'),
+      );
+      expect(AppHandoff.explorerActionFrom(['--explorer-action', 'scan']),
+          isNull);
+      expect(AppHandoff.explorerActionFrom([]), isNull);
+    });
+
     test('ignores what comes after the path', () {
       expect(
         AppHandoff.scanPathFrom([r'--scan', r'C:\tmp\a.txt', '--verbose']),
@@ -56,7 +67,7 @@ void main() {
     test('nobody: it is the window, and nothing was handed over', () async {
       final engine = FakeEngine();
       final seen = <String?>[];
-      final handoff = AppHandoff(ipc: engine, onActivate: seen.add);
+      final handoff = AppHandoff(ipc: engine, onActivate: (path, [action]) => seen.add(path));
 
       expect(await handoff.announce(path: r'C:\tmp\a.txt'), isFalse);
       expect(engine.lastParams('app.activate'), {'path': r'C:\tmp\a.txt'});
@@ -66,7 +77,7 @@ void main() {
     test('the question carries no path for a plain launch', () async {
       final engine = FakeEngine();
       final handoff =
-          AppHandoff(ipc: engine, onActivate: (String? _) {});
+          AppHandoff(ipc: engine, onActivate: (String? _, [String? ignored]) {});
       await handoff.announce();
       expect(engine.lastParams('app.activate'), isEmpty);
     });
@@ -78,7 +89,7 @@ void main() {
       // answers "I am the window" — the other way round would mean no window
       // at all and no way to ask for one.
       final seen = <String?>[];
-      final handoff = AppHandoff(ipc: _SilentEngine(), onActivate: seen.add);
+      final handoff = AppHandoff(ipc: _SilentEngine(), onActivate: (path, [action]) => seen.add(path));
 
       expect(await handoff.announce(path: r'C:\tmp\a.txt'), isFalse);
       expect(seen, isEmpty, reason: 'the caller acts on its own answer');
@@ -90,7 +101,7 @@ void main() {
         'app.activate': {'delivered': true},
       });
       final seen = <String?>[];
-      final handoff = AppHandoff(ipc: engine, onActivate: seen.add);
+      final handoff = AppHandoff(ipc: engine, onActivate: (path, [action]) => seen.add(path));
       handoff.listen();
 
       expect(await handoff.announce(path: r'C:\tmp\a.txt'), isTrue);
@@ -109,7 +120,7 @@ void main() {
     test('acts on an activation that carries a path', () async {
       final engine = FakeEngine();
       final seen = <String?>[];
-      final handoff = AppHandoff(ipc: engine, onActivate: seen.add);
+      final handoff = AppHandoff(ipc: engine, onActivate: (path, [action]) => seen.add(path));
       handoff.listen();
 
       engine.emitEvent({
@@ -123,7 +134,7 @@ void main() {
     test('comes forward without scanning when there is no path', () async {
       final engine = FakeEngine();
       final seen = <String?>[];
-      final handoff = AppHandoff(ipc: engine, onActivate: seen.add);
+      final handoff = AppHandoff(ipc: engine, onActivate: (path, [action]) => seen.add(path));
       handoff.listen();
 
       engine.emitEvent({'type': 'activate', 'data': {'path': null}});
@@ -147,7 +158,7 @@ void main() {
 
     expect(engine.lastParams('scan.start'), {
       'path': r'C:\Users\me\Downloads\report.pdf',
-      'quarantine': true,
+      'quarantine': true, 'deep': false,
     });
     expect(find.text(r'C:\Users\me\Downloads\report.pdf'), findsWidgets);
   });
@@ -171,7 +182,7 @@ void main() {
 
     expect(engine.lastParams('scan.start'), {
       'path': r'C:\tmp\a.pdf',
-      'quarantine': true,
+      'quarantine': true, 'deep': false,
     });
   });
 }

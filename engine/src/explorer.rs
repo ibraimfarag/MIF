@@ -1,30 +1,31 @@
-//! The Explorer right-click entry ("Scan this file/folder with MI CS").
+//! The Explorer right-click submenu ("MICS" -> scan, deep scan, ...).
 //!
-//! This is the *opt-in* copy of the verb (D-054). The installer still writes the
-//! same three keys for the user who installed MI CS; a portable copy registers
-//! nothing until the user turns the entry on in Settings, because a portable app
-//! that writes registry keys the moment it first runs is exactly the behaviour
-//! people install portable apps to avoid.
+//! This is the *opt-in* copy of the menu (D-054, submenu D-081). The
+//! installer writes the same keys for the user who installed MICS; a
+//! portable copy registers nothing until the user turns the entry on in
+//! Settings, because a portable app that writes registry keys the moment
+//! it first runs is exactly the behaviour people install portable apps
+//! to avoid.
 //!
-//! The whole registration is per-user (`HKEY_CURRENT_USER`), so it needs no
-//! elevation and leaves nothing machine-wide behind:
+//! The whole registration is per-user (`HKEY_CURRENT_USER`), so it needs
+//! no elevation and leaves nothing machine-wide behind — an admin
+//! install still writes the invoking user's hive, which is the scope
+//! Explorer reads for that user:
 //!
 //! ```text
-//! HKCU\Software\Classes\*\shell\MICS                    (default) = file label
-//! HKCU\Software\Classes\*\shell\MICS\command            (default) = "<exe>" --scan "%1"
-//! HKCU\Software\Classes\Directory\shell\MICS            (default) = folder label
-//! HKCU\Software\Classes\Directory\shell\MICS\command    (default) = "<exe>" --scan "%1"
-//! HKCU\Software\Classes\Directory\Background\shell\MICS (default) = folder label
-//! HKCU\Software\Classes\Directory\Background\shell\MICS\command (default) = "<exe>" --scan "%V"
+//! HKCU\Software\Classes\<class>\shell\MICS                 MUIVerb=MICS, Icon, SubCommands=""
+//! HKCU\Software\Classes\<class>\shell\MICS\shell\01-scan  MUIVerb=<label>
+//! HKCU\Software\Classes\<class>\shell\MICS\shell\01-scan\command
+//!     (default) = "<exe>" --explorer-action scan --path "%1"
 //! ```
 //!
-//! `%1` is the clicked object and `%V` the folder whose background was clicked;
-//! Explorer substitutes them, and the app's existing `--scan` entry point then
-//! hands the path to the running window (D-041) instead of starting a second one.
-//!
-//! Deliberately absent: `Drive`, `AllFilesystemObjects` and the "*" background —
-//! a drive root or every object on the machine is a much wider surface than
-//! "a file or a folder", and the entry is meant to be small and reversible.
+//! Classes are `*` (any file), `Directory`, `Directory\Background`
+//! (empty space inside a folder, `%V`) and `Drive`. Explorer invokes a
+//! verb once per selected item on a multi-selection; the app coalesces
+//! the burst of launches into one batch action (D-081), so selecting
+//! ten files and choosing Scan is one scan of ten targets, not ten
+//! windows. The numbered subkey names pin the submenu order Explorer
+//! shows (it sorts subcommands by key name).
 
 use anyhow::{bail, Context, Result};
 
@@ -33,8 +34,78 @@ use anyhow::{bail, Context, Result};
 pub const VERB_NAME: &str = "MICS";
 
 /// `*` = any file, `Directory` = a folder, `Directory\Background` = the empty
-/// space inside a folder.
-pub const CLASSES: [&str; 3] = [r"*", r"Directory", r"Directory\Background"];
+/// space inside a folder, `Drive` = a drive root.
+pub const CLASSES: [&str; 4] = [r"*", r"Directory", r"Directory\Background", r"Drive"];
+
+/// The submenu actions, in display order: (numbered subkey, action id the
+/// app parses from `--explorer-action`).
+pub const ACTIONS: [(&str, &str); 9] = [
+    ("01-scan", "scan"),
+    ("02-deep-scan", "deep-scan"),
+    ("03-quarantine", "quarantine"),
+    ("04-sandbox", "sandbox"),
+    ("05-hash", "hash"),
+    ("06-exclude", "exclude"),
+    ("07-shred", "shred"),
+    ("08-report", "report"),
+    ("09-properties", "properties"),
+];
+
+/// Every label the submenu needs, in the caller's language. The engine
+/// keeps no copy of its own except the English fallback the installer
+/// also writes, so a language added next month needs no engine change.
+#[derive(Debug, Clone)]
+pub struct ExplorerLabels {
+    pub root: String,
+    pub scan: String,
+    pub deep_scan: String,
+    pub quarantine: String,
+    pub sandbox: String,
+    pub hash: String,
+    pub exclude: String,
+    pub shred: String,
+    pub report: String,
+    pub properties: String,
+}
+
+impl ExplorerLabels {
+    pub fn english() -> Self {
+        Self {
+            root: "MICS".into(),
+            scan: "Scan with MICS".into(),
+            deep_scan: "Deep scan with MICS".into(),
+            quarantine: "Quarantine with MICS".into(),
+            sandbox: "Test in Developer Lab (Sandbox)".into(),
+            hash: "Hash & reputation".into(),
+            exclude: "Exclude from MICS scans".into(),
+            shred: "Shred securely with MICS".into(),
+            report: "MICS report".into(),
+            properties: "MICS properties".into(),
+        }
+    }
+
+    fn for_action(&self, action: &str) -> &str {
+        match action {
+            "scan" => &self.scan,
+            "deep-scan" => &self.deep_scan,
+            "quarantine" => &self.quarantine,
+            "sandbox" => &self.sandbox,
+            "hash" => &self.hash,
+            "exclude" => &self.exclude,
+            "shred" => &self.shred,
+            "report" => &self.report,
+            _ => &self.properties,
+        }
+    }
+
+    fn all(&self) -> [&str; 10] {
+        [
+            &self.root, &self.scan, &self.deep_scan, &self.quarantine,
+            &self.sandbox, &self.hash, &self.exclude, &self.shred,
+            &self.report, &self.properties,
+        ]
+    }
+}
 
 /// One registry value to write: the key (relative to `HKEY_CURRENT_USER`), the
 /// value name (`""` is the key's default value), and the text.
@@ -62,34 +133,51 @@ pub fn scan_command(app_path: &str, selection: &str) -> String {
     format!("\"{app_path}\" --scan \"{selection}\"")
 }
 
-/// Every value the entry needs, for one language.
-///
-/// The menu text comes from the UI's pack, not from this module: the engine keeps
-/// no copy, so a language added next month needs no engine change. `file_label`
-/// and `folder_label` are the whole of the localisation.
-pub fn verb_entries(app_path: &str, file_label: &str, folder_label: &str) -> Vec<VerbValue> {
-    let mut values = Vec::with_capacity(CLASSES.len() * 3);
-    for (class, label, selection) in [
-        (r"*", file_label, "%1"),
-        (r"Directory", folder_label, "%1"),
-        (r"Directory\Background", folder_label, "%V"),
-    ] {
+/// The command one submenu action runs. The action id is ours (from
+/// [`ACTIONS`]), never user input; the selection is Explorer's placeholder.
+pub fn action_command(app_path: &str, action: &str, selection: &str) -> String {
+    format!("\"{app_path}\" --explorer-action {action} --path \"{selection}\"")
+}
+
+/// Every value the submenu needs, for one language.
+pub fn verb_entries(app_path: &str, labels: &ExplorerLabels) -> Vec<VerbValue> {
+    // Per class: root (MUIVerb, Icon, SubCommands) + per action
+    // (MUIVerb, Icon, command).
+    let mut values = Vec::with_capacity(CLASSES.len() * (3 + ACTIONS.len() * 3));
+    for class in CLASSES {
+        let selection = if class == r"Directory\Background" { "%V" } else { "%1" };
         let root = format!(r"Software\Classes\{class}\shell\{VERB_NAME}");
-        values.push(VerbValue {
-            subkey: root.clone(),
-            name: String::new(),
-            value: label.to_string(),
-        });
-        values.push(VerbValue {
-            subkey: root.clone(),
-            name: "Icon".to_string(),
-            value: app_path.to_string(),
-        });
-        values.push(VerbValue {
-            subkey: format!(r"{root}\command"),
-            name: String::new(),
-            value: scan_command(app_path, selection),
-        });
+        for (name, value) in [
+            ("MUIVerb", labels.root.as_str()),
+            ("Icon", app_path),
+            // Empty SubCommands + a `shell` subkey tree is Explorer's
+            // cascading-menu shape (no COM handler needed).
+            ("SubCommands", ""),
+        ] {
+            values.push(VerbValue {
+                subkey: root.clone(),
+                name: name.to_string(),
+                value: value.to_string(),
+            });
+        }
+        for (subkey_name, action) in ACTIONS {
+            let verb = format!(r"{root}\shell\{subkey_name}");
+            values.push(VerbValue {
+                subkey: verb.clone(),
+                name: "MUIVerb".to_string(),
+                value: labels.for_action(action).to_string(),
+            });
+            values.push(VerbValue {
+                subkey: verb.clone(),
+                name: "Icon".to_string(),
+                value: app_path.to_string(),
+            });
+            values.push(VerbValue {
+                subkey: format!(r"{verb}\command"),
+                name: String::new(),
+                value: action_command(app_path, action, selection),
+            });
+        }
     }
     values
 }
@@ -158,13 +246,13 @@ fn check_label(label: &str) -> Result<()> {
 pub fn enable(
     registry: &dyn VerbRegistry,
     app_path: &str,
-    file_label: &str,
-    folder_label: &str,
+    labels: &ExplorerLabels,
 ) -> Result<()> {
     check_app_path(app_path)?;
-    check_label(file_label)?;
-    check_label(folder_label)?;
-    for value in verb_entries(app_path, file_label, folder_label) {
+    for label in labels.all() {
+        check_label(label)?;
+    }
+    for value in verb_entries(app_path, labels) {
         registry
             .set_value(&value.subkey, &value.name, &value.value)
             .with_context(|| {
@@ -176,7 +264,7 @@ pub fn enable(
             })?;
     }
     // Explorer caches menu text, but it does not lie about what is in the
-    // registry. Reading the three commands back turns "the write silently did
+    // registry. Reading the scan commands back turns "the write silently did
     // not take" into an error the switch can show instead of a menu item that
     // never appears.
     if !is_registered(registry, app_path)? {
@@ -203,7 +291,7 @@ pub fn disable(registry: &dyn VerbRegistry) -> Result<()> {
 /// switch in the state the machine is actually in).
 pub fn is_registered(registry: &dyn VerbRegistry, app_path: &str) -> Result<bool> {
     for class in CLASSES {
-        let key = format!(r"Software\Classes\{class}\shell\{VERB_NAME}\command");
+        let key = format!(r"Software\Classes\{class}\shell\{VERB_NAME}\shell\01-scan\command");
         let Some(command) = registry.read_default(&key)? else {
             return Ok(false);
         };

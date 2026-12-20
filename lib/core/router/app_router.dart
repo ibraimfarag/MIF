@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mics_app/features/audit/screens/audit_screen.dart';
 import 'package:mics_app/features/canaries/screens/canaries_screen.dart';
@@ -16,7 +17,12 @@ import 'package:mics_app/features/settings/screens/settings_screen.dart';
 import 'package:mics_app/features/shell/app_shell.dart';
 import 'package:mics_app/features/vulns/screens/vuln_scanner_screen.dart';
 
+/// For dialogs an Explorer action must raise (shred confirmation,
+/// hash/properties) from outside the widget tree.
+final appNavigatorKey = GlobalKey<NavigatorState>();
+
 final appRouter = GoRouter(
+  navigatorKey: appNavigatorKey,
   initialLocation: '/dashboard',
   routes: [
     ShellRoute(

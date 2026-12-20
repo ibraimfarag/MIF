@@ -47,8 +47,13 @@ pub fn subscriber_count() -> usize {
 ///
 /// `path` is what Explorer handed over through `--scan`, or null for a plain
 /// second launch: either way the window that is already open comes forward.
-pub fn activation_payload(path: Option<&str>) -> serde_json::Value {
-    json!({"type": "activate", "data": {"path": path}})
+/// As [`activation_payload`], carrying the Explorer submenu action
+/// (`scan`, `shred`, ...) when the launch came from one (D-081).
+pub fn activation_payload_action(
+    path: Option<&str>,
+    action: Option<&str>,
+) -> serde_json::Value {
+    json!({"type": "activate", "data": {"path": path, "action": action}})
 }
 
 /// Whether a launch that found the app already up has somewhere to hand itself
@@ -69,10 +74,10 @@ pub fn activation_is_delivered(listeners: usize) -> bool {
 /// process *is* the window and has to scan the path itself. Nothing is raised
 /// when nobody is listening: a notification nobody hears is dropped anyway, and
 /// raising it would only be read back by the caller.
-pub fn announce_activation(path: Option<&str>) -> bool {
+pub fn announce_activation_action(path: Option<&str>, action: Option<&str>) -> bool {
     let delivered = activation_is_delivered(subscriber_count());
     if delivered {
-        notify("event", activation_payload(path));
+        notify("event", activation_payload_action(path, action));
     }
     delivered
 }

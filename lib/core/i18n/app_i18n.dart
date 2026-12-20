@@ -322,6 +322,7 @@ class AppSettings {
   /// engine is what touches the registry; this flag is its memory of what it
   /// registered, so a folder that moved can refresh the stale path at next start.
   final bool explorerMenu;
+  final List<String> scanExclusions;
   final HeroStyle heroStyle;
   final bool perfEnabled;
   final String perfMode;
@@ -358,6 +359,7 @@ class AppSettings {
     this.scanTarget = '',
     this.canaryPaths = const [],
     this.explorerMenu = false,
+    this.scanExclusions = const [],
     this.heroStyle = HeroStyle.islands,
     this.perfEnabled = true,
     this.perfMode = 'auto',
@@ -411,6 +413,9 @@ class AppSettings {
             .map((e) => e.toString())
             .toList(),
         explorerMenu: j['explorer_menu'] as bool? ?? false,
+        scanExclusions: (j['scan_exclusions'] as List? ?? const [])
+            .map((e) => '$e')
+            .toList(),
         heroStyle: HeroStyle.fromString((j['hero_style'] as String?) ?? ''),
         perfEnabled: j['perf_enabled'] as bool? ?? true,
         perfMode: j['perf_mode'] as String? ?? 'auto',
@@ -453,6 +458,7 @@ class AppSettings {
         'scan_target': scanTarget,
         'canary_paths': canaryPaths,
         'explorer_menu': explorerMenu,
+        'scan_exclusions': scanExclusions,
         'hero_style': heroStyle.name,
         'perf_enabled': perfEnabled,
         'perf_mode': perfMode,
@@ -634,8 +640,20 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
         'enabled': enabled,
         if (enabled) ...{
           'app_path': Platform.resolvedExecutable,
-          'file_label': lookup(tables, current.lang, 'scanner.menuFile'),
-          'folder_label': lookup(tables, current.lang, 'scanner.menuFolder'),
+          'labels': {
+            'root': lookup(tables, current.lang, 'scanner.menuRoot'),
+            'scan': lookup(tables, current.lang, 'scanner.menuScan'),
+            'deep_scan': lookup(tables, current.lang, 'scanner.menuDeepScan'),
+            'quarantine':
+                lookup(tables, current.lang, 'scanner.menuQuarantine'),
+            'sandbox': lookup(tables, current.lang, 'scanner.menuSandbox'),
+            'hash': lookup(tables, current.lang, 'scanner.menuHash'),
+            'exclude': lookup(tables, current.lang, 'scanner.menuExclude'),
+            'shred': lookup(tables, current.lang, 'scanner.menuShred'),
+            'report': lookup(tables, current.lang, 'scanner.menuReport'),
+            'properties':
+                lookup(tables, current.lang, 'scanner.menuProperties'),
+          },
         },
       });
     } catch (e) {
@@ -655,6 +673,18 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     final current = state.value;
     if (current == null || !current.explorerMenu) return;
     await setExplorerMenu(true);
+  }
+
+  /// Adds paths to the scanner exclusion list (Explorer submenu).
+  Future<void> addScanExclusions(List<String> paths) async {
+    final current = state.value ?? const AppSettings();
+    final merged = <String>[...current.scanExclusions];
+    for (final path in paths) {
+      if (!merged.any((x) => x.toLowerCase() == path.toLowerCase())) {
+        merged.add(path);
+      }
+    }
+    await patch({'scan_exclusions': merged});
   }
 
   Future<void> setNvdKey(String key) => patch({'nvd_api_key': key});

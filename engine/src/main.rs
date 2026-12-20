@@ -32,6 +32,7 @@ mod hardening;
 #[allow(dead_code)] // parity surface
 mod hardening;
 mod explorer;
+mod file_ops;
 mod jobs;
 mod lab;
 mod lifecycle;

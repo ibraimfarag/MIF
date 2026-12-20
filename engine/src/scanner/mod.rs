@@ -141,6 +141,19 @@ pub fn start_scan(
     quarantine: bool,
     rt: tokio::runtime::Handle,
 ) -> Result<String> {
+    start_scan_deep(root, quarantine, false, rt)
+}
+
+/// Deep scan (Explorer submenu): the size/count caps that keep a normal
+/// scan bounded are lifted (2 GiB per file, 500k files), so archives and
+/// disk images a quick pass skips are actually read. Exclusions still
+/// apply — deep means thorough, not disobedient.
+pub fn start_scan_deep(
+    root: PathBuf,
+    quarantine: bool,
+    deep: bool,
+    rt: tokio::runtime::Handle,
+) -> Result<String> {
     if crate::jobs::active_count() > 0 {
         anyhow::bail!("a scan job is already running");
     }
@@ -151,7 +164,7 @@ pub fn start_scan(
     let storage = Storage::open()?;
     storage.create_job(&job_id, "scan", &root.to_string_lossy(), quarantine)?;
 
-    spawn_job_thread(job_id.clone(), root, quarantine, rt);
+    spawn_job_thread(job_id.clone(), root, quarantine, deep, rt);
     Ok(job_id)
 }
 
@@ -314,6 +327,7 @@ fn run_job(
     job_id: &str,
     root: PathBuf,
     quarantine: bool,
+    deep: bool,
     cancel: Arc<AtomicBool>,
     rt: tokio::runtime::Handle,
 ) -> Result<()> {
@@ -325,7 +339,7 @@ fn run_job(
     // 1) Enumerate once. On resume the persisted queue is reused as-is, so the
     //    order (and therefore `processed`) stays meaningful.
     if job.total == 0 {
-        enumerate(&storage, job_id, &root)?;
+        enumerate(&storage, job_id, &root, deep)?;
         job = storage.get_job(job_id)?.context("job vanished after enumerate")?;
     }
     storage.set_job_state(job_id, "running", None)?;
@@ -584,7 +598,20 @@ fn signer_thumbprint(path: &Path) -> Option<String> {
 }
 
 /// Walks the root, scores every file, and persists the queue in one batch.
-fn enumerate(storage: &Storage, job_id: &str, root: &Path) -> Result<()> {
+/// Whether `path` is inside a user exclusion the scan should not wander
+/// into. A scan rooted at (or inside) the excluded path is explicit, so
+/// it scans: exclusion stops wandering, not the user's direct order.
+fn is_excluded(path: &Path, root: &Path, exclusions: &[String]) -> bool {
+    exclusions.iter().any(|ex| {
+        let ex = Path::new(ex);
+        (path == ex || path.starts_with(ex)) && !(root == ex || root.starts_with(ex))
+    })
+}
+
+fn enumerate(storage: &Storage, job_id: &str, root: &Path, deep: bool) -> Result<()> {
+    let exclusions = crate::settings::current().scan_exclusions;
+    let max_bytes = if deep { 2 * 1024 * 1024 * 1024 } else { MAX_FILE_BYTES };
+    let max_files = if deep { 500_000 } else { MAX_FILES };
     let mut queue: Vec<(i64, String, i64)> = Vec::new();
     let mut skipped = 0i64;
     for entry in WalkDir::new(root)
@@ -602,9 +629,13 @@ fn enumerate(storage: &Storage, job_id: &str, root: &Path) -> Result<()> {
             skipped += 1;
             continue;
         }
+        if is_excluded(path, root, &exclusions) {
+            skipped += 1;
+            continue;
+        }
         let too_big = entry
             .metadata()
-            .map(|m| m.len() > MAX_FILE_BYTES)
+            .map(|m| m.len() > max_bytes)
             .unwrap_or(true);
         if too_big {
             skipped += 1;
@@ -615,7 +646,7 @@ fn enumerate(storage: &Storage, job_id: &str, root: &Path) -> Result<()> {
             path.to_string_lossy().to_string(),
             triage_score(path) as i64,
         ));
-        if queue.len() >= MAX_FILES {
+        if queue.len() >= max_files {
             break;
         }
     }
@@ -658,7 +689,7 @@ pub fn resume_interrupted(rt: tokio::runtime::Handle) -> usize {
             );
             continue;
         }
-        spawn_job_thread(job.job_id.clone(), root, job.quarantine, rt.clone());
+        spawn_job_thread(job.job_id.clone(), root, job.quarantine, false, rt.clone());
         resumed += 1;
     }
     resumed
@@ -684,15 +715,15 @@ pub fn resume_job(job_id: &str, rt: tokio::runtime::Handle) -> Result<bool> {
     if !root.exists() {
         anyhow::bail!("scan root no longer exists: {}", job.root);
     }
-    spawn_job_thread(job.job_id.clone(), root, job.quarantine, rt);
+    spawn_job_thread(job.job_id.clone(), root, job.quarantine, false, rt);
     Ok(true)
 }
 
-fn spawn_job_thread(job_id: String, root: PathBuf, quarantine: bool, rt: tokio::runtime::Handle) {
+fn spawn_job_thread(job_id: String, root: PathBuf, quarantine: bool, deep: bool, rt: tokio::runtime::Handle) {
     let flag = crate::jobs::register(&job_id);
     std::thread::spawn(move || {
         tracing::info!("running job {job_id}");
-        if let Err(e) = run_job(&job_id, root, quarantine, flag, rt) {
+        if let Err(e) = run_job(&job_id, root, quarantine, deep, flag, rt) {
             tracing::error!("job {job_id} failed: {e:#}");
             if let Ok(s) = Storage::open() {
                 let _ = s.set_job_state(&job_id, "failed", Some(&format!("{e:#}")));

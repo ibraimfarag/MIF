@@ -71,7 +71,7 @@ class AppHandoff {
 
   /// Called on the window that was already open: raise it, and scan the path
   /// when this activation carried one.
-  final void Function(String? path) onActivate;
+  final void Function(String? path, [String? action]) onActivate;
 
   StreamSubscription<Map<String, dynamic>>? _sub;
   bool _handedOver = false;
@@ -92,10 +92,10 @@ class AppHandoff {
   /// or one that went away in the seconds it took to boot, must leave the user
   /// with a window, not with nothing. The cost of answering "I am the window"
   /// wrongly is a second window; the cost of the opposite is no window at all.
-  Future<bool> announce({String? path}) async {
+  Future<bool> announce({String? path, String? action}) async {
     dynamic res;
     try {
-      res = await ipc.request('app.activate', {'path': ?path});
+      res = await ipc.request('app.activate', {'path': ?path, 'action': ?action});
     } on EngineException {
       return false;
     }
@@ -111,7 +111,11 @@ class AppHandoff {
     if (event['type'] != 'activate') return;
     final data = (event['data'] as Map?)?.cast<String, dynamic>();
     final path = data?['path'] as String?;
-    onActivate((path == null || path.trim().isEmpty) ? null : path);
+    final action = data?['action'] as String?;
+    onActivate(
+      (path == null || path.trim().isEmpty) ? null : path,
+      (action == null || action.trim().isEmpty) ? null : action,
+    );
   }
 
   void dispose() {
@@ -125,6 +129,29 @@ class AppHandoff {
   /// Explorer quotes the path, so a path with spaces arrives as one argument;
   /// `CommandLineToArgvW` has already done that splitting by the time Dart sees
   /// the list.
+  /// The Explorer submenu action in
+  /// `--explorer-action <action> --path "<path>"`, or null. Pure, like
+  /// [scanPathFrom], so the parsing is testable without a process.
+  static (String, String)? explorerActionFrom(List<String> args) {
+    String? action;
+    String? path;
+    for (var i = 0; i < args.length; i++) {
+      if (args[i] == '--explorer-action' && i + 1 < args.length) {
+        action = args[i + 1].trim();
+      } else if (args[i].startsWith('--explorer-action=')) {
+        action = args[i].substring('--explorer-action='.length).trim();
+      } else if (args[i] == '--path' && i + 1 < args.length) {
+        path = args[i + 1].trim();
+      } else if (args[i].startsWith('--path=')) {
+        path = args[i].substring('--path='.length).trim();
+      }
+    }
+    if (action == null || action.isEmpty || path == null || path.isEmpty) {
+      return null;
+    }
+    return (action, path);
+  }
+
   static String? scanPathFrom(List<String> args) {
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];

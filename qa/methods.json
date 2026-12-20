@@ -494,6 +494,19 @@
       "note": "Developer Lab: reports whether WindowsSandbox.exe exists on this machine; availability is never guessed from the edition."
     },
     {
+      "method": "file.inspect",
+      "class": "read",
+      "params": {"path": "C:\\Windows\\System32\\kernel32.dll"},
+      "expect": "object",
+      "note": "Hash, IOC-cache reputation, signer and properties for one path (Explorer submenu D-081). Local cache only; unknown is reported as unknown."
+    },
+    {
+      "method": "file.shred",
+      "class": "mutating",
+      "invalid": {"path": "C:\\Windows\\System32\\kernel32.dll"},
+      "note": "Overwrite-then-delete one regular file (D-081). System locations, folders, links and MICS own files are refused; the harness only runs the refusal."
+    },
+    {
       "method": "lab.open",
       "class": "mutating",
       "skip": "starts Windows Sandbox with the sample",
@@ -594,7 +607,7 @@
       "invalid": {
         "enabled": "yes"
       },
-      "note": "Writes the opt-in, per-user Explorer verb (HKCU\\Software\\Classes\\*|Directory|Directory\\Background\\shell\\MICS) and persists settings.explorer_menu (D-054). Refusal only in the harness: a happy path would put a menu item on the machine running the suite, and the flag would then survive into the next test."
+      "note": "Writes the opt-in, per-user Explorer submenu (HKCU\\Software\\Classes\\*|Directory|Directory\\Background|Drive\\shell\\MICS, 9 actions D-081) and persists settings.explorer_menu (D-054). Refusal only in the harness: a happy path would put a menu item on the machine running the suite, and the flag would then survive into the next test."
     },
     {
       "method": "update.check",
