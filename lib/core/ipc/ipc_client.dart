@@ -109,13 +109,26 @@ class EngineIpc {
     final beside = exeDir.uri.resolve(engineName).toFilePath();
     if (File(beside).existsSync()) return beside;
 
-    // Dev layout: walk up from the app binary to the repo root and try
-    // engine/target/release. Covers "flutter run/build" from any cwd.
+    // Dev layout: walk up from the app binary to the repo root. A macOS
+    // .app binary sits seven levels below the root
+    // (build/macos/Build/Products/Release/MICS.app/Contents/MacOS), and
+    // CI builds the engine for an explicit target triple, so check both
+    // engine/target/release and engine/target/<triple>/release.
     var dir = exeDir.parent;
-    for (var i = 0; i < 6; i++) {
-      final candidate =
-          dir.uri.resolve('engine/target/release/$engineName').toFilePath();
-      if (File(candidate).existsSync()) return candidate;
+    for (var i = 0; i < 12; i++) {
+      final targetDir =
+          Directory(dir.uri.resolve('engine/target/').toFilePath());
+      if (targetDir.existsSync()) {
+        final direct =
+            targetDir.uri.resolve('release/$engineName').toFilePath();
+        if (File(direct).existsSync()) return direct;
+        for (final entry in targetDir.listSync()) {
+          if (entry is! Directory) continue;
+          final candidate =
+              entry.uri.resolve('release/$engineName').toFilePath();
+          if (File(candidate).existsSync()) return candidate;
+        }
+      }
       final parent = dir.parent;
       if (parent.path == dir.path) break;
       dir = parent;

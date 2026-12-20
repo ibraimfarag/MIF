@@ -12,6 +12,12 @@ if [ "$(uname)" = "Darwin" ]; then
   PID=$!
   sleep "$WAIT"
   if ! kill -0 "$PID" 2>/dev/null; then echo "app exited early"; cat /tmp/mics-app.log; exit 1; fi
+  # The screenshot must prove the UI found and spawned its engine, not
+  # merely that a window opened: fail if no mics-engine process exists.
+  if ! pgrep -f 'mics-engine' >/dev/null; then
+    echo "engine process not running after app launch"; cat /tmp/mics-app.log; kill "$PID" 2>/dev/null || true; exit 1
+  fi
+  echo "engine process running:"; pgrep -fl 'mics-engine' || true
   # TCC may yield a wallpaper-only frame on hosted runners; the PNG size
   # check below plus the visual-gate captures keep that honest. The Intel
   # runner also intermittently reports "could not create image from
