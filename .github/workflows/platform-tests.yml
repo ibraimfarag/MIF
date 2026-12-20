@@ -1,0 +1,514 @@
+name: Platform tests (manual, test-only)
+
+# Manual verification on real GitHub-hosted machines. This workflow never
+# creates a tag, draft, release, package upload, or Store submission.
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platforms to test
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - windows
+          - linux
+          - macos
+          - legacy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: 3.47.8
+  RUST_VERSION: 1.99.1
+  YRX_REGENERATE_MODULES_RS: "false"
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.arch }} build + tests + smoke
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            flutter_arch: x64
+          - arch: arm64
+            runner: windows-11-arm
+            flutter_arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          channel: stable
+          architecture: ${{ matrix.flutter_arch }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      # Flutter has no Windows ARM64 SDK archive. Reuse the measured native-Dart
+      # swap from release.yml so the ARM64 runner builds a native ARM64 app.
+      - name: Make Flutter tool native on Windows ARM64
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dart = "$env:FLUTTER_ROOT\bin\cache\dart-sdk\bin\dart.exe"
+          if ((& $dart --version) -notmatch 'windows_arm64') {
+            $rev = (Get-Content "$env:FLUTTER_ROOT\bin\internal\engine.version" -Raw).Trim()
+            $url = "https://storage.googleapis.com/flutter_infra_release/flutter/$rev/dart-sdk-windows-arm64.zip"
+            $zip = Join-Path $env:RUNNER_TEMP 'dart-sdk-windows-arm64.zip'
+            curl.exe -sSL --fail --retry 3 -o $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "ARM64 Dart SDK download failed ($LASTEXITCODE)" }
+            $tmp = Join-Path $env:RUNNER_TEMP 'dart-sdk-arm64'
+            Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+            Expand-Archive -Path $zip -DestinationPath $tmp -Force
+            $src = Join-Path $tmp 'dart-sdk'
+            if (-not (Test-Path (Join-Path $src 'bin\dart.exe'))) { $src = $tmp }
+            Remove-Item "$env:FLUTTER_ROOT\bin\cache\dart-sdk" -Recurse -Force
+            Move-Item $src "$env:FLUTTER_ROOT\bin\cache\dart-sdk"
+            Remove-Item "$env:FLUTTER_ROOT\bin\cache\flutter_tools.snapshot*" -Force -ErrorAction SilentlyContinue
+            Remove-Item "$env:FLUTTER_ROOT\bin\cache\flutter_tools.stamp" -Force -ErrorAction SilentlyContinue
+          }
+          flutter --version
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter tool failed after native Dart swap' }
+          flutter precache --windows
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows precache failed' }
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: clippy
+
+      - name: Flutter analyze and tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/test-logs | Out-Null
+          flutter pub get *>&1 | Tee-Object build/test-logs/flutter-pub-get.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter analyze --no-pub --fatal-infos *>&1 | Tee-Object build/test-logs/flutter-analyze.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter test --no-pub *>&1 | Tee-Object build/test-logs/flutter-test.txt
+          exit $LASTEXITCODE
+
+      - name: Engine tests, clippy, and release build
+        shell: pwsh
+        run: |
+          Push-Location engine
+          cargo test --release --locked *>&1 | Tee-Object ../build/test-logs/engine-test.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --release --locked -- -D warnings *>&1 | Tee-Object ../build/test-logs/engine-clippy.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked *>&1 | Tee-Object ../build/test-logs/engine-build.txt
+          exit $LASTEXITCODE
+
+      - name: Flutter Windows release build
+        shell: pwsh
+        run: |
+          flutter build windows --release *>&1 | Tee-Object build/test-logs/flutter-build-windows.txt
+          exit $LASTEXITCODE
+
+      - name: Verify architecture and engine ping smoke
+        shell: pwsh
+        env:
+          MICS_NO_GUARD: "1"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = "build/windows/${{ matrix.arch }}/runner/Release/mics_app.exe"
+          $engine = 'engine/target/release/mics-engine.exe'
+          foreach ($exe in @($app, $engine)) {
+            if (-not (Test-Path $exe)) { throw "missing $exe" }
+            & ./scripts/verify-pe.ps1 -Path $exe -Arch ${{ matrix.arch }} | Format-List | Out-String | Write-Host
+          }
+          $request = '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}'
+          $output = $request | & $engine serve 2>&1 | Out-String
+          $output | Tee-Object build/test-logs/engine-smoke.txt
+          if ($output -notmatch 'pong') { throw 'engine ping smoke did not return pong' }
+
+      - name: Job summary
+        if: always()
+        shell: pwsh
+        run: |
+          @(
+            '## Windows ${{ matrix.arch }}'
+            ''
+            '- Runner: `${{ matrix.runner }}`'
+            '- Result so far: `${{ job.status }}`'
+            '- Scope: Flutter analyze/tests/build, Rust tests/clippy/build, PE architecture, engine ping.'
+            '- Test-only: no package, tag, draft, release, or publish step exists in this workflow.'
+          ) | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: platform-test-logs-windows-${{ matrix.arch }}
+          path: build/test-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  linux:
+    name: Linux ${{ matrix.arch }} build + tests + smoke
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            bundle_arch: x64
+            file_arch: x86-64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            bundle_arch: arm64
+            file_arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Linux desktop build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libssl-dev \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libayatana-appindicator3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev file
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: clippy
+
+      - name: Flutter analyze and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/test-logs
+          flutter pub get 2>&1 | tee build/test-logs/flutter-pub-get.txt
+          flutter analyze --no-pub --fatal-infos 2>&1 | tee build/test-logs/flutter-analyze.txt
+          flutter test --no-pub 2>&1 | tee build/test-logs/flutter-test.txt
+
+      - name: Engine tests, clippy, and release build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd engine
+          cargo test --release --locked 2>&1 | tee ../build/test-logs/engine-test.txt
+          cargo clippy --release --locked -- -D warnings 2>&1 | tee ../build/test-logs/engine-clippy.txt
+          cargo build --release --locked 2>&1 | tee ../build/test-logs/engine-build.txt
+
+      - name: Flutter Linux release build
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build linux --release 2>&1 | tee build/test-logs/flutter-build-linux.txt
+
+      - name: Verify architecture and engine ping smoke
+        shell: bash
+        env:
+          MICS_NO_GUARD: "1"
+        run: |
+          set -euo pipefail
+          app="build/linux/${{ matrix.bundle_arch }}/release/bundle/mics_app"
+          engine="engine/target/release/mics-engine"
+          test -x "$app"
+          test -x "$engine"
+          file "$app" "$engine" | tee build/test-logs/architecture.txt
+          grep -qi '${{ matrix.file_arch }}' build/test-logs/architecture.txt
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}' \
+            | timeout 20s "$engine" serve > build/test-logs/engine-smoke.txt 2>&1
+          cat build/test-logs/engine-smoke.txt
+          grep -q 'pong' build/test-logs/engine-smoke.txt
+
+      - name: Job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## Linux ${{ matrix.arch }}'
+            echo
+            echo '- Runner: `${{ matrix.runner }}`'
+            echo '- Result so far: `${{ job.status }}`'
+            echo '- Scope: Flutter analyze/tests/build, Rust tests/clippy/build, ELF architecture, engine ping.'
+            echo '- Test-only: no package, tag, draft, release, or publish step exists in this workflow.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: platform-test-logs-linux-${{ matrix.arch }}
+          path: build/test-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  macos:
+    name: macOS ${{ matrix.label }} build + tests + smoke
+    if: inputs.platforms == 'all' || inputs.platforms == 'macos'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Intel x64
+            arch: x64
+            runner: macos-15-intel
+            engine_target: x86_64-apple-darwin
+            file_arch: x86_64
+          - label: Apple Silicon arm64
+            arch: arm64
+            runner: macos-15
+            engine_target: aarch64-apple-darwin
+            file_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: clippy
+          targets: ${{ matrix.engine_target }}
+
+      - name: Flutter analyze and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/test-logs
+          flutter pub get 2>&1 | tee build/test-logs/flutter-pub-get.txt
+          flutter analyze --no-pub --fatal-infos 2>&1 | tee build/test-logs/flutter-analyze.txt
+          flutter test --no-pub 2>&1 | tee build/test-logs/flutter-test.txt
+
+      - name: Engine tests, clippy, and release build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd engine
+          cargo test --release --locked 2>&1 | tee ../build/test-logs/engine-test.txt
+          cargo clippy --release --locked -- -D warnings 2>&1 | tee ../build/test-logs/engine-clippy.txt
+          cargo build --release --locked --target '${{ matrix.engine_target }}' \
+            2>&1 | tee ../build/test-logs/engine-build.txt
+
+      - name: Flutter macOS release build
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build macos --release 2>&1 | tee build/test-logs/flutter-build-macos.txt
+
+      - name: Verify architecture and engine ping smoke
+        shell: bash
+        env:
+          MICS_NO_GUARD: "1"
+        run: |
+          set -euo pipefail
+          app='build/macos/Build/Products/Release/MICS.app/Contents/MacOS/MICS'
+          engine='engine/target/${{ matrix.engine_target }}/release/mics-engine'
+          test -x "$app"
+          test -x "$engine"
+          {
+            echo "app: $(lipo -archs "$app")"
+            echo "engine: $(lipo -archs "$engine")"
+          } | tee build/test-logs/architecture.txt
+          grep -q '${{ matrix.file_arch }}' build/test-logs/architecture.txt
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}' \
+            | "$engine" serve > build/test-logs/engine-smoke.txt 2>&1 &
+          smoke_pid=$!
+          for _ in $(seq 1 40); do
+            grep -q 'pong' build/test-logs/engine-smoke.txt 2>/dev/null && break
+            sleep 0.5
+          done
+          kill "$smoke_pid" 2>/dev/null || true
+          wait "$smoke_pid" 2>/dev/null || true
+          cat build/test-logs/engine-smoke.txt
+          grep -q 'pong' build/test-logs/engine-smoke.txt
+
+      - name: Job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## macOS ${{ matrix.label }}'
+            echo
+            echo '- Runner: `${{ matrix.runner }}`'
+            echo '- Result so far: `${{ job.status }}`'
+            echo '- Scope: Flutter analyze/tests/build, Rust tests/clippy/build, Mach-O architecture, engine ping.'
+            echo '- Limit: hosted-runner proof does not replace Gatekeeper/SMAppService approval on a user Mac.'
+            echo '- Test-only: no package, tag, draft, release, or publish step exists in this workflow.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: platform-test-logs-macos-${{ matrix.arch }}
+          path: build/test-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  legacy:
+    name: Legacy Windows 7/8 ${{ matrix.arch }} compatibility + selftest
+    if: inputs.platforms == 'all' || inputs.platforms == 'legacy'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Rust nightly for Win7 build-std
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: nightly
+          components: rust-src
+
+      - name: Build Legacy engine and UI (no installer or release package)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/test-logs | Out-Null
+          # make-legacy stages the complete portable tree used by selftest.
+          # No -Sign and no -RequireInstaller: this is test-only.
+          ./scripts/make-legacy.ps1 -Arch ${{ matrix.arch }} -Version 0.2.0 *>&1 |
+            Tee-Object build/test-logs/legacy-build.txt
+          exit $LASTEXITCODE
+
+      - name: Verify PE architecture and Windows 7 subsystem ceiling
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = 'dist/MICS-legacy-${{ matrix.arch }}'
+          foreach ($exe in @("$stage/mics-engine.exe", "$stage/MICS-Legacy.exe")) {
+            if (-not (Test-Path $exe)) { throw "missing $exe" }
+            $pe = & ./scripts/verify-pe.ps1 -Path $exe -Arch ${{ matrix.arch }}
+            $pe | Format-List | Out-String | Tee-Object -Append build/test-logs/legacy-pe.txt
+            if ([version]$pe.SubsystemVersion -gt [version]'6.1') {
+              throw "$exe subsystem $($pe.SubsystemVersion) exceeds Windows 7 ceiling 6.1"
+            }
+          }
+
+      - name: Run Legacy selftest against its staged engine
+        shell: pwsh
+        env:
+          MICS_NO_GUARD: "1"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = (Resolve-Path 'dist/MICS-legacy-${{ matrix.arch }}').Path
+          $engine = Start-Process -FilePath "$stage\mics-engine.exe" `
+            -ArgumentList 'service' -WorkingDirectory $stage -PassThru -WindowStyle Hidden
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            $code = 1
+            do {
+              Start-Sleep -Milliseconds 750
+              $selftest = Start-Process -FilePath "$stage\MICS-Legacy.exe" `
+                -ArgumentList '--selftest' -WorkingDirectory $stage -PassThru -Wait -WindowStyle Hidden
+              $code = $selftest.ExitCode
+            } while ($code -ne 0 -and (Get-Date) -lt $deadline)
+            $report = Join-Path $env:TEMP 'mics-legacy-selftest.txt'
+            if (Test-Path $report) {
+              Get-Content $report | Tee-Object build/test-logs/legacy-selftest.txt
+            }
+            if ($code -ne 0) { throw "Legacy selftest failed with exit $code" }
+          } finally {
+            if (-not $engine.HasExited) { Stop-Process -Id $engine.Id -Force }
+          }
+
+      - name: Job summary
+        if: always()
+        shell: pwsh
+        run: |
+          @(
+            '## Legacy Windows 7/8 ${{ matrix.arch }}'
+            ''
+            '- Runner: `windows-latest` (GitHub has no Windows 7/8 hosted runner)'
+            '- Result so far: `${{ job.status }}`'
+            '- Scope: Win7-target build, PE architecture, subsystem <= 6.1, staged engine + Legacy `--selftest` ping.'
+            '- Limit: compatibility/selftest proof, not a boot test on real Windows 7/8.'
+            '- Test-only: no signing, installer requirement, tag, draft, release, or publish step.'
+          ) | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: platform-test-logs-legacy-${{ matrix.arch }}
+          path: build/test-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  summary:
+    name: Platform test summary
+    needs: [windows, linux, macos, legacy]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Write summary and fail if a selected platform failed
+        shell: bash
+        env:
+          SELECTED: ${{ inputs.platforms }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          LINUX_RESULT: ${{ needs.linux.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+          LEGACY_RESULT: ${{ needs.legacy.result }}
+        run: |
+          set -u
+          {
+            echo '## MICS platform tests (manual, test-only)'
+            echo
+            echo "- Selected: \`$SELECTED\`"
+            echo '- Release/tag/draft/publish: **none**'
+            echo
+            echo '| Platform job | Result |'
+            echo '|---|---|'
+            echo "| Windows x64 + ARM64 | **$WINDOWS_RESULT** |"
+            echo "| Linux x64 + ARM64 | **$LINUX_RESULT** |"
+            echo "| macOS Intel + Apple Silicon | **$MACOS_RESULT** |"
+            echo "| Legacy x86 + x64 | **$LEGACY_RESULT** |"
+            echo
+            echo 'Matrix jobs use `fail-fast: false`; download the `platform-test-logs-*` artifacts for exact logs.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          failed=0
+          for result in "$WINDOWS_RESULT" "$LINUX_RESULT" "$MACOS_RESULT" "$LEGACY_RESULT"; do
+            case "$result" in
+              success|skipped) ;;
+              *) failed=1 ;;
+            esac
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo '::error title=MICS platform tests::At least one selected platform failed or was cancelled. See its job and platform-test-logs artifact.'
+            exit 1
+          fi
