@@ -95,10 +95,10 @@ pub const HELPER_GROUP: &str = "mics";
 /// `MICS_HELPER_SOCKET` is the test hook, mirroring `MICS_HELPER_PIPE`
 /// on Windows.
 pub fn socket_path() -> PathBuf {
-    if let Ok(path) = std::env::var("MICS_HELPER_SOCKET") {
-        if !path.trim().is_empty() {
-            return PathBuf::from(path.trim());
-        }
+    if let Ok(path) = std::env::var("MICS_HELPER_SOCKET")
+        && !path.trim().is_empty()
+    {
+        return PathBuf::from(path.trim());
     }
     match std::env::consts::OS {
         "macos" => PathBuf::from(MACOS_SOCKET),
@@ -741,12 +741,12 @@ mod transport {
         if uid == 0 {
             return Ok((pid, uid));
         }
-        if let Some(expected) = authorized_uid() {
-            if uid != expected {
-                return Err(format!(
-                    "uid {uid} is not the account MICS was installed for (uid {expected})"
-                ));
-            }
+        if let Some(expected) = authorized_uid()
+            && uid != expected
+        {
+            return Err(format!(
+                "uid {uid} is not the account MICS was installed for (uid {expected})"
+            ));
         }
         let image = crate::platform::caller::describe(pid)
             .map(|caller| caller.image)

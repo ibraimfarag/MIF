@@ -160,30 +160,30 @@ fn field_matches(want: &str, got: &str) -> bool {
 }
 
 fn rule_matches(rule: &GuardRule, child: &str, parent: &str, cmd: &str, exe_path: &str) -> bool {
-    if let Some(want) = &rule.child_image {
-        if !field_matches(want, child) {
-            return false;
-        }
+    if let Some(want) = &rule.child_image
+        && !field_matches(want, child)
+    {
+        return false;
     }
-    if let Some(want) = &rule.parent_image {
-        if !field_matches(want, parent) {
-            return false;
-        }
+    if let Some(want) = &rule.parent_image
+        && !field_matches(want, parent)
+    {
+        return false;
     }
-    if let Some(exempt) = &rule.parent_not_image {
-        if field_matches(exempt, parent) {
-            return false;
-        }
+    if let Some(exempt) = &rule.parent_not_image
+        && field_matches(exempt, parent)
+    {
+        return false;
     }
-    if let Some(want) = &rule.child_cmd_contains {
-        if !field_matches(want, &cmd.to_lowercase()) {
-            return false;
-        }
+    if let Some(want) = &rule.child_cmd_contains
+        && !field_matches(want, &cmd.to_lowercase())
+    {
+        return false;
     }
-    if let Some(want) = &rule.child_path_contains {
-        if !field_matches(want, exe_path) {
-            return false;
-        }
+    if let Some(want) = &rule.child_path_contains
+        && !field_matches(want, exe_path)
+    {
+        return false;
     }
     true
 }
@@ -362,7 +362,7 @@ pub fn run_poll_loop(
 /// the caller's wiring; this function is the loop body.
 pub fn run_guard_poll(
     extra_rules: Vec<GuardRule>,
-    mut emit_fn: impl FnMut(GuardPollEvent),
+    emit_fn: impl FnMut(GuardPollEvent),
     stop: Arc<AtomicBool>,
 ) {
     let mut rules = starter_rules();
@@ -370,7 +370,7 @@ pub fn run_guard_poll(
     run_poll_loop(
         super::process_snapshot,
         move || rules.clone(),
-        move |event| emit_fn(event),
+        emit_fn,
         Duration::from_secs(2),
         stop,
     );

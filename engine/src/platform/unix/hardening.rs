@@ -176,17 +176,17 @@ pub fn validate_snapshot(action_id: &str, snapshot: &HardeningSnapshot) -> Resul
     // this module writes — or absence — may come back.
     match action.id {
         "ssh_hardening" => {
-            if let Some(content) = &snapshot.file_content {
-                if content != SSH_DROPIN_CONTENT {
-                    bail!("snapshot for {action_id} carries file content MICS did not write; refusing rollback");
-                }
+            if let Some(content) = &snapshot.file_content
+                && content != SSH_DROPIN_CONTENT
+            {
+                bail!("snapshot for {action_id} carries file content MICS did not write; refusing rollback");
             }
         }
         "sysctl_hardening" => {
-            if let Some(content) = &snapshot.file_content {
-                if content != SYSCTL_CONTENT {
-                    bail!("snapshot for {action_id} carries file content MICS did not write; refusing rollback");
-                }
+            if let Some(content) = &snapshot.file_content
+                && content != SYSCTL_CONTENT
+            {
+                bail!("snapshot for {action_id} carries file content MICS did not write; refusing rollback");
             }
             for (key, value) in &snapshot.values {
                 let parsed: i64 = value
@@ -373,14 +373,15 @@ pub fn apply(action_id: &str, os: &str, runner: &dyn CommandRunner) -> Result<Ha
             // block can still win over ours. `sshd -T` prints what
             // sshd will actually do; if it disagrees, say so and
             // restore rather than report a fix that changed nothing.
-            if let Ok(out) = runner.run("sshd", &["-T"], None) {
-                if out.success && !sshd_effective_hardened(&out.stdout) {
-                    restore_file(&ssh_dropin(), &snapshot.file_content);
-                    bail!(
-                        "sshd's effective config still allows password login                          (an earlier sshd_config.d drop-in or Match block wins                          over {}); the previous state was restored",
-                        ssh_dropin().display()
-                    );
-                }
+            if let Ok(out) = runner.run("sshd", &["-T"], None)
+                && out.success
+                && !sshd_effective_hardened(&out.stdout)
+            {
+                restore_file(&ssh_dropin(), &snapshot.file_content);
+                bail!(
+                    "sshd's effective config still allows password login                          (an earlier sshd_config.d drop-in or Match block wins                          over {}); the previous state was restored",
+                    ssh_dropin().display()
+                );
             }
             reload_sshd(runner)?;
             Ok(snapshot)
@@ -637,10 +638,10 @@ fn reload_sshd(runner: &dyn CommandRunner) -> Result<()> {
             continue;
         }
         saw_active = true;
-        if let Ok(out) = runner.run("systemctl", &["reload", unit], None) {
-            if out.success {
-                return Ok(());
-            }
+        if let Ok(out) = runner.run("systemctl", &["reload", unit], None)
+            && out.success
+        {
+            return Ok(());
         }
     }
     if saw_active {

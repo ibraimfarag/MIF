@@ -189,12 +189,26 @@ jobs:
             libayatana-appindicator3-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev file
 
-      - name: Setup Flutter
+      - name: Setup Flutter (Linux x64)
+        if: matrix.arch == 'x64'
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+
+      # Flutter publishes no Linux ARM64 SDK archive, so flutter-action cannot
+      # resolve stable on this runner. Clone the same pinned release tag and
+      # let its bootstrap fetch the native ARM64 Dart/engine artifacts.
+      - name: Setup Flutter from pinned tag (Linux ARM64)
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$FLUTTER_VERSION"             https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable

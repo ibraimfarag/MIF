@@ -540,12 +540,11 @@ pub fn parse_ifconfig_up(text: &str) -> HashSet<String> {
     let mut up = HashSet::new();
     for line in text.lines() {
         // Header lines start at column 0: `en0: flags=8863<UP,BROADCAST,…>`
-        if line.starts_with(|c: char| c.is_ascii_alphanumeric()) {
-            if let Some((name, rest)) = line.split_once(':') {
-                if rest.contains("<UP") || rest.contains(",UP") {
-                    up.insert(name.trim().to_string());
-                }
-            }
+        if line.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && let Some((name, rest)) = line.split_once(':')
+            && (rest.contains("<UP") || rest.contains(",UP"))
+        {
+            up.insert(name.trim().to_string());
         }
     }
     up
@@ -1333,21 +1332,21 @@ impl PlatformCollectors for UnixCollectors {
                 format!("{}: {}", admins.len(), admins.join(", "))
             },
         )];
-        if os() != "macos" {
-            if let Ok(passwd) = std::fs::read_to_string("/etc/passwd") {
-                let uid0 = uid_zero_accounts(&passwd);
-                if uid0.len() > 1 {
-                    findings.push(finding(
-                        "Administrators",
-                        "uid 0 accounts",
-                        FindingStatus::Vulnerable,
-                        Severity::Critical,
-                        format!(
-                            "more than one uid-0 account: {} (only root is expected)",
-                            uid0.join(", ")
-                        ),
-                    ));
-                }
+        if os() != "macos"
+            && let Ok(passwd) = std::fs::read_to_string("/etc/passwd")
+        {
+            let uid0 = uid_zero_accounts(&passwd);
+            if uid0.len() > 1 {
+                findings.push(finding(
+                    "Administrators",
+                    "uid 0 accounts",
+                    FindingStatus::Vulnerable,
+                    Severity::Critical,
+                    format!(
+                        "more than one uid-0 account: {} (only root is expected)",
+                        uid0.join(", ")
+                    ),
+                ));
             }
         }
         Ok(findings)
@@ -1449,12 +1448,12 @@ impl PlatformCollectors for UnixCollectors {
 }
 
 fn admin_accounts() -> Vec<String> {
-    if os() == "macos" {
-        if let Some(out) = run_tool("dscl", &[".", "-read", "/Groups/admin", "GroupMembership"]) {
-            let members = parse_dscl_group_membership(&out);
-            if !members.is_empty() {
-                return members;
-            }
+    if os() == "macos"
+        && let Some(out) = run_tool("dscl", &[".", "-read", "/Groups/admin", "GroupMembership"])
+    {
+        let members = parse_dscl_group_membership(&out);
+        if !members.is_empty() {
+            return members;
         }
     }
     if let Ok(group) = std::fs::read_to_string("/etc/group") {

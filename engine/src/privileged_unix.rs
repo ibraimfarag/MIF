@@ -238,10 +238,9 @@ fn privileged_self(command: &str) -> Result<()> {
                 .ok()
                 .and_then(|v| v.parse::<u32>().ok())
                 .filter(|uid| *uid != 0)
+                && let Some(user) = username_for_uid(uid)
             {
-                if let Some(user) = username_for_uid(uid) {
-                    let _ = runner.run("usermod", &["-aG", "mics", &user], None);
-                }
+                let _ = runner.run("usermod", &["-aG", "mics", &user], None);
             }
             run_checked(runner, "systemctl", &["daemon-reload"], None)?;
             run_checked(

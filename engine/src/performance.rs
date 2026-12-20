@@ -760,6 +760,7 @@ fn plausible_celsius(temp: f32) -> bool {
 
 /// A sensor label that names the CPU die/package rather than a board,
 /// GPU or drive sensor sharing the same list.
+#[cfg(any(windows, test))]
 fn is_cpu_temp_label(label: &str) -> bool {
     let label = label.to_ascii_lowercase();
     (label.contains("cpu") || label.contains("core") || label.contains("package"))
@@ -811,6 +812,7 @@ fn hwinfo_temperature() -> Option<f32> {
 
 /// Pure parser for the HWiNFO mapping, split out so it is unit-tested
 /// on a synthetic buffer. Returns the hottest plausible CPU reading.
+#[cfg(any(windows, test))]
 fn parse_hwinfo_cpu_temp(bytes: &[u8]) -> Option<f32> {
     fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
         let raw: [u8; 4] = bytes.get(offset..offset + 4)?.try_into().ok()?;
@@ -914,6 +916,7 @@ fn hardware_monitor_wmi_temperature() -> Option<(f32, String)> {
 
 /// `Parent|Name|Value` lines from the WMI query above; hottest CPU
 /// sensor wins, GPU/drive/board sensors are ignored.
+#[cfg(any(windows, test))]
 fn parse_hardware_monitor_lines(text: &str) -> Option<f32> {
     let mut best: Option<f32> = None;
     for line in text.lines() {

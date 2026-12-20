@@ -818,7 +818,7 @@ pub fn parse_nft_table(text: &str) -> OwnedFirewallState {
     state
 }
 
-fn extract_quoted<'a>(line: &'a str, marker: &str) -> Option<String> {
+fn extract_quoted(line: &str, marker: &str) -> Option<String> {
     let start = line.find(marker)? + marker.len();
     let rest = &line[start..];
     let end = rest.find('"')?;
@@ -930,10 +930,10 @@ pub fn pf_conf_references_anchor(pf_conf: &str) -> bool {
 /// persistence is skipped (not faked) when the directory does not
 /// exist, e.g. a dev helper-console run or a unit test.
 pub fn state_path() -> std::path::PathBuf {
-    if let Ok(path) = std::env::var("MICS_FIREWALL_STATE") {
-        if !path.trim().is_empty() {
-            return std::path::PathBuf::from(path);
-        }
+    if let Ok(path) = std::env::var("MICS_FIREWALL_STATE")
+        && !path.trim().is_empty()
+    {
+        return std::path::PathBuf::from(path);
     }
     std::path::PathBuf::from("/var/lib/mics/firewall-state.json")
 }
@@ -1183,15 +1183,16 @@ pub fn apply_allow(
 /// (`ufw default deny outgoing`) or disabling them; MICS will not fight
 /// another manager for the policy. Block rules still compose.
 pub fn apply_default_deny(os: &str, enabled: bool, runner: &dyn CommandRunner) -> Result<()> {
-    if os == "linux" && enabled {
-        if let Some(manager) = active_policy_managers(runner).first() {
-            bail!(
-                "{manager} is active and owns the default policy on this machine; \
-                 MICS default-deny would silently override its allow rules. \
-                 Set the outgoing default in {manager} instead, or disable it and \
-                 retry. Individual MICS block rules still work alongside it"
-            );
-        }
+    if os == "linux"
+        && enabled
+        && let Some(manager) = active_policy_managers(runner).first()
+    {
+        bail!(
+            "{manager} is active and owns the default policy on this machine; \
+             MICS default-deny would silently override its allow rules. \
+             Set the outgoing default in {manager} instead, or disable it and \
+             retry. Individual MICS block rules still work alongside it"
+        );
     }
     let mut state = read_state(os, runner)?;
     state.default_deny_out = enabled;

@@ -175,6 +175,22 @@ fn start_with(root: PathBuf, deadline: Duration, poll: Duration) -> Heartbeat {
     }
 }
 
+/// How long the heartbeat has been silent at `now_ms`.
+///
+/// Split out as a pure decision so the "keeps beating" case can be tested on
+/// a simulated timeline. A wall-clock version of that test is inherently
+/// racy on a loaded CI runner: if the test thread itself is descheduled for
+/// longer than the deadline, the heartbeat really was silent that long and
+/// the watchdog is right to report it.
+fn stall_duration(now_ms: u64, last_beat_ms: u64) -> Duration {
+    Duration::from_millis(now_ms.saturating_sub(last_beat_ms))
+}
+
+/// Whether a silent heartbeat has crossed the hang deadline.
+fn is_hang(now_ms: u64, last_beat_ms: u64, deadline: Duration) -> bool {
+    stall_duration(now_ms, last_beat_ms) >= deadline
+}
+
 /// The watchdog thread: never wait on a lock the runtime may hold, never touch
 /// the pipe, and report one stall exactly once.
 fn watch(
@@ -189,13 +205,12 @@ fn watch(
         if shared.stopped.load(Ordering::SeqCst) {
             return;
         }
-        let stuck = Duration::from_millis(
-            (started.elapsed().as_millis() as u64)
-                .saturating_sub(shared.last_beat_ms.load(Ordering::SeqCst)),
-        );
-        if stuck < deadline {
+        let now_ms = started.elapsed().as_millis() as u64;
+        let last_beat_ms = shared.last_beat_ms.load(Ordering::SeqCst);
+        if !is_hang(now_ms, last_beat_ms, deadline) {
             continue;
         }
+        let stuck = stall_duration(now_ms, last_beat_ms);
         // `swap` is the whole "one report per stall" rule: the first poll past
         // the deadline files it, every later poll until a beat returns skips.
         if shared.reported.swap(true, Ordering::SeqCst) {
@@ -340,21 +355,29 @@ mod tests {
 
     #[test]
     fn a_runtime_that_keeps_beating_is_never_reported() {
-        let root = temp_root("alive");
-        let heartbeat = start_with(
-            root.clone(),
-            Duration::from_millis(120),
-            Duration::from_millis(20),
-        );
-        let until = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < until {
-            heartbeat.beat(None);
-            std::thread::sleep(Duration::from_millis(25));
+        // Simulated timeline, not wall clock: beats every 25 ms, watchdog
+        // polls every 20 ms, deadline 120 ms. On a loaded macOS CI runner
+        // the wall-clock version flaked because the beating thread could be
+        // descheduled past the deadline, which is indistinguishable from a
+        // real hang. The frozen-heartbeat integration test above still
+        // proves the thread files a report end to end.
+        let deadline = Duration::from_millis(120);
+        let mut last_beat_ms = 0;
+        let mut next_beat_ms = 25;
+        for now_ms in (0..=500).step_by(20) {
+            while next_beat_ms <= now_ms {
+                last_beat_ms = next_beat_ms;
+                next_beat_ms += 25;
+            }
+            assert!(
+                !is_hang(now_ms, last_beat_ms, deadline),
+                "a runtime beating every 25ms was called hung at {now_ms}ms"
+            );
         }
-        assert!(
-            reports(&root).is_empty(),
-            "a runtime that answers must never be filed as a hang"
-        );
+        // The same deadline does fire when the beats stop, so the assertion
+        // above is not vacuous.
+        assert!(is_hang(500, 380, deadline));
+        assert!(!is_hang(499, 380, deadline));
     }
 
     #[test]
