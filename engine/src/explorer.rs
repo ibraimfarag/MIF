@@ -124,15 +124,6 @@ pub fn verb_keys() -> Vec<String> {
         .collect()
 }
 
-/// The command line Explorer runs for a clicked object.
-///
-/// Both paths are quoted because a Windows path may contain spaces; there is no
-/// shell in between (Explorer calls `CreateProcess`), so the quotes are the whole
-/// escaping rule. `selection` is Explorer's placeholder, not user input.
-pub fn scan_command(app_path: &str, selection: &str) -> String {
-    format!("\"{app_path}\" --scan \"{selection}\"")
-}
-
 /// The command one submenu action runs. The action id is ours (from
 /// [`ACTIONS`]), never user input; the selection is Explorer's placeholder.
 pub fn action_command(app_path: &str, action: &str, selection: &str) -> String {
@@ -184,7 +175,7 @@ pub fn verb_entries(app_path: &str, labels: &ExplorerLabels) -> Vec<VerbValue> {
 
 /// The part of a verb command line that names the executable: the first quoted
 /// run, or the text up to the first space. Kept next to the writer so the two
-/// cannot drift: `is_registered` reads back exactly what `scan_command` wrote.
+/// cannot drift: `is_registered` reads back exactly what registration wrote.
 pub fn command_exe(command: &str) -> &str {
     let trimmed = command.trim();
     match trimmed.strip_prefix('"') {

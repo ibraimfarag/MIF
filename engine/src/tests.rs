@@ -1,6 +1,7 @@
 //! Unit tests for core engine logic (spec section 15: cargo test green).
 
 #[cfg(test)]
+#[allow(clippy::module_inception)]
 mod tests {
     use crate::platform::windows::conns::format_ipv4_port;
     use crate::scanner::triage_score;

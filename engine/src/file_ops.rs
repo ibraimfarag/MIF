@@ -93,12 +93,11 @@ fn shred_refusal(path: &Path) -> Option<&'static str> {
             return Some("system locations cannot be shredded");
         }
     }
-    if let Ok(own) = std::env::current_exe() {
-        if let Some(dir) = own.parent() {
-            if path.starts_with(dir) {
-                return Some("MICS's own files cannot be shredded");
-            }
-        }
+    if let Ok(own) = std::env::current_exe()
+        && let Some(dir) = own.parent()
+        && path.starts_with(dir)
+    {
+        return Some("MICS's own files cannot be shredded");
     }
     // A drive/filesystem root is never a file, but say so plainly.
     if path.parent().is_none() {

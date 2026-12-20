@@ -367,9 +367,9 @@ mod tests {
         assert_eq!(conn_note("chrome.exe"), "chrome-exe");
         assert_eq!(conn_note("MI CS Guard"), "MI CS Guard");
         assert_eq!(conn_note("a\\b/c:d\ne"), "a-b-c-d-e");
-        assert_eq!(conn_note("").is_empty(), false);
+        assert!(!conn_note("").is_empty());
         assert_eq!(conn_note("   "), "connection");
-        assert_eq!(conn_note("---").len() <= NOTE_MAX, true);
+        assert!(conn_note("---").len() <= NOTE_MAX);
 
         let long = conn_note(&"x".repeat(80));
         assert_eq!(long.chars().count(), NOTE_MAX);
