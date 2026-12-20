@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:6fd9434c-6c54-565b-bfa5-ffd62607914f",
+  "serialNumber": "urn:uuid:2367f24b-cd5f-57a2-bd60-954b96ff3cba",
   "version": 1,
   "metadata": {
     "tools": {
@@ -29,7 +29,7 @@
       "properties": [
         {
           "name": "mics:sbom:componentCount",
-          "value": "580"
+          "value": "577"
         },
         {
           "name": "mics:sbom:reproducible",
@@ -222,9 +222,9 @@
     {
       "type": "library",
       "name": "annotate-snippets",
-      "version": "0.12.17",
+      "version": "0.12.18",
       "scope": "required",
-      "purl": "pkg:cargo/annotate-snippets@0.12.17",
+      "purl": "pkg:cargo/annotate-snippets@0.12.18",
       "licenses": [
         {
           "license": {
@@ -354,9 +354,9 @@
     {
       "type": "library",
       "name": "anyhow",
-      "version": "1.0.104",
+      "version": "1.0.105",
       "scope": "required",
-      "purl": "pkg:cargo/anyhow@1.0.104",
+      "purl": "pkg:cargo/anyhow@1.0.105",
       "licenses": [
         {
           "license": {
@@ -634,38 +634,6 @@
     },
     {
       "type": "library",
-      "name": "bincode",
-      "version": "2.0.1",
-      "scope": "required",
-      "purl": "pkg:cargo/bincode@2.0.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2014 Ty Overby"
-    },
-    {
-      "type": "library",
-      "name": "bincode_derive",
-      "version": "2.0.1",
-      "scope": "required",
-      "purl": "pkg:cargo/bincode_derive@2.0.1",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2014 Ty Overby"
-    },
-    {
-      "type": "library",
       "name": "bitflags",
       "version": "1.3.2",
       "scope": "required",
@@ -771,9 +739,9 @@
     {
       "type": "library",
       "name": "bstr",
-      "version": "1.13.1",
+      "version": "1.14.0",
       "scope": "required",
-      "purl": "pkg:cargo/bstr@1.13.1",
+      "purl": "pkg:cargo/bstr@1.14.0",
       "licenses": [
         {
           "license": {
@@ -1145,9 +1113,9 @@
     {
       "type": "library",
       "name": "const-oid",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "scope": "required",
-      "purl": "pkg:cargo/const-oid@0.10.2",
+      "purl": "pkg:cargo/const-oid@0.10.3",
       "licenses": [
         {
           "license": {
@@ -1163,6 +1131,33 @@
         }
       ],
       "copyright": "Copyright (c) 2020-2026 The RustCrypto Project Developers"
+    },
+    {
+      "type": "library",
+      "name": "constant_time_eq",
+      "version": "0.6.2",
+      "scope": "required",
+      "purl": "pkg:cargo/constant_time_eq@0.6.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "CC0-1.0",
+            "acknowledgement": "declared"
+          }
+        },
+        {
+          "license": {
+            "id": "MIT-0",
+            "acknowledgement": "declared"
+          }
+        },
+        {
+          "license": {
+            "id": "Apache-2.0",
+            "acknowledgement": "declared"
+          }
+        }
+      ]
     },
     {
       "type": "library",
@@ -1364,9 +1359,9 @@
     {
       "type": "library",
       "name": "cranelift-assembler-x64-meta",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "excluded",
-      "purl": "pkg:cargo/cranelift-assembler-x64-meta@0.135.7",
+      "purl": "pkg:cargo/cranelift-assembler-x64-meta@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1391,9 +1386,9 @@
     {
       "type": "library",
       "name": "cranelift-assembler-x64",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-assembler-x64@0.135.7",
+      "purl": "pkg:cargo/cranelift-assembler-x64@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1412,9 +1407,9 @@
     {
       "type": "library",
       "name": "cranelift-bforest",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-bforest@0.135.7",
+      "purl": "pkg:cargo/cranelift-bforest@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1433,9 +1428,9 @@
     {
       "type": "library",
       "name": "cranelift-bitset",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-bitset@0.135.7",
+      "purl": "pkg:cargo/cranelift-bitset@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1454,9 +1449,9 @@
     {
       "type": "library",
       "name": "cranelift-codegen-meta",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "excluded",
-      "purl": "pkg:cargo/cranelift-codegen-meta@0.135.7",
+      "purl": "pkg:cargo/cranelift-codegen-meta@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1481,9 +1476,9 @@
     {
       "type": "library",
       "name": "cranelift-codegen-shared",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-codegen-shared@0.135.7",
+      "purl": "pkg:cargo/cranelift-codegen-shared@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1502,9 +1497,9 @@
     {
       "type": "library",
       "name": "cranelift-codegen",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-codegen@0.135.7",
+      "purl": "pkg:cargo/cranelift-codegen@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1523,9 +1518,9 @@
     {
       "type": "library",
       "name": "cranelift-control",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-control@0.135.7",
+      "purl": "pkg:cargo/cranelift-control@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1544,9 +1539,9 @@
     {
       "type": "library",
       "name": "cranelift-entity",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-entity@0.135.7",
+      "purl": "pkg:cargo/cranelift-entity@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1565,9 +1560,9 @@
     {
       "type": "library",
       "name": "cranelift-frontend",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-frontend@0.135.7",
+      "purl": "pkg:cargo/cranelift-frontend@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1586,9 +1581,9 @@
     {
       "type": "library",
       "name": "cranelift-isle",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "excluded",
-      "purl": "pkg:cargo/cranelift-isle@0.135.7",
+      "purl": "pkg:cargo/cranelift-isle@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1613,9 +1608,9 @@
     {
       "type": "library",
       "name": "cranelift-native",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "required",
-      "purl": "pkg:cargo/cranelift-native@0.135.7",
+      "purl": "pkg:cargo/cranelift-native@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1634,9 +1629,9 @@
     {
       "type": "library",
       "name": "cranelift-srcgen",
-      "version": "0.135.7",
+      "version": "0.135.12",
       "scope": "excluded",
-      "purl": "pkg:cargo/cranelift-srcgen@0.135.7",
+      "purl": "pkg:cargo/cranelift-srcgen@0.135.12",
       "licenses": [
         {
           "license": {
@@ -1661,9 +1656,9 @@
     {
       "type": "library",
       "name": "crc32fast",
-      "version": "1.5.3",
+      "version": "1.5.6",
       "scope": "required",
-      "purl": "pkg:cargo/crc32fast@1.5.3",
+      "purl": "pkg:cargo/crc32fast@1.5.6",
       "licenses": [
         {
           "license": {
@@ -1767,9 +1762,9 @@
     {
       "type": "library",
       "name": "crypto-bigint",
-      "version": "0.7.10",
+      "version": "0.7.12",
       "scope": "required",
-      "purl": "pkg:cargo/crypto-bigint@0.7.10",
+      "purl": "pkg:cargo/crypto-bigint@0.7.12",
       "licenses": [
         {
           "license": {
@@ -1877,9 +1872,9 @@
     {
       "type": "library",
       "name": "ctutils",
-      "version": "0.4.6",
+      "version": "0.4.9",
       "scope": "required",
-      "purl": "pkg:cargo/ctutils@0.4.6",
+      "purl": "pkg:cargo/ctutils@0.4.9",
       "licenses": [
         {
           "license": {
@@ -2511,9 +2506,9 @@
     {
       "type": "library",
       "name": "flate2",
-      "version": "1.1.10",
+      "version": "1.1.11",
       "scope": "required",
-      "purl": "pkg:cargo/flate2@1.1.10",
+      "purl": "pkg:cargo/flate2@1.1.11",
       "licenses": [
         {
           "license": {
@@ -2927,9 +2922,9 @@
     {
       "type": "library",
       "name": "gimli",
-      "version": "0.32.3",
+      "version": "0.33.0",
       "scope": "required",
-      "purl": "pkg:cargo/gimli@0.32.3",
+      "purl": "pkg:cargo/gimli@0.33.0",
       "licenses": [
         {
           "license": {
@@ -2949,9 +2944,9 @@
     {
       "type": "library",
       "name": "gimli",
-      "version": "0.33.0",
+      "version": "0.34.1",
       "scope": "required",
-      "purl": "pkg:cargo/gimli@0.33.0",
+      "purl": "pkg:cargo/gimli@0.34.1",
       "licenses": [
         {
           "license": {
@@ -3907,9 +3902,9 @@
     {
       "type": "library",
       "name": "js-sys",
-      "version": "0.3.106",
+      "version": "0.3.107",
       "scope": "required",
-      "purl": "pkg:cargo/js-sys@0.3.106",
+      "purl": "pkg:cargo/js-sys@0.3.107",
       "licenses": [
         {
           "license": {
@@ -3946,28 +3941,6 @@
           }
         }
       ]
-    },
-    {
-      "type": "library",
-      "name": "leb128",
-      "version": "0.2.7",
-      "scope": "required",
-      "purl": "pkg:cargo/leb128@0.2.7",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2015 The Rust Project Developers"
     },
     {
       "type": "library",
@@ -5292,9 +5265,9 @@
     {
       "type": "library",
       "name": "pkcs1",
-      "version": "0.8.0-rc.5",
+      "version": "0.8.0",
       "scope": "required",
-      "purl": "pkg:cargo/pkcs1@0.8.0-rc.5",
+      "purl": "pkg:cargo/pkcs1@0.8.0",
       "licenses": [
         {
           "license": {
@@ -5309,7 +5282,7 @@
           }
         }
       ],
-      "copyright": "Copyright (c) 2021-2025 The RustCrypto Project Developers"
+      "copyright": "Copyright (c) 2021-2026 The RustCrypto Project Developers"
     },
     {
       "type": "library",
@@ -5386,9 +5359,9 @@
     {
       "type": "library",
       "name": "postcard",
-      "version": "1.1.3",
+      "version": "1.2.0",
       "scope": "required",
-      "purl": "pkg:cargo/postcard@1.1.3",
+      "purl": "pkg:cargo/postcard@1.2.0",
       "licenses": [
         {
           "license": {
@@ -5631,9 +5604,9 @@
     {
       "type": "library",
       "name": "psl",
-      "version": "2.1.245",
+      "version": "2.1.282",
       "scope": "required",
-      "purl": "pkg:cargo/psl@2.1.245",
+      "purl": "pkg:cargo/psl@2.1.282",
       "licenses": [
         {
           "license": {
@@ -5653,9 +5626,9 @@
     {
       "type": "library",
       "name": "pulley-interpreter",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/pulley-interpreter@48.0.7",
+      "purl": "pkg:cargo/pulley-interpreter@48.0.12",
       "licenses": [
         {
           "license": {
@@ -5674,9 +5647,9 @@
     {
       "type": "library",
       "name": "pulley-macros",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/pulley-macros@48.0.7",
+      "purl": "pkg:cargo/pulley-macros@48.0.12",
       "licenses": [
         {
           "license": {
@@ -6021,9 +5994,9 @@
     {
       "type": "library",
       "name": "regex-automata",
-      "version": "0.4.18",
+      "version": "0.4.19",
       "scope": "required",
-      "purl": "pkg:cargo/regex-automata@0.4.18",
+      "purl": "pkg:cargo/regex-automata@0.4.19",
       "licenses": [
         {
           "license": {
@@ -6043,9 +6016,9 @@
     {
       "type": "library",
       "name": "regex-syntax",
-      "version": "0.8.11",
+      "version": "0.8.12",
       "scope": "required",
-      "purl": "pkg:cargo/regex-syntax@0.8.11",
+      "purl": "pkg:cargo/regex-syntax@0.8.12",
       "licenses": [
         {
           "license": {
@@ -6065,9 +6038,9 @@
     {
       "type": "library",
       "name": "regex",
-      "version": "1.13.1",
+      "version": "1.13.2",
       "scope": "required",
-      "purl": "pkg:cargo/regex@1.13.1",
+      "purl": "pkg:cargo/regex@1.13.2",
       "licenses": [
         {
           "license": {
@@ -6195,9 +6168,9 @@
     {
       "type": "library",
       "name": "rsa",
-      "version": "0.10.0-rc.19",
+      "version": "0.10.0",
       "scope": "required",
-      "purl": "pkg:cargo/rsa@0.10.0-rc.19",
+      "purl": "pkg:cargo/rsa@0.10.0",
       "licenses": [
         {
           "license": {
@@ -6861,9 +6834,9 @@
     {
       "type": "library",
       "name": "sha2",
-      "version": "0.11.1",
+      "version": "0.11.3",
       "scope": "required",
-      "purl": "pkg:cargo/sha2@0.11.1",
+      "purl": "pkg:cargo/sha2@0.11.3",
       "licenses": [
         {
           "license": {
@@ -8148,28 +8121,6 @@
     },
     {
       "type": "library",
-      "name": "unty",
-      "version": "0.0.4",
-      "scope": "required",
-      "purl": "pkg:cargo/unty@0.0.4",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        },
-        {
-          "license": {
-            "id": "Apache-2.0",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2023 Bincode"
-    },
-    {
-      "type": "library",
       "name": "url",
       "version": "2.5.8",
       "scope": "required",
@@ -8237,9 +8188,9 @@
     {
       "type": "library",
       "name": "uuid",
-      "version": "1.29.0",
+      "version": "1.29.3",
       "scope": "required",
-      "purl": "pkg:cargo/uuid@1.29.0",
+      "purl": "pkg:cargo/uuid@1.29.3",
       "licenses": [
         {
           "license": {
@@ -8329,22 +8280,6 @@
     },
     {
       "type": "library",
-      "name": "virtue",
-      "version": "0.0.18",
-      "scope": "required",
-      "purl": "pkg:cargo/virtue@0.0.18",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT",
-            "acknowledgement": "declared"
-          }
-        }
-      ],
-      "copyright": "Copyright (c) 2021 Victor Koenders"
-    },
-    {
-      "type": "library",
       "name": "walkdir",
       "version": "2.5.0",
       "scope": "required",
@@ -8368,9 +8303,9 @@
     {
       "type": "library",
       "name": "walrus-macro",
-      "version": "0.26.0",
+      "version": "0.26.1",
       "scope": "required",
-      "purl": "pkg:cargo/walrus-macro@0.26.0",
+      "purl": "pkg:cargo/walrus-macro@0.26.1",
       "licenses": [
         {
           "license": {
@@ -8390,9 +8325,9 @@
     {
       "type": "library",
       "name": "walrus",
-      "version": "0.27.3",
+      "version": "0.29.1",
       "scope": "required",
-      "purl": "pkg:cargo/walrus@0.27.3",
+      "purl": "pkg:cargo/walrus@0.29.1",
       "licenses": [
         {
           "license": {
@@ -8482,9 +8417,9 @@
     {
       "type": "library",
       "name": "wasm-bindgen-futures",
-      "version": "0.4.79",
+      "version": "0.4.80",
       "scope": "required",
-      "purl": "pkg:cargo/wasm-bindgen-futures@0.4.79",
+      "purl": "pkg:cargo/wasm-bindgen-futures@0.4.80",
       "licenses": [
         {
           "license": {
@@ -8504,9 +8439,9 @@
     {
       "type": "library",
       "name": "wasm-bindgen-macro-support",
-      "version": "0.2.129",
+      "version": "0.2.130",
       "scope": "required",
-      "purl": "pkg:cargo/wasm-bindgen-macro-support@0.2.129",
+      "purl": "pkg:cargo/wasm-bindgen-macro-support@0.2.130",
       "licenses": [
         {
           "license": {
@@ -8526,9 +8461,9 @@
     {
       "type": "library",
       "name": "wasm-bindgen-macro",
-      "version": "0.2.129",
+      "version": "0.2.130",
       "scope": "required",
-      "purl": "pkg:cargo/wasm-bindgen-macro@0.2.129",
+      "purl": "pkg:cargo/wasm-bindgen-macro@0.2.130",
       "licenses": [
         {
           "license": {
@@ -8548,9 +8483,9 @@
     {
       "type": "library",
       "name": "wasm-bindgen-shared",
-      "version": "0.2.129",
+      "version": "0.2.130",
       "scope": "required",
-      "purl": "pkg:cargo/wasm-bindgen-shared@0.2.129",
+      "purl": "pkg:cargo/wasm-bindgen-shared@0.2.130",
       "licenses": [
         {
           "license": {
@@ -8570,9 +8505,9 @@
     {
       "type": "library",
       "name": "wasm-bindgen",
-      "version": "0.2.129",
+      "version": "0.2.130",
       "scope": "required",
-      "purl": "pkg:cargo/wasm-bindgen@0.2.129",
+      "purl": "pkg:cargo/wasm-bindgen@0.2.130",
       "licenses": [
         {
           "license": {
@@ -8727,9 +8662,9 @@
     {
       "type": "library",
       "name": "wasmtime-environ",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-environ@48.0.7",
+      "purl": "pkg:cargo/wasmtime-environ@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8748,9 +8683,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-component-util",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-component-util@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-component-util@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8769,9 +8704,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-core",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-core@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-core@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8790,9 +8725,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-cranelift",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-cranelift@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-cranelift@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8811,9 +8746,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-fiber",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-fiber@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-fiber@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8832,9 +8767,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-jit-debug",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-jit-debug@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-jit-debug@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8853,9 +8788,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-jit-icache-coherence",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-jit-icache-coherence@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-jit-icache-coherence@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8874,9 +8809,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-unwinder",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-unwinder@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-unwinder@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8895,9 +8830,9 @@
     {
       "type": "library",
       "name": "wasmtime-internal-versioned-export-macros",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime-internal-versioned-export-macros@48.0.7",
+      "purl": "pkg:cargo/wasmtime-internal-versioned-export-macros@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8916,9 +8851,9 @@
     {
       "type": "library",
       "name": "wasmtime",
-      "version": "48.0.7",
+      "version": "48.0.12",
       "scope": "required",
-      "purl": "pkg:cargo/wasmtime@48.0.7",
+      "purl": "pkg:cargo/wasmtime@48.0.12",
       "licenses": [
         {
           "license": {
@@ -8937,9 +8872,9 @@
     {
       "type": "library",
       "name": "web-sys",
-      "version": "0.3.106",
+      "version": "0.3.107",
       "scope": "required",
-      "purl": "pkg:cargo/web-sys@0.3.106",
+      "purl": "pkg:cargo/web-sys@0.3.107",
       "licenses": [
         {
           "license": {
@@ -9965,9 +9900,9 @@
     {
       "type": "library",
       "name": "yara-x-macros",
-      "version": "1.22.1",
+      "version": "1.25.0",
       "scope": "required",
-      "purl": "pkg:cargo/yara-x-macros@1.22.1",
+      "purl": "pkg:cargo/yara-x-macros@1.25.0",
       "licenses": [
         {
           "license": {
@@ -9980,9 +9915,9 @@
     {
       "type": "library",
       "name": "yara-x-parser",
-      "version": "1.22.1",
+      "version": "1.25.0",
       "scope": "required",
-      "purl": "pkg:cargo/yara-x-parser@1.22.1",
+      "purl": "pkg:cargo/yara-x-parser@1.25.0",
       "licenses": [
         {
           "license": {
@@ -9995,9 +9930,9 @@
     {
       "type": "library",
       "name": "yara-x-proto",
-      "version": "1.22.1",
+      "version": "1.25.0",
       "scope": "excluded",
-      "purl": "pkg:cargo/yara-x-proto@1.22.1",
+      "purl": "pkg:cargo/yara-x-proto@1.25.0",
       "licenses": [
         {
           "license": {
@@ -10016,9 +9951,9 @@
     {
       "type": "library",
       "name": "yara-x",
-      "version": "1.22.1",
+      "version": "1.25.0",
       "scope": "required",
-      "purl": "pkg:cargo/yara-x@1.22.1",
+      "purl": "pkg:cargo/yara-x@1.25.0",
       "licenses": [
         {
           "license": {
@@ -10228,6 +10163,28 @@
     },
     {
       "type": "library",
+      "name": "zeroize_derive",
+      "version": "1.5.0",
+      "scope": "required",
+      "purl": "pkg:cargo/zeroize_derive@1.5.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0",
+            "acknowledgement": "declared"
+          }
+        },
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2019-2026 The RustCrypto Project Developers"
+    },
+    {
+      "type": "library",
       "name": "zerotrie",
       "version": "0.2.5",
       "scope": "required",
@@ -10277,9 +10234,9 @@
     {
       "type": "library",
       "name": "zip",
-      "version": "9.1.2",
+      "version": "9.10.0",
       "scope": "required",
-      "purl": "pkg:cargo/zip@9.1.2",
+      "purl": "pkg:cargo/zip@9.10.0",
       "licenses": [
         {
           "license": {
