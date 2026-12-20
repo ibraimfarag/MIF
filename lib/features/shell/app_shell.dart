@@ -683,9 +683,18 @@ class _BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The real logo at its original aspect (the shield art is taller
-    // than wide, ~0.79), bare: no tile, no circle, no padding, no
-    // clip — nothing crops or squashes it.
-    return const BrandLogo(size: Size(30, 38));
+    // than wide, ~0.79) inside its white rounded-square tile, as
+    // before: the tile never crops or squashes it.
+    return Container(
+      width: 38,
+      height: 38,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: AppRadius.borderLg,
+      ),
+      child: const BrandLogo(size: Size(22, 28)),
+    );
   }
 }
 
