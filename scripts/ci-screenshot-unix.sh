@@ -13,8 +13,16 @@ if [ "$(uname)" = "Darwin" ]; then
   sleep "$WAIT"
   if ! kill -0 "$PID" 2>/dev/null; then echo "app exited early"; cat /tmp/mics-app.log; exit 1; fi
   # TCC may yield a wallpaper-only frame on hosted runners; the PNG size
-  # check below plus the visual-gate captures keep that honest.
-  screencapture -x -t png "$OUT" || exit 1
+  # check below plus the visual-gate captures keep that honest. The Intel
+  # runner also intermittently reports "could not create image from
+  # display" while its virtual display settles, so retry before failing.
+  ok=0
+  for attempt in 1 2 3 4 5; do
+    if screencapture -x -t png "$OUT" && [ -s "$OUT" ]; then ok=1; break; fi
+    echo "screencapture attempt $attempt failed; retrying"
+    sleep 4
+  done
+  [ "$ok" = 1 ] || exit 1
   kill "$PID" 2>/dev/null || true
 else
   . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME $(uname -m)" > "$(dirname "$OUT")/os.txt"
