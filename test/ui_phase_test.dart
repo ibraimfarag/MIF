@@ -1,6 +1,7 @@
 // UI phase: the button standard, the window radius constant, and the
 // previous/current scan separation on the vulnerability screen.
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -108,7 +109,7 @@ void main() {
             children: <Widget>[
               AppButton.primary('OK', onPressed: () {}),
               AppButton.secondary('Refresh', onPressed: () {}),
-              AppIconAction(icon: Icons.refresh, onPressed: () {}),
+              AppIconAction(icon: FluentIcons.arrow_sync_24_regular, onPressed: () {}),
             ],
           ),
         ),

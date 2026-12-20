@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
@@ -119,15 +120,15 @@ class _ReadCoverage extends StatelessWidget {
     final Color color;
     final String key;
     if (s.readAvailable == true) {
-      icon = Icons.verified_user_outlined;
+      icon = FluentIcons.shield_checkmark_24_regular;
       color = AppColors.green;
       key = 'canaries.readDetection.on';
     } else if (s.readAvailable == false) {
-      icon = Icons.warning_amber_outlined;
+      icon = FluentIcons.warning_24_regular;
       color = AppColors.yellow;
       key = 'canaries.readDetection.off';
     } else {
-      icon = Icons.help_outline;
+      icon = FluentIcons.question_circle_24_regular;
       color = AppColors.muted;
       key = 'canaries.readDetection.unknown';
     }
@@ -222,7 +223,7 @@ class _CanaryRow extends StatelessWidget {
             ),
             AppSpace.gapHMd,
             AppIconAction(
-              icon: Icons.delete_outline,
+              icon: FluentIcons.delete_24_regular,
               tooltip: context.tr('common.remove'),
               onPressed: onRemove,
             ),
@@ -273,7 +274,7 @@ class _CanariesScreenState extends ConsumerState<CanariesScreen> {
       actions: <Widget>[
         AppButton.primary(
           context.tr('canaries.deploy'),
-          icon: Icons.download_outlined,
+          icon: FluentIcons.arrow_download_24_regular,
           onPressed: () => ref.read(canariesProvider.notifier).deploy(),
         ),
       ],
@@ -316,7 +317,7 @@ class _CanariesScreenState extends ConsumerState<CanariesScreen> {
               ),
               AppSpace.gapHMd,
               AppIconAction(
-                icon: Icons.add,
+                icon: FluentIcons.add_24_regular,
                 color: AppColors.cyan,
                 tooltip: context.tr('common.add'),
                 onPressed: _add,
@@ -336,7 +337,7 @@ class _CanariesScreenState extends ConsumerState<CanariesScreen> {
               child: const Padding(
                 padding: EdgeInsets.all(AppSpace.xl),
                 child: AppEmptyState(
-                  icon: Icons.egg_outlined,
+                  icon: FluentIcons.animal_cat_24_regular,
                   titleKey: 'canaries.empty.title',
                   bodyKey: 'canaries.empty.body',
                 ),

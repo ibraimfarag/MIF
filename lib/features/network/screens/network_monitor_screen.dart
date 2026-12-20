@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -212,17 +213,17 @@ class _NetworkMonitorScreenState extends ConsumerState<NetworkMonitorScreen> {
                 ButtonSegment<int>(
                   value: 0,
                   label: Text(context.tr('nav.network')),
-                  icon: const Icon(Icons.lan),
+                  icon: const Icon(FluentIcons.globe_24_regular),
                 ),
                 ButtonSegment<int>(
                   value: 1,
                   label: Text(context.tr('network.firewall')),
-                  icon: const Icon(Icons.security),
+                  icon: const Icon(FluentIcons.shield_24_regular),
                 ),
                 ButtonSegment<int>(
                   value: 2,
                   label: Text(context.tr('network.interfaces')),
-                  icon: const Icon(Icons.settings_ethernet),
+                  icon: const Icon(FluentIcons.plug_connected_24_regular),
                 ),
               ],
               selected: <int>{_tab},
@@ -302,7 +303,7 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
       confirmLabel: context.tr('network.block'),
       cancelLabel: context.tr('common.cancel'),
       danger: true,
-      icon: Icons.block,
+      icon: FluentIcons.prohibited_24_regular,
     );
     if (!yes) return;
     final err = await ref.read(connectionsProvider.notifier).block(block);
@@ -320,7 +321,7 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
       await ref.read(connectionsProvider.notifier).refresh();
       ref.read(notificationCentreProvider.notifier).recordNotice(NoticeEntry(
             at: DateTime.now(),
-            icon: Icons.block,
+            icon: FluentIcons.prohibited_24_regular,
             title: blockedNotice,
             body: undoHint,
             detail: '${conn.processName} · ${block.port}',
@@ -445,7 +446,7 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
                 AppSpace.gapHMd,
                 AppButton.secondary(
                   context.tr('common.refresh'),
-                  icon: Icons.refresh,
+                  icon: FluentIcons.arrow_sync_24_regular,
                   onPressed: () =>
                       ref.read(connectionsProvider.notifier).refresh(),
                 ),
@@ -646,7 +647,7 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
                     AppSpace.gapHMd,
                   ],
                   Icon(
-                    open ? Icons.expand_more : Icons.chevron_right,
+                    open ? FluentIcons.chevron_down_24_regular : FluentIcons.chevron_right_24_regular,
                     size: AppIconSize.sm,
                     color: AppColors.muted,
                   ),
@@ -685,7 +686,7 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
                     AppSpace.gapHMd,
                     if (c.block != null)
                       AppIconAction(
-                        icon: Icons.block,
+                        icon: FluentIcons.prohibited_24_regular,
                         color: AppColors.orange,
                         tooltip: context.tr('network.block'),
                         onPressed: () => _block(c),
@@ -694,7 +695,7 @@ class _ConnectionsViewState extends ConsumerState<_ConnectionsView> {
                       Tooltip(
                         message: context.tr('network.noBlock'),
                         child: Icon(
-                          Icons.block,
+                          FluentIcons.prohibited_24_regular,
                           size: AppIconSize.sm,
                           color: AppColors.border,
                         ),
@@ -728,7 +729,7 @@ class _Pager extends StatelessWidget {
       children: <Widget>[
         AppButton.secondary(
           context.tr('common.previous'),
-          icon: Icons.chevron_left,
+          icon: FluentIcons.chevron_left_24_regular,
           onPressed: page > 0 ? () => onPage(page - 1) : null,
         ),
         AppSpace.gapHMd,
@@ -742,7 +743,7 @@ class _Pager extends StatelessWidget {
         AppSpace.gapHMd,
         AppButton.secondary(
           context.tr('common.next'),
-          icon: Icons.chevron_right,
+          icon: FluentIcons.chevron_right_24_regular,
           onPressed: page < pageCount - 1 ? () => onPage(page + 1) : null,
         ),
       ],
@@ -764,7 +765,7 @@ class _FirewallView extends ConsumerWidget {
       confirmLabel: context.tr('common.remove'),
       cancelLabel: context.tr('common.cancel'),
       danger: true,
-      icon: Icons.delete_outline,
+      icon: FluentIcons.delete_24_regular,
     );
     if (!yes || !context.mounted) return;
     await ref.read(firewallProvider.notifier).removeRule(name);
@@ -808,7 +809,7 @@ class _FirewallView extends ConsumerWidget {
               .replaceAll('{count}', '${fw.rules.length}'),
           action: AppButton.secondary(
             context.tr('common.refresh'),
-            icon: Icons.refresh,
+            icon: FluentIcons.arrow_sync_24_regular,
             onPressed: () => ref.read(firewallProvider.notifier).refresh(),
           ),
         ),
@@ -833,7 +834,7 @@ class _FirewallView extends ConsumerWidget {
                   ),
                   AppSpace.gapHMd,
                   AppIconAction(
-                    icon: Icons.delete_outline,
+                    icon: FluentIcons.delete_24_regular,
                     color: AppColors.muted,
                     tooltip: context.tr('common.remove'),
                     onPressed: () => _removeRule(context, ref, r.name),
@@ -994,7 +995,7 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
           title: context.tr('network.interfaces'),
           action: AppButton.secondary(
             context.tr('common.refresh'),
-            icon: Icons.refresh,
+            icon: FluentIcons.arrow_sync_24_regular,
             onPressed: () =>
                 ref.read(networkInterfacesProvider.notifier).refresh(),
           ),
@@ -1060,8 +1061,8 @@ class _InterfacesViewState extends ConsumerState<_InterfacesView> {
                     AppSpace.gapHMd,
                     Icon(
                       _virtualOpen
-                          ? Icons.expand_more
-                          : Icons.chevron_right,
+                          ? FluentIcons.chevron_down_24_regular
+                          : FluentIcons.chevron_right_24_regular,
                       size: AppIconSize.sm,
                       color: AppColors.muted,
                     ),
@@ -1257,7 +1258,7 @@ class _CountryBlockCardState extends ConsumerState<_CountryBlockCard> {
         child: Row(
           children: <Widget>[
             Icon(
-              Icons.public_off,
+              FluentIcons.globe_prohibited_24_regular,
               size: AppIconSize.sm,
               color: AppColors.cyan,
             ),
@@ -1277,13 +1278,13 @@ class _CountryBlockCardState extends ConsumerState<_CountryBlockCard> {
               selected == null
                   ? context.tr('network.pickCountry')
                   : '${_name(selected, arabic)} (${selected.code})',
-              icon: Icons.arrow_drop_down,
+              icon: FluentIcons.caret_down_24_regular,
               onPressed: () => _pick(arabic),
             ),
             AppSpace.gapHMd,
             AppButton.primary(
               context.tr('network.blockCountryButton'),
-              icon: Icons.block,
+              icon: FluentIcons.prohibited_24_regular,
               onPressed: selected == null
                   ? null
                   : () => ref

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -173,7 +174,7 @@ void main() {
     expect(find.textContaining('on demand'), findsOneWidget,
         reason: 'NVD is recorded by scans, not scheduled');
 
-    await tester.tap(find.byIcon(Icons.sync));
+    await tester.tap(find.byIcon(FluentIcons.arrow_sync_24_regular));
     await tester.pump();
     expect(ipc.syncCalled, isTrue);
   });

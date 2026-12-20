@@ -7,6 +7,7 @@
 // hands the chosen entry back.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
@@ -271,7 +272,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                                 padding:
                                     const EdgeInsets.all(AppSpace.xxl),
                                 child: AppEmptyState(
-                                  icon: Icons.search_off,
+                                  icon: FluentIcons.search_info_24_regular,
                                   titleKey: 'shell.palette.empty',
                                 ),
                               )

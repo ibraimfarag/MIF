@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/widgets/widgets.dart';
 
@@ -15,18 +16,18 @@ void main() {
     );
 
     expect(find.text('Search findings'), findsOneWidget);
-    expect(find.byIcon(Icons.close), findsNothing);
+    expect(find.byIcon(FluentIcons.dismiss_24_regular), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'tls');
     await tester.pump();
     expect(seen, <String>['tls']);
     // The clear affordance only exists once there is something to clear.
-    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.byIcon(FluentIcons.dismiss_24_regular), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.close));
+    await tester.tap(find.byIcon(FluentIcons.dismiss_24_regular));
     await tester.pump();
     expect(seen.last, '');
-    expect(find.byIcon(Icons.close), findsNothing);
+    expect(find.byIcon(FluentIcons.dismiss_24_regular), findsNothing);
   });
 
   testWidgets('a single-choice chip row replaces the selection', (

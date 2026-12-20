@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
@@ -93,7 +94,7 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
       actions: <Widget>[
         AppButton.secondary(
           context.tr('common.refresh'),
-          icon: Icons.refresh,
+          icon: FluentIcons.arrow_sync_24_regular,
           onPressed: () => ref.read(incidentsProvider.notifier).refresh(),
         ),
       ],
@@ -107,7 +108,7 @@ class _IncidentsScreenState extends ConsumerState<IncidentsScreen> {
             AppInlineNotice(
               messageKey: 'incidents.empty',
               tone: AppNoticeTone.success,
-              icon: Icons.verified_user,
+              icon: FluentIcons.shield_checkmark_24_filled,
             )
           else
             for (var i = 0; i < incidents.length; i++) ...<Widget>[
@@ -197,7 +198,7 @@ class _IncidentCardState extends ConsumerState<_IncidentCard> {
                   ),
                   AppSpace.gapHMd,
                   Icon(
-                    _open ? Icons.expand_more : Icons.chevron_right,
+                    _open ? FluentIcons.chevron_down_24_regular : FluentIcons.chevron_right_24_regular,
                     size: AppIconSize.sm,
                     color: AppColors.muted,
                   ),
@@ -221,7 +222,7 @@ class _IncidentCardState extends ConsumerState<_IncidentCard> {
                     child: Row(
                       children: <Widget>[
                         Icon(
-                          Icons.chevron_right,
+                          FluentIcons.chevron_right_24_regular,
                           size: AppIconSize.xs,
                           color: AppColors.muted,
                         ),

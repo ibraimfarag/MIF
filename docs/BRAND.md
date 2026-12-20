@@ -37,3 +37,11 @@ Source of truth in code: `AppColors` in `lib/core/theme/app_theme.dart`
 `tool/write_screenshots_test.dart` (Store/README captures). Contrast is pinned by
 `test/light_contrast_audit_test.dart` and
 `test/dark_contrast_audit_test.dart`.
+
+## Icons
+
+UI icons are Microsoft Fluent System Icons (regular style; filled only where
+the state itself is filled/active), in the current colours: muted
+gray/lavender inactive and teal selected. The custom shield/layer artwork
+remains MICS artwork. Fluent icons are MIT-licensed; see
+`THIRD-PARTY-NOTICES`.

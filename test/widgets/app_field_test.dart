@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/widgets/widgets.dart';
@@ -101,12 +102,12 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.byIcon(FluentIcons.add_24_regular));
     expect(controller.text, '10');
     // 10 is the ceiling: one more step stays there.
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.byIcon(FluentIcons.add_24_regular));
     expect(controller.text, '10');
-    await tester.tap(find.byIcon(Icons.remove));
+    await tester.tap(find.byIcon(FluentIcons.subtract_24_regular));
     expect(controller.text, '8');
   });
 

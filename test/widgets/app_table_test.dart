@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/widgets/widgets.dart';
@@ -145,7 +146,7 @@ void main() {
     await pumpHarness(
       tester,
       AppListRow(
-        icon: Icons.check,
+        icon: FluentIcons.checkmark_24_regular,
         title: 'Rotate the server key',
         subtitle: 'Due today',
         onTap: () => taps++,

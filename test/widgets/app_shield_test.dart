@@ -15,6 +15,7 @@
 // real scope by `ui_screens_test.dart`.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/widgets/widgets.dart';
@@ -100,7 +101,7 @@ void main() {
         tester,
         AppActionTile(
           label: 'Scan',
-          icon: Icons.bug_report_outlined,
+          icon: FluentIcons.bug_24_regular,
           onTap: () => taps++,
         ),
       );
@@ -116,13 +117,13 @@ void main() {
         tester,
         AppActionTile(
           label: 'Vulns',
-          icon: Icons.gpp_maybe_outlined,
+          icon: FluentIcons.shield_error_24_regular,
           accent: AppColors.red,
         ),
       );
 
       expect(
-        tester.widget<Icon>(find.byIcon(Icons.gpp_maybe_outlined)).color,
+        tester.widget<Icon>(find.byIcon(FluentIcons.shield_error_24_regular)).color,
         AppColors.red,
       );
     });
@@ -131,7 +132,7 @@ void main() {
         (WidgetTester tester) async {
       await pumpHarness(
         tester,
-        const AppActionTile(label: 'Later', icon: Icons.lock_outline),
+        const AppActionTile(label: 'Later', icon: FluentIcons.lock_closed_24_regular),
       );
 
       // Tapping must not throw: the gesture handler is absent, not failing.
@@ -151,9 +152,9 @@ void main() {
         tester,
         const AppActionBar(
           actions: <Widget>[
-            AppActionTile(label: 'One', icon: Icons.lock_outline),
-            AppActionTile(label: 'Two', icon: Icons.lock_outline),
-            AppActionTile(label: 'Three', icon: Icons.lock_outline),
+            AppActionTile(label: 'One', icon: FluentIcons.lock_closed_24_regular),
+            AppActionTile(label: 'Two', icon: FluentIcons.lock_closed_24_regular),
+            AppActionTile(label: 'Three', icon: FluentIcons.lock_closed_24_regular),
           ],
         ),
       );

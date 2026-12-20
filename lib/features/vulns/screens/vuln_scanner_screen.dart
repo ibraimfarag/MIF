@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -410,7 +411,7 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
         if (st.scanning || st.results.isNotEmpty || hasPrevious)
           AppButton(
             labelKey: 'vulns.scan',
-            icon: Icons.radar,
+            icon: FluentIcons.target_24_regular,
             onPressed: st.scanning
                 ? null
                 : () => ref.read(vulnProvider.notifier).scan(),
@@ -418,7 +419,7 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
         if (st.scanning)
           AppButton.secondary(
             context.tr('vulns.cancel'),
-            icon: Icons.stop,
+            icon: FluentIcons.stop_24_regular,
             onPressed: () => ref.read(vulnProvider.notifier).stop(),
           ),
       ],
@@ -507,8 +508,8 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
                     ),
                     Icon(
                       _previousOpen
-                          ? Icons.expand_more
-                          : Icons.chevron_right,
+                          ? FluentIcons.chevron_down_24_regular
+                          : FluentIcons.chevron_right_24_regular,
                       size: AppIconSize.sm,
                       color: AppColors.muted,
                     ),
@@ -526,7 +527,7 @@ class _VulnScannerScreenState extends ConsumerState<VulnScannerScreen> {
               if (st.previousResults.isEmpty)
                 AppInlineNotice(
                   messageKey: 'vulns.noneFound',
-                  icon: Icons.check_circle,
+                  icon: FluentIcons.checkmark_circle_24_filled,
                   tone: AppNoticeTone.success,
                 )
               else
@@ -555,7 +556,7 @@ class _ScanHeading extends StatelessWidget {
     return Row(
       children: <Widget>[
         Icon(
-          old ? Icons.history : Icons.radar,
+          old ? FluentIcons.history_24_regular : FluentIcons.target_24_regular,
           size: AppIconSize.sm,
           color: old ? AppColors.muted : AppColors.cyan,
         ),
@@ -602,7 +603,7 @@ class _VulnProgress extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(Icons.radar, size: AppIconSize.xs, color: AppColors.cyan),
+              Icon(FluentIcons.target_24_regular, size: AppIconSize.xs, color: AppColors.cyan),
               AppSpace.gapHMd,
               Expanded(
                 child: AppText.body(
@@ -897,7 +898,7 @@ class _VulnEmpty extends StatelessWidget {
             AppSpace.gapXl,
             AppButton(
               labelKey: 'vulns.scan',
-              icon: Icons.radar,
+              icon: FluentIcons.target_24_regular,
               onPressed: onScan,
             ),
           ],

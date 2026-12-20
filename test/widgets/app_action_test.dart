@@ -1,6 +1,7 @@
 // `Tristate` is the engine's tri-state for the flags `flagsCollection` reports;
 // `package:flutter/semantics.dart` does not re-export it.
 import 'dart:ui' show Tristate;
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -11,7 +12,7 @@ import 'harness.dart';
 
 /// One tile, with nothing around it.
 Widget _tile({VoidCallback? onTap}) {
-  return AppActionTile(label: 'Later', icon: Icons.schedule, onTap: onTap);
+  return AppActionTile(label: 'Later', icon: FluentIcons.clock_24_regular, onTap: onTap);
 }
 
 void main() {

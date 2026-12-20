@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -150,7 +151,7 @@ class _AppSelectState<T> extends State<AppSelect<T>> {
           isExpanded: true,
           dropdownColor: AppColors.surfaceRaised,
           borderRadius: AppRadius.borderLg,
-          icon: const Icon(Icons.expand_more, size: AppIconSize.sm),
+          icon: const Icon(FluentIcons.chevron_down_24_regular, size: AppIconSize.sm),
           hint: widget.hint == null && widget.hintKey == null
               ? null
               : Text(appLabel(context, key: widget.hintKey, text: widget.hint)),
@@ -284,12 +285,12 @@ class AppNumberField extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   AppIconAction(
-                    icon: Icons.remove,
+                    icon: FluentIcons.subtract_24_regular,
                     tooltip: '-',
                     onPressed: () => _bump(-step!),
                   ),
                   AppIconAction(
-                    icon: Icons.add,
+                    icon: FluentIcons.add_24_regular,
                     tooltip: '+',
                     onPressed: () => _bump(step!),
                   ),

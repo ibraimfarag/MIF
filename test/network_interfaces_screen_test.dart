@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -136,7 +137,7 @@ Widget _harness(EngineIpc ipc) => ProviderScope(
 Future<void> _openInterfaces(WidgetTester tester, EngineIpc ipc) async {
   await tester.pumpWidget(_harness(ipc));
   await tester.pumpAndSettle();
-  await tester.tap(find.byIcon(Icons.settings_ethernet));
+  await tester.tap(find.byIcon(FluentIcons.plug_connected_24_regular));
   await tester.pumpAndSettle();
 }
 
@@ -154,7 +155,7 @@ void main() {
     expect(ipc.requests, contains('net.connections'));
     expect(ipc.requests, isNot(contains('net.interfaces')));
 
-    await tester.tap(find.byIcon(Icons.settings_ethernet));
+    await tester.tap(find.byIcon(FluentIcons.plug_connected_24_regular));
     await tester.pumpAndSettle();
 
     expect(ipc.requests, contains('net.interfaces'));

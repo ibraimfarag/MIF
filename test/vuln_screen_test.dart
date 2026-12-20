@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,7 +104,7 @@ void main() {
     expect(ipc.requests, contains('vuln.scan.start'),
         reason: 'no previous scan means an automatic background scan');
     expect(ipc.requests, isNot(contains('vuln.scan')));
-    expect(find.byIcon(Icons.stop), findsOneWidget,
+    expect(find.byIcon(FluentIcons.stop_24_regular), findsOneWidget,
         reason: 'a running job must be cancellable from the screen');
     // Let the automatic scan's start response land (its job id is what
     // progress is matched against).
@@ -130,7 +131,7 @@ void main() {
     expect(find.textContaining('7-Zip 25.01 (x64)'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.stop));
+    await tester.tap(find.byIcon(FluentIcons.stop_24_regular));
     await tester.pump();
     expect(ipc.cancelCalled, isTrue, reason: 'Stop must cancel the job id');
 
@@ -148,7 +149,7 @@ void main() {
     expect(ipc.requests, contains('job.get'));
     expect(find.text('7-Zip 25.01 (x64)'), findsOneWidget);
     expect(find.text('CVE-2025-0411'), findsOneWidget);
-    expect(find.byIcon(Icons.stop), findsNothing,
+    expect(find.byIcon(FluentIcons.stop_24_regular), findsNothing,
         reason: 'a finished job must not offer a cancel button');
   });
 
@@ -177,6 +178,6 @@ void main() {
     await tester.pump();
     expect(find.textContaining(RegExp(r'90%|٩٠')), findsNothing,
         reason: 'progress must be matched by job id, not shown blindly');
-    expect(find.byIcon(Icons.stop), findsOneWidget);
+    expect(find.byIcon(FluentIcons.stop_24_regular), findsOneWidget);
   });
 }

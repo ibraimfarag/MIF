@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
@@ -268,7 +269,7 @@ class _HardeningScreenState extends ConsumerState<HardeningScreen> {
                       .read(notificationCentreProvider.notifier)
                       .recordNotice(NoticeEntry(
                         at: DateTime.now(),
-                        icon: Icons.verified,
+                        icon: FluentIcons.shield_checkmark_24_filled,
                         title: context.tr('hardening.appliedNotice'),
                         body: undoHint,
                         detail: name,

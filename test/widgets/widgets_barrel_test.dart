@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/widgets/widgets.dart';
 
@@ -21,7 +22,7 @@ void main() {
       const AppBadge.neutral('pill'),
       AppBadge.severity('High', severity: 'High'),
       AppButton.primary('Run', onPressed: () {}),
-      const AppIconAction(icon: Icons.copy, onPressed: null),
+      const AppIconAction(icon: FluentIcons.copy_24_regular, onPressed: null),
       const AppStat(value: '1', label: 'Stat'),
       const AppStatGrid(stats: <Widget>[SizedBox.shrink()]),
       const AppMeter(label: 'Coverage', value: 0.5),

@@ -8,9 +8,9 @@
 // file mounts the panel alone and checks that glue against a seeded log.
 
 import 'dart:convert';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/notify/notification_center.dart';
@@ -43,7 +43,7 @@ NoticeEntry _notice({
 }) =>
     NoticeEntry(
       at: DateTime(2026, 11, 22, 9, 31),
-      icon: Icons.block,
+      icon: FluentIcons.prohibited_24_regular,
       title: title,
       body: 'You can undo this block from the notification centre.',
       undo: undo,

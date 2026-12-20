@@ -12,8 +12,9 @@
 // dismissing a corner card never removes the entry from the log.
 
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
-import 'package:flutter/material.dart' show IconData, Icons;
+import 'package:flutter/material.dart' show IconData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
 import 'package:mics_app/models/alert_card.dart';
@@ -60,7 +61,7 @@ class NoticeEntry extends CentreEntry {
     required this.body,
     required super.at,
     this.detail,
-    this.icon = Icons.undo,
+    this.icon = FluentIcons.arrow_undo_24_regular,
     this.undo,
   });
 

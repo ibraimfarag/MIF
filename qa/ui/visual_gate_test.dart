@@ -17,6 +17,7 @@
 library;
 
 import 'dart:typed_data';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,7 +79,7 @@ final Map<String, _View> _views = {
   'network-interfaces': _View(
     '/network',
     () => const NetworkMonitorScreen(),
-    (tester) async => tester.tap(find.byIcon(Icons.settings_ethernet)),
+    (tester) async => tester.tap(find.byIcon(FluentIcons.plug_connected_24_regular)),
   ),
 };
 

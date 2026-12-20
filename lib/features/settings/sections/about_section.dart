@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/package_integrity.dart';
@@ -78,18 +79,18 @@ class IntegrityLine extends ConsumerWidget {
     late final String copy;
     switch (integrity) {
       case PackageIntegrity.ok:
-        icon = Icons.verified_user_outlined;
+        icon = FluentIcons.shield_checkmark_24_regular;
         color = AppColors.green;
         copy = context.tr('settings.integrityOk');
         break;
       case PackageIntegrity.untrustedCertificate:
-        icon = Icons.gpp_maybe_outlined;
+        icon = FluentIcons.shield_error_24_regular;
         color = AppColors.muted;
         copy = context.tr('settings.integrityUntrusted');
         break;
       case PackageIntegrity.unverified:
       case PackageIntegrity.unknown:
-        icon = Icons.gpp_bad_outlined;
+        icon = FluentIcons.shield_dismiss_24_regular;
         color = AppColors.orange;
         copy = context.tr('settings.integrityUnverified');
         break;

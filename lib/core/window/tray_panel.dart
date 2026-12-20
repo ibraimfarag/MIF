@@ -14,6 +14,7 @@
 // screens do and is live without any syncing. What this file owns is
 // that window and the panel drawn in it.
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'dart:convert';
 import 'dart:io' show Platform, Process, exit;
 import 'dart:math' as math;
@@ -549,7 +550,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                     onPressed: () =>
                         ref.read(trayPanelProvider.notifier).close(),
                     tooltip: context.tr('shell.tray.close'),
-                    icon: const Icon(Icons.close, size: AppIconSize.xs),
+                    icon: const Icon(FluentIcons.dismiss_24_regular, size: AppIconSize.xs),
                     color: AppColors.muted,
                     splashRadius: 16,
                   ),
@@ -564,7 +565,7 @@ class _TrayPanelState extends ConsumerState<TrayPanel> {
                     onPressed: () => TrayPanelController.guestAction != null
                         ? TrayPanelController.guestAction!('restart')
                         : ref.read(engineIpcProvider).restartNow(),
-                    icon: const Icon(Icons.restart_alt, size: AppIconSize.sm),
+                    icon: const Icon(FluentIcons.arrow_counterclockwise_24_regular, size: AppIconSize.sm),
                     label: Text(context.tr('shell.engine.restart')),
                     style: FilledButton.styleFrom(
                       shape: const RoundedRectangleBorder(

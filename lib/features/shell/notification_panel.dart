@@ -10,6 +10,7 @@
 // log. It does not touch the corner cards, which are their own surface.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -190,7 +191,7 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
                           child: Row(
                             children: <Widget>[
                               Icon(
-                                Icons.notifications_none,
+                                FluentIcons.alert_24_regular,
                                 size: AppIconSize.sm,
                                 color: AppColors.muted,
                               ),
@@ -217,7 +218,7 @@ class _NotificationPanelState extends ConsumerState<NotificationPanel> {
                                   padding:
                                       const EdgeInsets.all(AppSpace.xl),
                                   child: AppEmptyState(
-                                    icon: Icons.notifications_none,
+                                    icon: FluentIcons.alert_24_regular,
                                     titleKey: 'shell.notifications.emptyTitle',
                                     bodyKey: 'shell.notifications.emptyBody',
                                   ),
@@ -346,7 +347,7 @@ class _CardRow extends StatelessWidget {
                 IconButton(
                   tooltip: context.tr('card.dismiss'),
                   onPressed: onDismiss,
-                  icon: const Icon(Icons.close, size: AppIconSize.xs),
+                  icon: const Icon(FluentIcons.dismiss_24_regular, size: AppIconSize.xs),
                   color: AppColors.muted,
                   visualDensity: VisualDensity.compact,
                 ),
@@ -457,7 +458,7 @@ class _NoticeRow extends StatelessWidget {
           IconButton(
             tooltip: context.tr('card.dismiss'),
             onPressed: onDismiss,
-            icon: const Icon(Icons.close, size: AppIconSize.xs),
+            icon: const Icon(FluentIcons.dismiss_24_regular, size: AppIconSize.xs),
             color: AppColors.muted,
             visualDensity: VisualDensity.compact,
           ),

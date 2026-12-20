@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 
 /// The destinations the Settings page is split into.
@@ -13,18 +14,18 @@ import 'package:mics_app/core/i18n/app_i18n.dart';
 /// search result and the section header all read them from here, so a section
 /// cannot appear in one of those places and go missing in another.
 enum SettingsSection {
-  general('general', Icons.tune, 'settings.general', 'settings.generalHint'),
-  appearance('appearance', Icons.palette_outlined, 'settings.appearance', null),
-  protection('protection', Icons.shield_outlined, 'settings.protection', null),
-  detection('detection', Icons.radar_outlined, 'settings.detection', null),
+  general('general', FluentIcons.options_24_regular, 'settings.general', 'settings.generalHint'),
+  appearance('appearance', FluentIcons.color_24_regular, 'settings.appearance', null),
+  protection('protection', FluentIcons.shield_24_regular, 'settings.protection', null),
+  detection('detection', FluentIcons.target_24_regular, 'settings.detection', null),
   notifications(
-      'notifications', Icons.notifications_outlined, 'settings.notifications', null),
-  privacy('privacy', Icons.cloud_sync_outlined, 'settings.privacy', null),
-  updates('updates', Icons.system_update_outlined, 'settings.updates', null),
-  engine('engine', Icons.memory_outlined, 'settings.engine', null),
+      'notifications', FluentIcons.alert_24_regular, 'settings.notifications', null),
+  privacy('privacy', FluentIcons.cloud_sync_24_regular, 'settings.privacy', null),
+  updates('updates', FluentIcons.arrow_sync_circle_24_regular, 'settings.updates', null),
+  engine('engine', FluentIcons.ram_20_regular, 'settings.engine', null),
   diagnostics(
-      'diagnostics', Icons.bug_report_outlined, 'settings.diagnostics', null),
-  about('about', Icons.info_outline, 'settings.about', null);
+      'diagnostics', FluentIcons.bug_24_regular, 'settings.diagnostics', null),
+  about('about', FluentIcons.info_24_regular, 'settings.about', null);
 
   const SettingsSection(this.id, this.icon, this.titleKey, this.hintKey);
 

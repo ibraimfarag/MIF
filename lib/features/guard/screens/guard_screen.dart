@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -214,13 +215,13 @@ class _GuardScreenState extends ConsumerState<GuardScreen> {
         if (st.running)
           AppButton.danger(
             context.tr('guard.stop'),
-            icon: Icons.stop,
+            icon: FluentIcons.stop_24_regular,
             onPressed: () => ref.read(guardProvider.notifier).toggle(),
           )
         else
           AppButton.primary(
             context.tr('guard.start'),
-            icon: Icons.play_arrow,
+            icon: FluentIcons.play_24_regular,
             onPressed: () => ref.read(guardProvider.notifier).toggle(),
           ),
       ],
@@ -301,7 +302,7 @@ class _GuardScreenState extends ConsumerState<GuardScreen> {
               AppInlineNotice(
                 messageKey: 'guard.muteOffer',
                 tone: AppNoticeTone.warning,
-                icon: Icons.notifications_off_outlined,
+                icon: FluentIcons.alert_off_24_regular,
                 action: AppButton.ghost(
                   context.tr('guard.mute'),
                   onPressed: () =>
@@ -401,8 +402,8 @@ class _EventTile extends StatelessWidget {
             children: <Widget>[
               Icon(
                 ev.type == 'canary_triggered' || ev.type == 'canary_read'
-                    ? Icons.egg
-                    : Icons.warning_amber_rounded,
+                    ? FluentIcons.animal_cat_24_regular
+                    : FluentIcons.warning_24_regular,
                 size: AppIconSize.xs,
                 color: color,
               ),
@@ -416,7 +417,7 @@ class _EventTile extends StatelessWidget {
                 ),
               ),
               AppIconAction(
-                icon: Icons.close,
+                icon: FluentIcons.dismiss_24_regular,
                 tooltip: context.tr('guard.dismiss'),
                 onPressed: onDismiss,
               ),

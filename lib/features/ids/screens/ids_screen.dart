@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
@@ -135,7 +136,7 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
       confirmLabel: context.tr('common.remove'),
       cancelLabel: context.tr('common.cancel'),
       danger: true,
-      icon: Icons.delete_outline,
+      icon: FluentIcons.delete_24_regular,
     );
     if (!yes || !mounted) return;
     await ref.read(idsProvider.notifier).removeDomain(domain);
@@ -150,7 +151,7 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
       actions: <Widget>[
         AppButton.secondary(
           context.tr('common.refresh'),
-          icon: Icons.refresh,
+          icon: FluentIcons.arrow_sync_24_regular,
           busy: st.loading,
           onPressed: () => ref.read(idsProvider.notifier).refresh(),
         ),
@@ -211,7 +212,7 @@ class _IdsScreenState extends ConsumerState<IdsScreen> {
               AppSpace.gapHMd,
               AppButton.primary(
                 context.tr('ids.block'),
-                icon: Icons.block,
+                icon: FluentIcons.prohibited_24_regular,
                 onPressed: _block,
               ),
             ],
@@ -278,7 +279,7 @@ class _DomainRow extends StatelessWidget {
         ),
         child: Row(
         children: <Widget>[
-          Icon(Icons.block, size: AppIconSize.xs, color: AppColors.red),
+          Icon(FluentIcons.prohibited_24_regular, size: AppIconSize.xs, color: AppColors.red),
           AppSpace.gapHMd,
           Expanded(
             child: Text(
@@ -292,7 +293,7 @@ class _DomainRow extends StatelessWidget {
           ),
           AppSpace.gapHMd,
           AppIconAction(
-            icon: Icons.delete_outline,
+            icon: FluentIcons.delete_24_regular,
             tooltip: context.tr('common.remove'),
             onPressed: onRemove,
           ),

@@ -1,4 +1,5 @@
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
@@ -173,7 +174,7 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
           children: <Widget>[
             AppButton.secondary(
               context.tr('settings.checkNow'),
-              icon: Icons.cloud_download_outlined,
+              icon: FluentIcons.cloud_arrow_down_24_regular,
               busy: _checking,
               onPressed: _check,
             ),
@@ -220,7 +221,7 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
           Row(
             children: <Widget>[
               Icon(
-                Icons.check_circle,
+                FluentIcons.checkmark_circle_24_filled,
                 size: AppIconSize.xs,
                 color: AppColors.green,
               ),
@@ -261,7 +262,7 @@ class UpdatePanelState extends ConsumerState<UpdatePanel> {
           AppSpace.gapMd,
           AppButton.primary(
             context.tr('update.download'),
-            icon: Icons.system_update_alt,
+            icon: FluentIcons.arrow_download_24_regular,
             busy: _installing,
             onPressed: _install,
           ),

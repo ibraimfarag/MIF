@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -14,14 +15,14 @@ void main() {
     await pumpHarness(
       tester,
       AppEmptyState(
-        icon: Icons.inbox_outlined,
+        icon: FluentIcons.mail_inbox_24_regular,
         title: 'No findings',
         body: 'Run a scan to fill this page',
         action: AppButton.primary('Run scan', onPressed: () => taps++),
       ),
     );
 
-    expect(find.byIcon(Icons.inbox_outlined), findsOneWidget);
+    expect(find.byIcon(FluentIcons.mail_inbox_24_regular), findsOneWidget);
     expect(find.text('No findings'), findsOneWidget);
     expect(find.text('Run a scan to fill this page'), findsOneWidget);
     await tester.tap(find.text('Run scan'));

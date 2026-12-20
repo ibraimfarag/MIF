@@ -6,6 +6,7 @@
 // a feed that had been dead for weeks.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/sync/sync_status.dart';
@@ -78,7 +79,7 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
         _OnlineChip(online: st.online),
         AppButton.primary(
           context.tr('intel.syncNow'),
-          icon: Icons.sync,
+          icon: FluentIcons.arrow_sync_24_regular,
           busy: _syncing,
           onPressed: _syncing ? null : _syncNow,
         ),
@@ -89,7 +90,7 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
             AppInlineNotice(
               messageKey: 'intel.offline',
               tone: AppNoticeTone.warning,
-              icon: Icons.cloud_off,
+              icon: FluentIcons.cloud_off_24_regular,
             ),
             AppSpace.gapXl,
           ],
@@ -99,7 +100,7 @@ class _IntelScreenState extends ConsumerState<IntelScreen> {
           Row(
             children: <Widget>[
               Icon(
-                _syncing ? Icons.sync : Icons.history,
+                _syncing ? FluentIcons.arrow_sync_24_regular : FluentIcons.history_24_regular,
                 size: AppIconSize.sm,
                 color: _syncing ? AppColors.cyan : AppColors.muted,
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
@@ -57,7 +58,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.copy));
+    await tester.tap(find.byIcon(FluentIcons.copy_24_regular));
     await tester.pump();
 
     final clipboardCall = calls.firstWhere(
@@ -66,9 +67,9 @@ void main() {
     expect((clipboardCall.arguments as Map<Object?, Object?>)['text'],
         'git.internal');
     // The glyph flips to a tick until the calm delay elapses.
-    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.byIcon(FluentIcons.checkmark_24_regular), findsOneWidget);
     await tester.pump(AppMotion.calm);
-    expect(find.byIcon(Icons.copy), findsOneWidget);
+    expect(find.byIcon(FluentIcons.copy_24_regular), findsOneWidget);
   });
 
   testWidgets('AppKvList adds a divider between rows on request', (

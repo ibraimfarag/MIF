@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -58,9 +59,9 @@ void main() {
   testWidgets('an icon sits before the label', (WidgetTester tester) async {
     await pumpHarness(
       tester,
-      AppButton.primary('Run', icon: Icons.play_arrow, onPressed: () {}),
+      AppButton.primary('Run', icon: FluentIcons.play_24_regular, onPressed: () {}),
     );
-    expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+    expect(find.byIcon(FluentIcons.play_24_regular), findsOneWidget);
   });
 
   testWidgets('a tooltip wraps the button instead of replacing it', (
@@ -80,12 +81,12 @@ void main() {
     await pumpHarness(
       tester,
       const AppIconAction(
-        icon: Icons.refresh,
+        icon: FluentIcons.arrow_sync_24_regular,
         tooltip: 'Refresh',
         onPressed: null,
       ),
     );
-    expect(tester.widget<Icon>(find.byIcon(Icons.refresh)).size,
+    expect(tester.widget<Icon>(find.byIcon(FluentIcons.arrow_sync_24_regular)).size,
         AppIconSize.sm);
     expect(find.byType(Tooltip), findsOneWidget);
   });

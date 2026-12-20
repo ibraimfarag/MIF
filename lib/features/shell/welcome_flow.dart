@@ -7,6 +7,7 @@
 // normal settings path before the tour copy is shown.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
@@ -23,17 +24,17 @@ class _WelcomeStep {
 }
 
 const _steps = <_WelcomeStep>[
-  _WelcomeStep(Icons.shield_outlined, '/dashboard',
+  _WelcomeStep(FluentIcons.shield_24_regular, '/dashboard',
       'shell.welcome.s1Title', 'shell.welcome.s1Body'),
-  _WelcomeStep(Icons.bug_report_outlined, '/scanner',
+  _WelcomeStep(FluentIcons.bug_24_regular, '/scanner',
       'shell.welcome.s3Title', 'shell.welcome.s3Body'),
-  _WelcomeStep(Icons.monitor_heart_outlined, '/guard',
+  _WelcomeStep(FluentIcons.pulse_24_regular, '/guard',
       'shell.welcome.s2Title', 'shell.welcome.s2Body'),
-  _WelcomeStep(Icons.lan_outlined, '/network',
+  _WelcomeStep(FluentIcons.globe_24_regular, '/network',
       'shell.welcome.s5Title', 'shell.welcome.s5Body'),
-  _WelcomeStep(Icons.speed_outlined, '/performance',
+  _WelcomeStep(FluentIcons.gauge_24_regular, '/performance',
       'shell.welcome.s6Title', 'shell.welcome.s6Body'),
-  _WelcomeStep(Icons.settings_outlined, '/settings',
+  _WelcomeStep(FluentIcons.settings_24_regular, '/settings',
       'shell.welcome.s4Title', 'shell.welcome.s4Body'),
 ];
 
@@ -199,7 +200,7 @@ class _WelcomeFlowState extends ConsumerState<WelcomeFlow> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(children: <Widget>[
-          Icon(Icons.language, size: AppIconSize.lg, color: AppColors.cyan),
+          Icon(FluentIcons.local_language_24_regular, size: AppIconSize.lg, color: AppColors.cyan),
           AppSpace.gapHMd,
           AppText.micro(counter, color: AppColors.muted),
         ]),
@@ -257,7 +258,7 @@ class _WelcomeFlowState extends ConsumerState<WelcomeFlow> {
                 padding:
                     const EdgeInsetsDirectional.only(end: AppSpace.xs),
                 child: Icon(
-                  i == _index ? Icons.circle : Icons.circle_outlined,
+                  i == _index ? FluentIcons.circle_24_filled : FluentIcons.circle_24_regular,
                   size: AppIconSize.xs,
                   color: i == _index ? AppColors.cyan : AppColors.muted,
                 ),

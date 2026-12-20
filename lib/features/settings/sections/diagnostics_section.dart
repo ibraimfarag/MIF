@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
@@ -123,7 +124,7 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
       confirmLabel: context.tr('diagnostics.delete'),
       cancelLabel: context.tr('common.cancel'),
       danger: true,
-      icon: Icons.delete_outline,
+      icon: FluentIcons.delete_24_regular,
     );
     if (!yes || !mounted) return;
     try {
@@ -210,7 +211,7 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
             ],
           ),
           trailing: Icon(
-            open ? Icons.expand_less : Icons.expand_more,
+            open ? FluentIcons.chevron_up_24_regular : FluentIcons.chevron_down_24_regular,
             size: AppIconSize.xs,
             color: AppColors.muted,
           ),
@@ -260,13 +261,13 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
                   AppIconAction(
                     tooltip: context.tr('diagnostics.copy'),
                     onPressed: () => _copy(report),
-                    icon: Icons.copy_all_outlined,
+                    icon: FluentIcons.document_copy_24_regular,
                     color: AppColors.cyan,
                   ),
                   AppIconAction(
                     tooltip: context.tr('diagnostics.delete'),
                     onPressed: () => _delete(report.bugId),
-                    icon: Icons.delete_outline,
+                    icon: FluentIcons.delete_24_regular,
                     color: AppColors.red,
                   ),
                 ],
@@ -289,10 +290,10 @@ class DiagnosticsCardState extends ConsumerState<DiagnosticsCard> {
   }
 
   IconData _icon(String kind) => switch (kind) {
-    'panic' => Icons.error_outline,
-    'unclean-exit' => Icons.power_off,
-    'hang' => Icons.hourglass_bottom,
-    _ => Icons.bug_report_outlined,
+    'panic' => FluentIcons.error_circle_24_regular,
+    'unclean-exit' => FluentIcons.power_24_regular,
+    'hang' => FluentIcons.hourglass_24_regular,
+    _ => FluentIcons.bug_24_regular,
   };
 
   Color _kindColor(String kind) => switch (kind) {
@@ -411,7 +412,7 @@ class _ReportBugCardState extends ConsumerState<ReportBugCard> {
                 onPressed: () => setState(
                     () => _rating = _rating == star ? 0 : star),
                 icon: Icon(
-                  star <= _rating ? Icons.star : Icons.star_border,
+                  star <= _rating ? FluentIcons.star_24_filled : FluentIcons.star_24_regular,
                   color: star <= _rating
                       ? AppColors.cyan
                       : AppColors.muted,
@@ -454,13 +455,13 @@ class _ReportBugCardState extends ConsumerState<ReportBugCard> {
           children: <Widget>[
             AppButton.primary(
               context.tr('feedback.openMail'),
-              icon: Icons.mail_outline,
+              icon: FluentIcons.mail_24_regular,
               busy: _busy,
               onPressed: _busy ? null : _openMail,
             ),
             AppButton.secondary(
               context.tr('feedback.copy'),
-              icon: Icons.copy_outlined,
+              icon: FluentIcons.copy_24_regular,
               onPressed: _copy,
             ),
           ],

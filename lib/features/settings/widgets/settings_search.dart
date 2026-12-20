@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 import 'package:mics_app/widgets/widgets.dart';
@@ -51,7 +52,7 @@ class _SettingsSearchBarState extends State<SettingsSearchBar> {
           ? null
           : IconButton(
               tooltip: context.tr('settings.searchClear'),
-              icon: const Icon(Icons.close, size: AppIconSize.sm),
+              icon: const Icon(FluentIcons.dismiss_24_regular, size: AppIconSize.sm),
               onPressed: () {
                 _controller.clear();
                 _onChanged('');
@@ -85,7 +86,7 @@ class SettingsSearchResults extends StatelessWidget {
       );
     }
     return SettingsCard(
-      icon: Icons.search,
+      icon: FluentIcons.search_24_regular,
       titleKey: 'settings.searchResults',
       children: <Widget>[
         for (final field in results)

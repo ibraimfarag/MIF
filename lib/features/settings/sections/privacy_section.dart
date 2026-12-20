@@ -1,4 +1,5 @@
 import 'package:mics_app/core/theme/app_theme.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
@@ -102,7 +103,7 @@ class PrivacySection extends ConsumerWidget {
             children: <Widget>[
               AppButton.secondary(
                 context.tr('settings.syncNow'),
-                icon: Icons.sync,
+                icon: FluentIcons.arrow_sync_24_regular,
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);
                   final done = context.tr('settings.syncDone');

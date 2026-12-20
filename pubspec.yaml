@@ -48,6 +48,7 @@ dependencies:
   # the analyzer asks for before an import of it is allowed.
   screen_retriever: ^0.2.2
   audioplayers: ^6.8.1
+  fluentui_system_icons: ^1.1.273
 
 dev_dependencies:
   flutter_test:

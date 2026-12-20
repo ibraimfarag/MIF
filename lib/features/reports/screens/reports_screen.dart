@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -159,7 +160,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             AppSpace.gapLg,
             AppInlineNotice(
               messageKey: 'reports.copied',
-              icon: Icons.check_circle,
+              icon: FluentIcons.checkmark_circle_24_filled,
               tone: AppNoticeTone.success,
             ),
           ],

@@ -19,6 +19,7 @@
 // The layout is Arabic RTL because that is the app's default language.
 
 import 'dart:convert';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -53,6 +54,10 @@ void main() {
     // Without the real fonts every glyph is a box in a test render.
     await _loadFont('Cairo', 'assets/fonts/Cairo.ttf');
     await _loadFont('JetBrainsMono', 'assets/fonts/JetBrainsMono.ttf');
+    await _loadFont('packages/fluentui_system_icons/FluentSystemIcons-Regular',
+        'packages/fluentui_system_icons/fonts/FluentSystemIcons-Regular.ttf');
+    await _loadFont('packages/fluentui_system_icons/FluentSystemIcons-Filled',
+        'packages/fluentui_system_icons/fonts/FluentSystemIcons-Filled.ttf');
   });
 
   testWidgets('writes the light-mode README screenshots', (tester) async {
@@ -112,7 +117,7 @@ void main() {
     await _capture(tester, boundaryKey, 'light-dashboard.png');
 
     final rtl = _isRtl(tester);
-    await _tapRail(tester, Icons.fact_check_outlined, rtl: rtl);
+    await _tapRail(tester, FluentIcons.clipboard_task_24_regular, rtl: rtl);
     _expectClean(tester);
     expect(find.textContaining('SMBv1 Protocol'), findsWidgets);
     // The page leads with the riskiest finding's own description and tables the
@@ -122,18 +127,18 @@ void main() {
     expect(find.textContaining('SMBv1 is enabled'), findsWidgets);
     await _capture(tester, boundaryKey, 'light-audit.png');
 
-    await _tapRail(tester, Icons.cloud_sync_outlined, rtl: rtl);
+    await _tapRail(tester, FluentIcons.brain_24_regular, rtl: rtl);
     _expectClean(tester);
     expect(find.textContaining('76737'), findsWidgets);
     expect(find.textContaining('1766'), findsWidgets);
     await _capture(tester, boundaryKey, 'light-intel.png');
 
-    await _tapRail(tester, Icons.settings_outlined, rtl: rtl);
+    await _tapRail(tester, FluentIcons.settings_24_regular, rtl: rtl);
     _expectClean(tester);
     // The page opens on one section and swaps them one at a time, so the theme
     // control exists only while its own section is the open one.
     await tester.tap(find
-        .text(appLabel(tester.element(find.byIcon(Icons.settings_outlined).first),
+        .text(appLabel(tester.element(find.byIcon(FluentIcons.settings_24_regular).first),
             key: SettingsSection.appearance.titleKey))
         .first);
     await tester.pumpAndSettle();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -573,12 +574,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
                 ButtonSegment<int>(
                   value: 0,
                   label: Text(context.tr('nav.scanner')),
-                  icon: const Icon(Icons.bug_report),
+                  icon: const Icon(FluentIcons.bug_24_filled),
                 ),
                 ButtonSegment<int>(
                   value: 1,
                   label: Text(context.tr('scanner.tabQuarantine')),
-                  icon: const Icon(Icons.lock_outline),
+                  icon: const Icon(FluentIcons.lock_closed_24_regular),
                 ),
               ],
               selected: <int>{_tab},
@@ -735,22 +736,22 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
             ButtonSegment<_ScanMode>(
               value: _ScanMode.wholePc,
               label: Text(context.tr('scanner.modeWholePc')),
-              icon: const Icon(Icons.computer),
+              icon: const Icon(FluentIcons.desktop_24_regular),
             ),
             ButtonSegment<_ScanMode>(
               value: _ScanMode.partitions,
               label: Text(context.tr('scanner.modePartitions')),
-              icon: const Icon(Icons.storage),
+              icon: const Icon(FluentIcons.database_24_regular),
             ),
             ButtonSegment<_ScanMode>(
               value: _ScanMode.quick,
               label: Text(context.tr('scanner.modeQuick')),
-              icon: const Icon(Icons.bolt),
+              icon: const Icon(FluentIcons.flash_24_regular),
             ),
             ButtonSegment<_ScanMode>(
               value: _ScanMode.custom,
               label: Text(context.tr('scanner.modeCustom')),
-              icon: const Icon(Icons.folder_open),
+              icon: const Icon(FluentIcons.folder_open_24_regular),
             ),
           ],
           selected: <_ScanMode>{_mode},
@@ -759,7 +760,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
         AppSpace.gapLg,
         if (_mode == _ScanMode.wholePc)
           _modeCard(
-            icon: Icons.computer,
+            icon: FluentIcons.desktop_24_regular,
             title: context.tr('scanner.wholePcTitle'),
             body: context
                 .tr('scanner.wholePcBody')
@@ -813,7 +814,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
         ] else ...<Widget>[
           if (Platform.isWindows) ...<Widget>[
             _modeCard(
-              icon: Icons.file_download_outlined,
+              icon: FluentIcons.arrow_download_24_regular,
               title: context.tr('scanner.dropTitle'),
               body: context.tr('scanner.dropBody'),
             ),
@@ -833,7 +834,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
               AppSpace.gapHMd,
               AppButton.secondary(
                 context.tr('scanner.addPath'),
-                icon: Icons.add,
+                icon: FluentIcons.add_24_regular,
                 onPressed: () => _addCustom(_customController.text),
               ),
             ],
@@ -863,7 +864,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
           children: <Widget>[
             AppButton(
               labelKey: 'scanner.start',
-              icon: Icons.play_arrow,
+              icon: FluentIcons.play_24_regular,
               busy: st.scanning,
               onPressed: targets.isEmpty
                   ? null
@@ -875,7 +876,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
               AppSpace.gapHMd,
               AppButton.secondary(
                 context.tr('scanner.stop'),
-                icon: Icons.stop,
+                icon: FluentIcons.stop_24_regular,
                 onPressed: () => ref.read(scannerProvider.notifier).stop(),
               ),
             ],
@@ -951,7 +952,7 @@ class _ScanTabState extends ConsumerState<_ScanTab> {
                     ),
                   ),
                   Icon(
-                    _previousOpen ? Icons.expand_more : Icons.chevron_right,
+                    _previousOpen ? FluentIcons.chevron_down_24_regular : FluentIcons.chevron_right_24_regular,
                     size: AppIconSize.sm,
                     color: AppColors.muted,
                   ),
@@ -1014,7 +1015,7 @@ class _ScanHeading extends StatelessWidget {
     return Row(
       children: <Widget>[
         Icon(
-          old ? Icons.history : Icons.radar,
+          old ? FluentIcons.history_24_regular : FluentIcons.target_24_regular,
           size: AppIconSize.sm,
           color: old ? AppColors.muted : AppColors.cyan,
         ),
@@ -1078,7 +1079,7 @@ class _ReportSection extends StatelessWidget {
         if (report.findings.isEmpty)
           AppInlineNotice(
             messageKey: 'scanner.clean',
-            icon: Icons.check_circle,
+            icon: FluentIcons.checkmark_circle_24_filled,
             tone: AppNoticeTone.success,
           )
         else
@@ -1118,7 +1119,7 @@ class _CustomPathRow extends StatelessWidget {
         child: Row(
           children: <Widget>[
             Icon(
-              isFolder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+              isFolder ? FluentIcons.folder_24_regular : FluentIcons.document_24_regular,
               size: AppIconSize.sm,
               color: AppColors.cyan,
             ),
@@ -1140,7 +1141,7 @@ class _CustomPathRow extends StatelessWidget {
               tone: AppBadgeTone.neutral,
             ),
             AppIconAction(
-              icon: Icons.close,
+              icon: FluentIcons.dismiss_24_regular,
               tooltip: context.tr('common.remove'),
               onPressed: onRemove,
             ),
@@ -1192,8 +1193,8 @@ class _SelectCard extends StatelessWidget {
                   ),
                   Icon(
                     selected
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
+                        ? FluentIcons.checkmark_circle_24_filled
+                        : FluentIcons.circle_24_regular,
                     size: AppIconSize.sm,
                     color: selected ? AppColors.cyan : AppColors.muted,
                   ),
@@ -1247,7 +1248,7 @@ class _ScanProgress extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(Icons.radar, size: AppIconSize.xs, color: AppColors.cyan),
+              Icon(FluentIcons.target_24_regular, size: AppIconSize.xs, color: AppColors.cyan),
               AppSpace.gapHMd,
               Expanded(
                 child: AppText.body(queue, overflow: TextOverflow.ellipsis),
@@ -1336,7 +1337,7 @@ class _QuarantineRow extends ConsumerWidget {
       confirmLabel: context.tr('scanner.deleteForever'),
       cancelLabel: context.tr('common.cancel'),
       danger: true,
-      icon: Icons.delete_forever,
+      icon: FluentIcons.delete_24_filled,
     );
     if (!yes || !context.mounted) return;
     await ref.read(scannerProvider.notifier).delete(entry.blobId);
@@ -1359,14 +1360,14 @@ class _QuarantineRow extends ConsumerWidget {
               ),
               if (!entry.restored) ...<Widget>[
                 AppIconAction(
-                  icon: Icons.undo,
+                  icon: FluentIcons.arrow_undo_24_regular,
                   color: AppColors.green,
                   tooltip: context.tr('scanner.restore'),
                   onPressed: () =>
                       ref.read(scannerProvider.notifier).restore(entry.blobId),
                 ),
                 AppIconAction(
-                  icon: Icons.delete_forever,
+                  icon: FluentIcons.delete_24_filled,
                   color: AppColors.red,
                   tooltip: context.tr('scanner.deleteForever'),
                   onPressed: () => _deleteForever(context, ref),
@@ -1399,7 +1400,7 @@ class _QuarantineTab extends ConsumerWidget {
               .replaceAll('{count}', '$active'),
           action: AppButton.secondary(
             context.tr('common.refresh'),
-            icon: Icons.refresh,
+            icon: FluentIcons.arrow_sync_24_regular,
             onPressed: () =>
                 ref.read(scannerProvider.notifier).refreshQuarantine(),
           ),
@@ -1408,7 +1409,7 @@ class _QuarantineTab extends ConsumerWidget {
         if (items.isEmpty)
           AppCard(
             child: AppEmptyState(
-              icon: Icons.lock_outline,
+              icon: FluentIcons.lock_closed_24_regular,
               titleKey: 'scanner.quarantineEmptyTitle',
               bodyKey: 'scanner.quarantineEmpty',
             ),

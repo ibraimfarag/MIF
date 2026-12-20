@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:293e92cb-05e4-5e1c-abb5-244309e330e2",
+  "serialNumber": "urn:uuid:6fd9434c-6c54-565b-bfa5-ffd62607914f",
   "version": 1,
   "metadata": {
     "tools": {
@@ -29,7 +29,7 @@
       "properties": [
         {
           "name": "mics:sbom:componentCount",
-          "value": "579"
+          "value": "580"
         },
         {
           "name": "mics:sbom:reproducible",
@@ -10971,6 +10971,28 @@
         }
       ],
       "copyright": "Copyright 2014, the Dart project authors."
+    },
+    {
+      "type": "library",
+      "name": "fluentui_system_icons",
+      "version": "1.1.273",
+      "scope": "required",
+      "purl": "pkg:pub/fluentui_system_icons@1.1.273",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1592ae32dae75fb66741ab2c0607bc6554ef086f1c457e27ef937fb4901d33da"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "concluded"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) Microsoft Corporation."
     },
     {
       "type": "library",

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
@@ -55,7 +56,7 @@ class GeneralSection extends ConsumerWidget {
               AppSpace.gapMd,
               AppButton.secondary(
                 context.tr('settings.tourReplay'),
-                icon: Icons.explore_outlined,
+                icon: FluentIcons.compass_northwest_24_regular,
                 onPressed: () => ref
                     .read(welcomeReplayProvider.notifier)
                     .request(),

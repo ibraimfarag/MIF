@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
@@ -61,10 +62,10 @@ class _AppSearchFieldState extends State<AppSearchField> {
       decoration: InputDecoration(
         hintText: appLabel(context, key: widget.hintKey, text: widget.hint),
         fillColor: AppColors.surfaceSunken,
-        prefixIcon: Icon(Icons.search, size: AppIconSize.sm, color: AppColors.muted),
+        prefixIcon: Icon(FluentIcons.search_24_regular, size: AppIconSize.sm, color: AppColors.muted),
         suffixIcon: _hasText
             ? IconButton(
-                icon: const Icon(Icons.close, size: AppIconSize.sm),
+                icon: const Icon(FluentIcons.dismiss_24_regular, size: AppIconSize.sm),
                 onPressed: _clear,
               )
             : null,

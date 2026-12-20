@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -201,7 +202,7 @@ class _ConfirmDialog extends StatelessWidget {
       child: AppDialog(
         title: title,
         titleKey: titleKey,
-        icon: icon ?? (danger ? Icons.warning_amber_outlined : Icons.help_outline),
+        icon: icon ?? (danger ? FluentIcons.warning_24_regular : FluentIcons.question_circle_24_regular),
         iconColor: danger ? AppColors.red : AppColors.muted,
         actions: <Widget>[
           AppButton.ghost(cancelLabel,

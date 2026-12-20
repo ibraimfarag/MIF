@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/ipc_client.dart';
@@ -129,7 +130,7 @@ class _LabScreenState extends ConsumerState<LabScreen> {
                   alignment: AlignmentDirectional.centerStart,
                   child: AppButton(
                     labelKey: 'lab.open',
-                    icon: Icons.science_outlined,
+                    icon: FluentIcons.beaker_24_regular,
                     busy: _busy,
                     onPressed: available == true && !_busy ? _open : null,
                   ),

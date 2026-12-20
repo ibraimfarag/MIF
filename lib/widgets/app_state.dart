@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
 
@@ -143,7 +144,7 @@ class AppErrorState extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(Icons.error_outline,
+              Icon(FluentIcons.error_circle_24_regular,
                   size: AppIconSize.sm, color: AppColors.red),
               AppSpace.gapSm,
               Expanded(
@@ -239,10 +240,10 @@ class AppInlineNotice extends StatelessWidget {
       };
 
   IconData get _defaultIcon => switch (tone) {
-        AppNoticeTone.info => Icons.info_outline,
-        AppNoticeTone.success => Icons.check_circle_outline,
-        AppNoticeTone.warning => Icons.warning_amber_outlined,
-        AppNoticeTone.error => Icons.error_outline,
+        AppNoticeTone.info => FluentIcons.info_24_regular,
+        AppNoticeTone.success => FluentIcons.checkmark_circle_24_regular,
+        AppNoticeTone.warning => FluentIcons.warning_24_regular,
+        AppNoticeTone.error => FluentIcons.error_circle_24_regular,
       };
 
   @override

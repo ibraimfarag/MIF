@@ -5,6 +5,7 @@
 // document one that does not fire.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -20,7 +21,7 @@ Future<void> showShortcutHelp(BuildContext context) {
     context: context,
     builder: (context) => AppDialog(
       titleKey: 'shell.help.title',
-      icon: Icons.keyboard_outlined,
+      icon: FluentIcons.keyboard_24_regular,
       constraints: const BoxConstraints(maxWidth: _helpWidth),
       actions: <Widget>[
         AppButton(

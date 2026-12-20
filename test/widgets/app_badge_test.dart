@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/widgets/widgets.dart';
@@ -78,8 +79,8 @@ void main() {
   testWidgets('an icon sits before the label', (WidgetTester tester) async {
     await pumpHarness(
       tester,
-      const AppBadge.info('Live', icon: Icons.circle),
+      const AppBadge.info('Live', icon: FluentIcons.circle_24_filled),
     );
-    expect(find.byIcon(Icons.circle), findsOneWidget);
+    expect(find.byIcon(FluentIcons.circle_24_filled), findsOneWidget);
   });
 }

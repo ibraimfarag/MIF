@@ -7,6 +7,7 @@
 // the notification centre and the theme.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/helper_status.dart';
@@ -44,7 +45,7 @@ class ShellHeaderControls extends ConsumerWidget {
           FilledButton.icon(
             key: const ValueKey('header-engine-restart'),
             onPressed: () => ref.read(engineIpcProvider).restartNow(),
-            icon: const Icon(Icons.restart_alt, size: AppIconSize.sm),
+            icon: const Icon(FluentIcons.arrow_counterclockwise_24_regular, size: AppIconSize.sm),
             label: Text(context.tr('shell.engine.restart')),
           ),
           SizedBox(width: AppSpace.lg),
@@ -54,20 +55,20 @@ class ShellHeaderControls extends ConsumerWidget {
         const _StatusDot(),
         SizedBox(width: AppSpace.xl),
         _HeaderButton(
-          icon: Icons.search,
+          icon: FluentIcons.search_24_regular,
           tooltip: context.tr('shell.palette.open'),
           onTap: onOpenPalette,
         ),
         SizedBox(width: AppSpace.md),
         _HeaderButton(
-          icon: Icons.notifications_none,
+          icon: FluentIcons.alert_24_regular,
           tooltip: context.tr('shell.notifications'),
           onTap: onOpenNotifications,
           badge: unread,
         ),
         SizedBox(width: AppSpace.md),
         _HeaderButton(
-          icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          icon: dark ? FluentIcons.weather_sunny_24_regular : FluentIcons.weather_moon_24_regular,
           tooltip: context.tr('shell.theme'),
           onTap: () {
             final current = ref.read(settingsProvider).value?.themeMode ??

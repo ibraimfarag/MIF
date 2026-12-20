@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -69,7 +70,7 @@ class _AppCopyButtonState extends State<AppCopyButton> {
   @override
   Widget build(BuildContext context) {
     return AppIconAction(
-      icon: _copied ? Icons.check : Icons.copy,
+      icon: _copied ? FluentIcons.checkmark_24_regular : FluentIcons.copy_24_regular,
       color: _copied ? AppColors.green : AppColors.muted,
       tooltip: widget.tooltip,
       onPressed: _copy,

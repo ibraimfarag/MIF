@@ -8,6 +8,7 @@
 // should go.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 
 class AlertCard {
@@ -83,21 +84,21 @@ class AlertCard {
 
   IconData get icon => switch (kind) {
         'crash' => switch (reportKind) {
-            'hang' => Icons.hourglass_bottom,
-            'panic' => Icons.error_outline,
-            'unclean-exit' => Icons.power_off,
-            _ => Icons.bug_report_outlined,
+            'hang' => FluentIcons.hourglass_24_regular,
+            'panic' => FluentIcons.error_circle_24_regular,
+            'unclean-exit' => FluentIcons.power_24_regular,
+            _ => FluentIcons.bug_24_regular,
           },
-        'canary' => Icons.egg_outlined,
-        'scan' => Icons.bug_report_outlined,
-        'quarantine' => Icons.lock_outline,
-        'protection' => Icons.shield_outlined,
-        'integrity' => Icons.gpp_bad_outlined,
+        'canary' => FluentIcons.animal_cat_24_regular,
+        'scan' => FluentIcons.bug_24_regular,
+        'quarantine' => FluentIcons.lock_closed_24_regular,
+        'protection' => FluentIcons.shield_24_regular,
+        'integrity' => FluentIcons.shield_dismiss_24_regular,
         // The filtering layer losing an object (D-044): the layer itself is what
         // was removed, so the card wears the firewall's own shield, not a bug.
-        'firewall' => Icons.security,
-        'update' => Icons.system_update_alt,
-        _ => Icons.notifications_none,
+        'firewall' => FluentIcons.shield_24_regular,
+        'update' => FluentIcons.arrow_download_24_regular,
+        _ => FluentIcons.alert_24_regular,
       };
 
   /// Where a tap goes: the one screen that explains this class of alert. A

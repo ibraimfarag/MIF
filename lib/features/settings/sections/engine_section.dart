@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/ipc/helper_status.dart';
@@ -48,10 +49,10 @@ class EngineSection extends ConsumerWidget {
                 children: <Widget>[
                   Icon(
                     switch (ipc.state) {
-                      EngineState.running => Icons.check_circle,
-                      EngineState.reconnecting => Icons.sync,
-                      EngineState.engineMissing => Icons.error_outline,
-                      EngineState.stopped => Icons.pause_circle_outline,
+                      EngineState.running => FluentIcons.checkmark_circle_24_filled,
+                      EngineState.reconnecting => FluentIcons.arrow_sync_24_regular,
+                      EngineState.engineMissing => FluentIcons.error_circle_24_regular,
+                      EngineState.stopped => FluentIcons.pause_circle_24_regular,
                     },
                     size: AppIconSize.xs,
                     color: ipc.state == EngineState.running
@@ -87,7 +88,7 @@ class EngineSection extends ConsumerWidget {
             children: <Widget>[
               AppButton.primary(
                 context.tr('settings.startupEnable'),
-                icon: Icons.power,
+                icon: FluentIcons.power_24_regular,
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);
                   final on = context.tr('settings.startupOn');
@@ -101,7 +102,7 @@ class EngineSection extends ConsumerWidget {
               ),
               AppButton.secondary(
                 context.tr('settings.startupDisable'),
-                icon: Icons.power_off,
+                icon: FluentIcons.power_24_regular,
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);
                   final off = context.tr('settings.startupOff');
@@ -228,7 +229,7 @@ class HelperCardState extends ConsumerState<HelperCard> {
         Row(
           children: <Widget>[
             Icon(
-              status.usable ? Icons.verified_user : Icons.shield_outlined,
+              status.usable ? FluentIcons.shield_checkmark_24_filled : FluentIcons.shield_24_regular,
               size: AppIconSize.xs,
               color: color,
             ),
@@ -258,14 +259,14 @@ class HelperCardState extends ConsumerState<HelperCard> {
                     ? 'helper.repair'
                     : 'helper.install',
               ),
-              icon: Icons.admin_panel_settings_outlined,
+              icon: FluentIcons.person_lock_24_regular,
               busy: _busy,
               onPressed: () => _run(install: true),
             ),
             if (status.installed)
               AppButton.secondary(
                 context.tr('helper.remove'),
-                icon: Icons.delete_outline,
+                icon: FluentIcons.delete_24_regular,
                 onPressed: () => _run(install: false),
               ),
           ],

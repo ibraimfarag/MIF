@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -113,11 +114,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         titleKey: 'nav.dashboard',
         actions: <Widget>[
           AppButton.secondary(context.tr('common.refresh'),
-              icon: Icons.refresh,
+              icon: FluentIcons.arrow_sync_24_regular,
               onPressed: () => ref.read(auditProvider.notifier).runAudit()),
           AppButton(
               labelKey: 'reports.exportNow',
-              icon: Icons.file_download_outlined,
+              icon: FluentIcons.arrow_download_24_regular,
               onPressed: () => context.go('/reports')),
         ],
         child: _DashboardBody(
@@ -247,7 +248,7 @@ class _HeroCard extends StatelessWidget {
                       if (!safe) _FixNowButton(report: report),
                       FilledButton.icon(
                         onPressed: () => context.go('/scanner'),
-                        icon: const Icon(Icons.search),
+                        icon: const Icon(FluentIcons.search_24_regular),
                         label: Text(context.tr('dashboard.scanNow')),
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.cyan,
@@ -290,7 +291,7 @@ class _CheckLine extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Row(children: <Widget>[
-        Icon(Icons.check_circle, size: 20, color: AppColors.green),
+        Icon(FluentIcons.checkmark_circle_24_filled, size: 20, color: AppColors.green),
         AppSpace.gapHMd,
         Text(text, style: context.textTheme.bodyLarge),
       ]);
@@ -307,7 +308,7 @@ class _SystemStatus extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(children: <Widget>[
-            Icon(Icons.shield_outlined, color: AppColors.cyan),
+            Icon(FluentIcons.shield_24_regular, color: AppColors.cyan),
             AppSpace.gapHMd,
             Text(context.tr('dashboard.systemStatus'),
                 style: context.textTheme.titleLarge),
@@ -362,11 +363,11 @@ class _LayerCards extends ConsumerWidget {
                           ),
                           child: Icon(
                             switch (posture.layers[i].id) {
-                              'L1' => Icons.shield_outlined,
-                              'L2' => Icons.radar_outlined,
-                              'L3' => Icons.visibility_outlined,
-                              'L4' => Icons.folder_outlined,
-                              _ => Icons.psychology_outlined,
+                              'L1' => FluentIcons.shield_24_regular,
+                              'L2' => FluentIcons.target_24_regular,
+                              'L3' => FluentIcons.eye_24_regular,
+                              'L4' => FluentIcons.folder_24_regular,
+                              _ => FluentIcons.brain_24_regular,
                             },
                             color: AppColors.cyan,
                           ),
@@ -576,7 +577,7 @@ class _WhatNowState extends State<_WhatNow> {
       return AppCard(
         child: AppInlineNotice(
           messageKey: 'status.secure',
-          icon: Icons.verified_outlined,
+          icon: FluentIcons.shield_checkmark_24_regular,
           tone: AppNoticeTone.success,
         ),
       );
@@ -910,7 +911,7 @@ class _FixNowButtonState extends ConsumerState<_FixNowButton> {
       message: lines.join('\n'),
       confirmLabel: context.tr('dashboard.fixNow'),
       cancelLabel: context.tr('common.cancel'),
-      icon: Icons.build_circle_outlined,
+      icon: FluentIcons.wrench_24_regular,
     );
     if (!confirmed || toApply.isEmpty || !mounted) return;
     setState(() => _busy = true);
@@ -961,7 +962,7 @@ class _FixNowButtonState extends ConsumerState<_FixNowButton> {
       message: resultLines.join('\n'),
       confirmLabel: context.tr('dashboard.details'),
       cancelLabel: context.tr('dashboard.review'),
-      icon: Icons.verified_outlined,
+      icon: FluentIcons.shield_checkmark_24_regular,
     );
   }
 
@@ -975,7 +976,7 @@ class _FixNowButtonState extends ConsumerState<_FixNowButton> {
               height: 18,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : const Icon(Icons.build_circle_outlined),
+          : const Icon(FluentIcons.wrench_24_regular),
       label: Text(context.tr('dashboard.fixNow')),
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.orange,

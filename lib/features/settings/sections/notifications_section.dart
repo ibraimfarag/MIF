@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/audio/sound_service.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
@@ -73,25 +74,25 @@ class NotificationsSection extends ConsumerWidget {
                 segments: <ButtonSegment<AlertSound>>[
                   ButtonSegment<AlertSound>(
                     value: AlertSound.bell,
-                    icon: const Icon(Icons.notifications_outlined,
+                    icon: const Icon(FluentIcons.alert_24_regular,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.alertSound.bell')),
                   ),
                   ButtonSegment<AlertSound>(
                     value: AlertSound.glass,
-                    icon: const Icon(Icons.wine_bar_outlined,
+                    icon: const Icon(FluentIcons.drink_wine_24_regular,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.alertSound.glass')),
                   ),
                   ButtonSegment<AlertSound>(
                     value: AlertSound.soft,
-                    icon: const Icon(Icons.volume_down_outlined,
+                    icon: const Icon(FluentIcons.speaker_1_24_regular,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.alertSound.soft')),
                   ),
                   ButtonSegment<AlertSound>(
                     value: AlertSound.alert,
-                    icon: const Icon(Icons.campaign_outlined,
+                    icon: const Icon(FluentIcons.megaphone_24_regular,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.alertSound.alert')),
                   ),
@@ -132,7 +133,7 @@ class NotificationsSection extends ConsumerWidget {
             children: <Widget>[
               AppButton.secondary(
                 context.tr('settings.testToast'),
-                icon: Icons.notifications_active_outlined,
+                icon: FluentIcons.alert_badge_24_regular,
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);
                   final sent = context.tr('settings.toastSent');
@@ -146,7 +147,7 @@ class NotificationsSection extends ConsumerWidget {
               ),
               AppButton.secondary(
                 context.tr('settings.testSound'),
-                icon: Icons.music_note_outlined,
+                icon: FluentIcons.music_note_1_24_regular,
                 onPressed: () => ref
                     .read(soundServiceProvider)
                     .playAlertSound(s.alertSound, volume: s.soundVolume),

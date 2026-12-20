@@ -7,6 +7,7 @@
 // up in the rail, in the palette, and in the Ctrl+1..9 order at the same time.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 
 /// One navigable module: its route, rail icon and the `nav.*` key its label is
@@ -57,11 +58,11 @@ const navGroups = <NavGroup>[
     destinations: [
       NavDestination(
           route: '/dashboard',
-          icon: Icons.shield_outlined,
+          icon: FluentIcons.shield_24_regular,
           labelKey: 'nav.dashboard'),
       NavDestination(
           route: '/reports',
-          icon: Icons.description_outlined,
+          icon: FluentIcons.document_24_regular,
           labelKey: 'nav.reports'),
     ],
   ),
@@ -71,17 +72,17 @@ const navGroups = <NavGroup>[
     destinations: [
       NavDestination(
           route: '/scanner',
-          icon: Icons.bug_report_outlined,
+          icon: FluentIcons.bug_24_regular,
           labelKey: 'nav.scanner'),
       NavDestination(
-          route: '/vulns', icon: Icons.gpp_maybe_outlined, labelKey: 'nav.vulns'),
+          route: '/vulns', icon: FluentIcons.shield_error_24_regular, labelKey: 'nav.vulns'),
       NavDestination(
-          route: '/network', icon: Icons.lan_outlined, labelKey: 'nav.network'),
+          route: '/network', icon: FluentIcons.globe_24_regular, labelKey: 'nav.network'),
       NavDestination(
-          route: '/ids', icon: Icons.radar_outlined, labelKey: 'nav.ids'),
+          route: '/ids', icon: FluentIcons.target_24_regular, labelKey: 'nav.ids'),
       NavDestination(
           route: '/canaries',
-          icon: Icons.egg_outlined,
+          icon: FluentIcons.animal_cat_24_regular,
           labelKey: 'nav.canaries'),
     ],
   ),
@@ -91,15 +92,15 @@ const navGroups = <NavGroup>[
     destinations: [
       NavDestination(
           route: '/guard',
-          icon: Icons.monitor_heart_outlined,
+          icon: FluentIcons.developer_board_24_regular,
           labelKey: 'nav.guard'),
       NavDestination(
           route: '/hardening',
-          icon: Icons.lock_reset_outlined,
+          icon: FluentIcons.lock_closed_24_regular,
           labelKey: 'nav.hardening'),
       NavDestination(
           route: '/intel',
-          icon: Icons.cloud_sync_outlined,
+          icon: FluentIcons.brain_24_regular,
           labelKey: 'nav.intel'),
     ],
   ),
@@ -109,11 +110,11 @@ const navGroups = <NavGroup>[
     destinations: [
       NavDestination(
           route: '/incidents',
-          icon: Icons.timeline_outlined,
+          icon: FluentIcons.pulse_24_regular,
           labelKey: 'nav.incidents'),
       NavDestination(
           route: '/audit',
-          icon: Icons.fact_check_outlined,
+          icon: FluentIcons.clipboard_task_24_regular,
           labelKey: 'nav.audit'),
     ],
   ),
@@ -123,15 +124,15 @@ const navGroups = <NavGroup>[
     destinations: [
       NavDestination(
           route: '/performance',
-          icon: Icons.speed_outlined,
+          icon: FluentIcons.gauge_24_regular,
           labelKey: 'nav.performance'),
       NavDestination(
           route: '/lab',
-          icon: Icons.science_outlined,
+          icon: FluentIcons.beaker_24_regular,
           labelKey: 'nav.lab'),
       NavDestination(
           route: '/settings',
-          icon: Icons.settings_outlined,
+          icon: FluentIcons.settings_24_regular,
           labelKey: 'nav.settings'),
     ],
   ),

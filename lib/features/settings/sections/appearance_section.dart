@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -51,19 +52,19 @@ class AppearanceSection extends ConsumerWidget {
                 segments: <ButtonSegment<ThemeMode>>[
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.dark,
-                    icon: const Icon(Icons.dark_mode,
+                    icon: const Icon(FluentIcons.weather_moon_24_filled,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.theme.dark')),
                   ),
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.light,
-                    icon: const Icon(Icons.light_mode,
+                    icon: const Icon(FluentIcons.weather_sunny_24_filled,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.theme.light')),
                   ),
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.system,
-                    icon: const Icon(Icons.settings_suggest,
+                    icon: const Icon(FluentIcons.settings_cog_multiple_24_regular,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.theme.system')),
                   ),
@@ -87,13 +88,13 @@ class AppearanceSection extends ConsumerWidget {
                 segments: <ButtonSegment<HeroStyle>>[
                   ButtonSegment<HeroStyle>(
                     value: HeroStyle.islands,
-                    icon: const Icon(Icons.landscape_outlined,
+                    icon: const Icon(FluentIcons.image_24_regular,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.heroStyle.islands')),
                   ),
                   ButtonSegment<HeroStyle>(
                     value: HeroStyle.plain,
-                    icon: const Icon(Icons.view_in_ar_outlined,
+                    icon: const Icon(FluentIcons.cube_24_regular,
                         size: AppIconSize.xs),
                     label: Text(context.tr('settings.heroStyle.plain')),
                   ),

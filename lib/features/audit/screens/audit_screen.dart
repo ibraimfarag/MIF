@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
@@ -34,11 +35,11 @@ class AuditScreen extends ConsumerWidget {
     if (report == null) {
       // Designed empty state with a one-click action.
       return AppEmptyState(
-        icon: Icons.fact_check_outlined,
+        icon: FluentIcons.clipboard_task_24_regular,
         titleKey: 'audit.empty.title',
         action: AppButton.primary(
           context.tr('audit.empty.action'),
-          icon: Icons.play_arrow,
+          icon: FluentIcons.play_24_regular,
           onPressed: () => ref.read(auditProvider.notifier).runAudit(),
         ),
       );
@@ -59,7 +60,7 @@ class AuditScreen extends ConsumerWidget {
           ),
           AppButton.secondary(
             context.tr('common.refresh'),
-            icon: Icons.refresh,
+            icon: FluentIcons.arrow_sync_24_regular,
             busy: state.loading,
             onPressed: () => ref.read(auditProvider.notifier).runAudit(),
           ),
@@ -180,7 +181,7 @@ class _StaleLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        Icon(Icons.history, size: AppIconSize.xs, color: AppColors.muted),
+        Icon(FluentIcons.history_24_regular, size: AppIconSize.xs, color: AppColors.muted),
         AppSpace.gapHMd,
         Flexible(
           child: Text(
@@ -413,7 +414,7 @@ class _StartupRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Icon(
-          Icons.rocket_launch_outlined,
+          FluentIcons.rocket_24_regular,
           size: AppIconSize.xs,
           color: AppColors.muted,
         ),
@@ -485,7 +486,7 @@ class _TaskRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Icon(Icons.schedule, size: AppIconSize.xs, color: AppColors.muted),
+        Icon(FluentIcons.clock_24_regular, size: AppIconSize.xs, color: AppColors.muted),
         AppSpace.gapHMd,
         Expanded(
           child: Column(

@@ -10,11 +10,11 @@ The same inventory in machine-readable form is `sbom.cdx.json` (CycloneDX 1.6).
 | Ecosystem | Components | Shipped |
 |---|---|---|
 | Rust crates | 483 | 448 |
-| Dart packages | 87 | 85 |
+| Dart packages | 88 | 86 |
 | Flutter SDK | 6 | 6 |
 | Fonts | 2 | 2 |
 | Runtime prerequisites (not shipped) | 1 | 0 |
-| **total** | **579** | **541** |
+| **total** | **580** | **542** |
 
 | License we rely on | Components (incl. excluded) |
 |---|---|
@@ -22,16 +22,16 @@ The same inventory in machine-readable form is `sbom.cdx.json` (CycloneDX 1.6).
 | BSD-3-Clause | 73 |
 | CDLA-Permissive-2.0 | 1 |
 | ISC | 2 |
-| MIT | 444 |
+| MIT | 445 |
 | OFL-1.1 | 2 |
 | Unicode-3.0 | 18 |
 | Zlib | 3 |
 
 ## Audit
 
-Audited: the 541 components that end up in the shipped artifact. The other 38 are in the lockfiles but reach only dev or build dependencies, so they are listed for completeness and not audited.
+Audited: the 542 components that end up in the shipped artifact. The other 38 are in the lockfiles but reach only dev or build dependencies, so they are listed for completeness and not audited.
 
-- Permissive: 541 of 541
+- Permissive: 542 of 542
 - Copyleft: 0
 - Unclassified: 0
 - License texts missing: 0
@@ -171,7 +171,7 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | rustls-webpki | 0.103.16 | cargo | required | Copyright 2015 Brian Smith. |
 | untrusted | 0.9.0 | cargo | required |  |
 
-### MIT (444)
+### MIT (445)
 
 | Component | Version | Ecosystem | Scope | Copyright notice |
 |---|---|---|---|---|
@@ -283,6 +283,7 @@ Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the permissive 
 | fiat-crypto | 0.3.0 | cargo | required | Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file). |
 | find-msvc-tools | 0.1.15 | cargo | excluded | Copyright (c) 2014 Alex Crichton |
 | flate2 | 1.1.10 | cargo | required | Copyright (c) 2014-2026 Alex Crichton |
+| fluentui_system_icons | 1.1.273 | pub | required | Copyright (c) Microsoft Corporation. |
 | flutter_riverpod | 3.4.3 | pub | required | Copyright (c) 2020 Remi Rousselet |
 | fnv | 1.0.7 | cargo | required | Copyright (c) 2017 Contributors |
 | foreign-types-shared | 0.1.1 | cargo | required | Copyright (c) 2017 The foreign-types Developers |

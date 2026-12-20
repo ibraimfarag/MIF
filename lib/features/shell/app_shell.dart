@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -538,7 +539,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         groupKey: 'shell.palette.group.actions',
         labelKey: 'shell.action.sidebar',
         english: _english('shell.action.sidebar'),
-        icon: Icons.vertical_split_outlined,
+        icon: FluentIcons.split_vertical_24_regular,
         onRun: _toggleSidebar,
       ),
       PaletteEntry(
@@ -547,7 +548,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         labelKey: 'nav.settings',
         english: _english('nav.settings'),
         route: '/settings',
-        icon: Icons.settings_outlined,
+        icon: FluentIcons.settings_24_regular,
         onRun: () => _go('/settings'),
       ),
       PaletteEntry(
@@ -555,7 +556,7 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         groupKey: 'shell.palette.group.actions',
         labelKey: 'shell.action.shortcuts',
         english: _english('shell.action.shortcuts'),
-        icon: Icons.keyboard_outlined,
+        icon: FluentIcons.keyboard_24_regular,
         onRun: () => showShortcutHelp(context),
       ),
     ];
@@ -713,8 +714,8 @@ class _SidebarEdgeTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final icon = collapsed
-        ? (rtl ? Icons.chevron_left : Icons.chevron_right)
-        : (rtl ? Icons.chevron_right : Icons.chevron_left);
+        ? (rtl ? FluentIcons.chevron_left_24_regular : FluentIcons.chevron_right_24_regular)
+        : (rtl ? FluentIcons.chevron_right_24_regular : FluentIcons.chevron_left_24_regular);
     return Material(
       color: AppColors.surfaceRaised,
       elevation: 0,

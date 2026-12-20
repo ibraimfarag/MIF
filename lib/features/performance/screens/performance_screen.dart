@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -158,7 +159,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                   AppSpace.gapLg,
                   AppButton.secondary(
                     context.tr('perf.retry'),
-                    icon: Icons.refresh,
+                    icon: FluentIcons.arrow_sync_24_regular,
                     onPressed: _read,
                   ),
                 ],
@@ -235,7 +236,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
             builder: (context, constraints) {
               final cards = <Widget>[
                 _ModeChoice(
-                  icon: Icons.auto_awesome,
+                  icon: FluentIcons.sparkle_24_regular,
                   titleKey: 'perf.modeAuto',
                   captionKey: 'perf.modeAutoCaption',
                   selected: auto,
@@ -243,7 +244,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                       _patch(<String, dynamic>{'perf_mode': 'auto'}),
                 ),
                 _ModeChoice(
-                  icon: Icons.tune,
+                  icon: FluentIcons.options_24_regular,
                   titleKey: 'perf.modeManual',
                   captionKey: 'perf.modeManualCaption',
                   selected: !auto,
@@ -298,7 +299,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(Icons.speed, color: color, size: AppIconSize.lg),
+              Icon(FluentIcons.gauge_24_regular, color: color, size: AppIconSize.lg),
               AppSpace.gapMd,
               Expanded(
                 child: AppText.title(context.tr('perf.state.$state')),
@@ -469,20 +470,20 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
               value: _pct(ramPercent),
               label:
                   '${context.tr('perf.ram')} • ${formatBytes(_int(snap['ram_used_bytes']))} / ${formatBytes(_int(snap['ram_total_bytes']))}',
-              icon: Icons.memory,
+              icon: FluentIcons.ram_20_regular,
               accent: _heat(ramPercent),
             ),
             AppStat(
               value: _pct(cpuTotal),
               label:
                   '${context.tr('perf.cpu')} • ${context.tr('perf.cpuTotal')}',
-              icon: Icons.developer_board,
+              icon: FluentIcons.developer_board_24_regular,
               accent: _heat(cpuTotal),
             ),
             AppStat(
               value: _pct(cpuMax),
               label: context.tr('perf.cpuHottest'),
-              icon: Icons.whatshot_outlined,
+              icon: FluentIcons.fire_24_regular,
               accent: _heat(cpuMax),
             ),
             AppStat(
@@ -491,7 +492,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                   : '${_num(snap['cpu_temperature_c']).round()}°C',
               label:
                   '${context.tr('perf.cpuTemp')} • ${snap['cpu_temperature_c'] == null ? context.tr('perf.unavailable') : snap['cpu_temperature_source']}',
-              icon: Icons.thermostat,
+              icon: FluentIcons.temperature_24_regular,
               accent: AppColors.orange,
             ),
           ],
@@ -777,7 +778,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                   AppSpace.gapMd,
                   AppButton.ghost(
                     context.tr('perf.trim'),
-                    icon: Icons.cleaning_services_outlined,
+                    icon: FluentIcons.broom_24_regular,
                     onPressed: process['protected'] == true
                         ? null
                         : () => _trimGroup(
@@ -787,7 +788,7 @@ class _PerformanceScreenState extends ConsumerState<PerformanceScreen> {
                   ),
                   AppButton.ghost(
                     context.tr('perf.lower'),
-                    icon: Icons.arrow_downward,
+                    icon: FluentIcons.arrow_down_24_regular,
                     onPressed: () => _lowerPriority(
                       _int(process['pid']),
                       process['name'] as String? ?? '',
@@ -902,8 +903,8 @@ class _ModeChoice extends StatelessWidget {
               Expanded(child: AppText.title(context.tr(titleKey))),
               Icon(
                 selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
+                    ? FluentIcons.record_24_regular
+                    : FluentIcons.circle_24_regular,
                 color: selected ? AppColors.cyan : AppColors.muted,
               ),
             ],

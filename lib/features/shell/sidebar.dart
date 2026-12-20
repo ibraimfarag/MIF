@@ -9,6 +9,7 @@
 // window has no room to spare.
 
 import 'package:flutter/material.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:mics_app/core/i18n/app_i18n.dart';
 import 'package:mics_app/core/theme/app_theme.dart';
 import 'package:mics_app/core/theme/tokens.dart';
@@ -143,7 +144,7 @@ class _GroupHeader extends StatelessWidget {
             AnimatedRotation(
               turns: collapsed ? -0.25 : 0,
               duration: AppMotion.of(context, AppMotion.quick),
-              child: Icon(Icons.expand_more,
+              child: Icon(FluentIcons.chevron_down_24_regular,
                   size: AppIconSize.xs, color: AppColors.muted),
             ),
           ],
