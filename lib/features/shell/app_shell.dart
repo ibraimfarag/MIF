@@ -626,24 +626,24 @@ class _TrafficLightState extends State<_TrafficLight> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        // Window-chrome exception to the button standard: an 18 px
-        // rounded box centred in a 28 px hit area.
+        // Window-chrome exception to the button standard: a 12 px
+        // rounded box centred in a 24 px hit area.
         child: Container(
-          width: 28,
-          height: 28,
+          width: 24,
+          height: 24,
           alignment: Alignment.center,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
-            width: 18,
-            height: 18,
+            width: 12,
+            height: 12,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(3.5),
               color: _hover
                   ? widget.color
                   : widget.color.withValues(alpha: 0.88),
             ),
             child: CustomPaint(
-              size: const Size(18, 18),
+              size: const Size(12, 12),
               painter: _WindowGlyphPainter(widget.glyph),
             ),
           ),
@@ -653,8 +653,8 @@ class _TrafficLightState extends State<_TrafficLight> {
   }
 }
 
-/// The three symbols as centred 1.4 px strokes on the 18 px box — the
-/// Windows caption geometry (7 px glyph), not a font icon scaled down.
+/// The three symbols as centred 1.1 px strokes on the 12 px box — the
+/// Windows caption geometry (5 px glyph), not a font icon scaled down.
 class _WindowGlyphPainter extends CustomPainter {
   const _WindowGlyphPainter(this.glyph);
   final _WindowGlyph glyph;
@@ -663,11 +663,11 @@ class _WindowGlyphPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = const Color(0xFF2A1038)
-      ..strokeWidth = 1.4
+      ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.square
       ..style = PaintingStyle.stroke;
     final c = Offset(size.width / 2, size.height / 2);
-    const half = 3.5;
+    const half = 2.5;
     switch (glyph) {
       case _WindowGlyph.close:
         canvas.drawLine(
