@@ -314,22 +314,11 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
           start: AppSpace.xxl,
           end: AppSpace.xl,
         ),
+        // Mirrored by direction: brand at the reading start, window
+        // controls at the reading end — right in English, left in
+        // Arabic, with the header icons beside them.
         child: Row(
           children: <Widget>[
-            _TrafficLight(color: _dotClose, glyph: _WindowGlyph.close, onTap: () => windowManager.close()),
-            const SizedBox(width: 2),
-            // Yellow minus: minimize to the taskbar.
-            _TrafficLight(
-                color: _dotMinimize,
-                glyph: _WindowGlyph.minus,
-                onTap: () => windowManager.minimize()),
-            const SizedBox(width: 2),
-            // Green square: maximize / restore.
-            _TrafficLight(
-                color: _dotMaximize,
-                glyph: _WindowGlyph.maximize,
-                onTap: _toggleMaximize),
-            const SizedBox(width: 8),
             _BrandMark(),
             SizedBox(width: AppSpace.md),
             Column(
@@ -346,6 +335,20 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
               onOpenPalette: _openPalette,
               onOpenNotifications: _openNotifications,
             ),
+            const SizedBox(width: 8),
+            _TrafficLight(color: _dotClose, glyph: _WindowGlyph.close, onTap: () => windowManager.close()),
+            const SizedBox(width: 2),
+            // Yellow minus: minimize to the taskbar.
+            _TrafficLight(
+                color: _dotMinimize,
+                glyph: _WindowGlyph.minus,
+                onTap: () => windowManager.minimize()),
+            const SizedBox(width: 2),
+            // Green square: maximize / restore.
+            _TrafficLight(
+                color: _dotMaximize,
+                glyph: _WindowGlyph.maximize,
+                onTap: _toggleMaximize),
           ],
         ),
       ),
