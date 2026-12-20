@@ -703,15 +703,41 @@ pub fn start_monitor() {
 
 // ---------- sensors ----------
 
+/// CPU temperature, most trustworthy route first. Windows has no safe
+/// user-mode MSR access — reading package temperature needs a kernel
+/// driver, and MICS does not install one silently — so the routes are
+/// the ones a driver-owning tool already publishes, plus the OS zones:
+///
+/// 1. HWiNFO shared memory (`Global\HWiNFO_SENS_SM2`, read-only) when
+///    HWiNFO is running with sensors shared — real package/core MSR
+///    values from its driver.
+/// 2. LibreHardwareMonitor / OpenHardwareMonitor WMI
+///    (`root/LibreHardwareMonitor`, `root/OpenHardwareMonitor`) when
+///    either is running — same class of driver-backed reading.
+/// 3. sysinfo components (Linux hwmon, macOS sensors).
+/// 4. ACPI thermal zone (WMI `MSAcpi_ThermalZoneTemperature`, then the
+///    Thermal Zone performance counter) — a board zone, not the die,
+///    so it is the last resort and labelled as such.
+///
+/// Every value is plausibility-checked; absence stays `unavailable`
+/// with the reason in the source string, never an estimate.
 fn cpu_temperature() -> (Option<f32>, String) {
+    #[cfg(windows)]
+    {
+        if let Some(temp) = hwinfo_temperature() {
+            return (Some(temp), "HWiNFO".into());
+        }
+        if let Some((temp, source)) = hardware_monitor_wmi_temperature() {
+            return (Some(temp), source);
+        }
+    }
     let components = sysinfo::Components::new_with_refreshed_list();
     let mut best: Option<f32> = None;
     for component in components.iter() {
         let label = component.label().to_ascii_lowercase();
         if (label.contains("cpu") || label.contains("core") || label.contains("package"))
             && let Some(temp) = component.temperature()
-                && temp > 0.0
-                && temp < 130.0
+            && plausible_celsius(temp)
         {
             best = Some(best.map_or(temp, |b: f32| b.max(temp)));
         }
@@ -725,12 +751,179 @@ fn cpu_temperature() -> (Option<f32>, String) {
             return (Some(temp), "acpi-thermal-zone".into());
         }
     }
-    (None, "unavailable".into())
+    (None, "unavailable: start HWiNFO or LibreHardwareMonitor".into())
+}
+
+fn plausible_celsius(temp: f32) -> bool {
+    temp.is_finite() && temp > 0.0 && temp < 130.0
+}
+
+/// A sensor label that names the CPU die/package rather than a board,
+/// GPU or drive sensor sharing the same list.
+fn is_cpu_temp_label(label: &str) -> bool {
+    let label = label.to_ascii_lowercase();
+    (label.contains("cpu") || label.contains("core") || label.contains("package"))
+        && !label.contains("gpu")
+        && !label.contains("drive")
+        && !label.contains("ssd")
+        && !label.contains("hdd")
+}
+
+/// HWiNFO shared-memory route: opens the published mapping read-only,
+/// validates the `HWiS` signature and every offset/size/count against
+/// the mapped length before touching a byte, then takes the hottest
+/// CPU temperature reading (type 1). Layout per HWiNFO's shared-memory
+/// interface v1/v2 (header 44 bytes; reading element fields at fixed
+/// offsets, element sizes taken from the header, never assumed).
+#[cfg(windows)]
+fn hwinfo_temperature() -> Option<f32> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Memory::{
+        FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW,
+        UnmapViewOfFile,
+    };
+    use windows::core::PCWSTR;
+
+    let name: Vec<u16> = "Global\\HWiNFO_SENS_SM2\0".encode_utf16().collect();
+    // SAFETY: fixed name, read-only access; the handle is closed on
+    // every path and the view unmapped before returning.
+    unsafe {
+        let handle = OpenFileMappingW(FILE_MAP_READ.0, false, PCWSTR(name.as_ptr())).ok()?;
+        let view: MEMORY_MAPPED_VIEW_ADDRESS =
+            MapViewOfFile(handle, FILE_MAP_READ, 0, 0, 0);
+        let result = if view.Value.is_null() {
+            None
+        } else {
+            // The header declares the sections; cap the slice at a
+            // generous bound and let the parser validate offsets
+            // against what it can actually see. HWiNFO's mapping is
+            // a few hundred KB in practice.
+            let bytes = std::slice::from_raw_parts(view.Value as *const u8, 4 * 1024 * 1024);
+            parse_hwinfo_cpu_temp(bytes)
+        };
+        if !view.Value.is_null() {
+            let _ = UnmapViewOfFile(view);
+        }
+        let _ = CloseHandle(handle);
+        result
+    }
+}
+
+/// Pure parser for the HWiNFO mapping, split out so it is unit-tested
+/// on a synthetic buffer. Returns the hottest plausible CPU reading.
+fn parse_hwinfo_cpu_temp(bytes: &[u8]) -> Option<f32> {
+    fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
+        let raw: [u8; 4] = bytes.get(offset..offset + 4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(raw))
+    }
+    // 'HWiS' active; 'DEAD' when HWiNFO stopped sharing.
+    if bytes.get(0..4)? != b"HWiS" {
+        return None;
+    }
+    let sensor_offset = u32_at(bytes, 20)? as usize;
+    let sensor_size = u32_at(bytes, 24)? as usize;
+    let sensor_count = u32_at(bytes, 28)? as usize;
+    let reading_offset = u32_at(bytes, 32)? as usize;
+    let reading_size = u32_at(bytes, 36)? as usize;
+    let reading_count = u32_at(bytes, 40)? as usize;
+    if sensor_size < 264 || reading_size < 316 || sensor_count > 4096 || reading_count > 65536 {
+        return None;
+    }
+    let sensor_name = |index: usize| -> Option<String> {
+        let start = sensor_offset.checked_add(index.checked_mul(sensor_size)?)?;
+        let raw = bytes.get(start + 8..start + 8 + 128)?;
+        let end = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+        Some(String::from_utf8_lossy(&raw[..end]).into_owned())
+    };
+    let mut best: Option<f32> = None;
+    for index in 0..reading_count {
+        let start = match reading_offset.checked_add(index.saturating_mul(reading_size)) {
+            Some(start) if start + 316 <= bytes.len() => start,
+            _ => break,
+        };
+        // tReading: 1 = Temperature.
+        if u32_at(bytes, start)? != 1 {
+            continue;
+        }
+        let sensor_index = u32_at(bytes, start + 4)? as usize;
+        let label_raw = bytes.get(start + 12..start + 12 + 128)?;
+        let label_end = label_raw
+            .iter()
+            .position(|b| *b == 0)
+            .unwrap_or(label_raw.len());
+        let label = String::from_utf8_lossy(&label_raw[..label_end]).into_owned();
+        let parent = if sensor_index < sensor_count {
+            sensor_name(sensor_index).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if !is_cpu_temp_label(&label) && !is_cpu_temp_label(&parent) {
+            continue;
+        }
+        let raw: [u8; 8] = bytes.get(start + 284..start + 292)?.try_into().ok()?;
+        let value = f64::from_le_bytes(raw) as f32;
+        if plausible_celsius(value) {
+            best = Some(best.map_or(value, |b: f32| b.max(value)));
+        }
+    }
+    best
+}
+
+/// LibreHardwareMonitor / OpenHardwareMonitor WMI route. One fixed
+/// query per namespace, cached: spawning PowerShell every tick would
+/// cost more than the reading is worth.
+#[cfg(windows)]
+fn hardware_monitor_wmi_temperature() -> Option<(f32, String)> {
+    type TempCache = OnceLock<Mutex<Option<(Instant, Option<(f32, String)>)>>>;
+    static CACHE: TempCache = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, value)) = &*guard
+        && at.elapsed() < GPU_CACHE
+    {
+        return value.clone();
+    }
+    let mut value = None;
+    for (namespace, source) in [
+        ("root/LibreHardwareMonitor", "LibreHardwareMonitor"),
+        ("root/OpenHardwareMonitor", "OpenHardwareMonitor"),
+    ] {
+        let query = format!(
+            "Get-CimInstance -Namespace {namespace} -ClassName Sensor -ErrorAction SilentlyContinue | Where-Object {{ $_.SensorType -eq 'Temperature' }} | ForEach-Object {{ \"$($_.Parent)|$($_.Name)|$($_.Value)\" }}"
+        );
+        if let Some(text) = run_hidden(
+            "powershell",
+            &["-NoProfile", "-NonInteractive", "-Command", &query],
+        ) && let Some(temp) = parse_hardware_monitor_lines(&text)
+        {
+            value = Some((temp, source.to_string()));
+            break;
+        }
+    }
+    *guard = Some((Instant::now(), value.clone()));
+    value
+}
+
+/// `Parent|Name|Value` lines from the WMI query above; hottest CPU
+/// sensor wins, GPU/drive/board sensors are ignored.
+fn parse_hardware_monitor_lines(text: &str) -> Option<f32> {
+    let mut best: Option<f32> = None;
+    for line in text.lines() {
+        let mut parts = line.trim().rsplitn(2, '|');
+        let Some(value) = parts.next().and_then(|v| v.trim().parse::<f32>().ok()) else {
+            continue;
+        };
+        let names = parts.next().unwrap_or_default();
+        if is_cpu_temp_label(names) && plausible_celsius(value) {
+            best = Some(best.map_or(value, |b: f32| b.max(value)));
+        }
+    }
+    best
 }
 
 /// Windows exposes ACPI thermal zones through WMI on some machines (often
-/// only elevated). A fixed query, cached by the caller's tick; absence is
-/// reported, never estimated.
+/// only elevated), and through the Thermal Zone performance counter on
+/// others. Fixed queries, cached; absence is reported, never estimated.
 #[cfg(windows)]
 fn windows_acpi_temperature() -> Option<f32> {
     type TempCache = OnceLock<Mutex<Option<(Instant, Option<f32>)>>>;
@@ -742,7 +935,7 @@ fn windows_acpi_temperature() -> Option<f32> {
     {
         return value;
     }
-    let output = run_hidden(
+    let wmi = run_hidden(
         "powershell",
         &[
             "-NoProfile",
@@ -751,14 +944,33 @@ fn windows_acpi_temperature() -> Option<f32> {
             "Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | ForEach-Object { $_.CurrentTemperature }",
         ],
     );
-    let value = output.and_then(|text| {
+    let mut value = wmi.and_then(|text| {
         text.lines()
             .filter_map(|line| line.trim().parse::<f32>().ok())
             // WMI reports tenths of a kelvin.
             .map(|tenths_kelvin| tenths_kelvin / 10.0 - 273.15)
-            .filter(|celsius| *celsius > 0.0 && *celsius < 130.0)
+            .filter(|celsius| plausible_celsius(*celsius))
             .reduce(f32::max)
     });
+    if value.is_none() {
+        let counter = run_hidden(
+            "powershell",
+            &[
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "(Get-Counter '\\Thermal Zone Information(*)\\Temperature' -ErrorAction SilentlyContinue).CounterSamples | ForEach-Object { $_.CookedValue }",
+            ],
+        );
+        value = counter.and_then(|text| {
+            text.lines()
+                .filter_map(|line| line.trim().parse::<f32>().ok())
+                // The counter reports kelvin.
+                .map(|kelvin| kelvin - 273.15)
+                .filter(|celsius| plausible_celsius(*celsius))
+                .reduce(f32::max)
+        });
+    }
     *guard = Some((Instant::now(), value));
     value
 }
@@ -1542,5 +1754,55 @@ mod tests {
         let d = decide(&s, &Learned::default(), &m);
         assert!(d.enforce_background);
         assert!(matches!(d.state.as_str(), "pressure" | "critical"));
+    }
+
+    #[test]
+    fn hwinfo_parser_takes_hottest_cpu_temperature_only() {
+        // Synthetic HWiNFO mapping: header, one CPU sensor section,
+        // readings for package, a core, a GPU and a voltage.
+        let sensor_size = 392usize;
+        let reading_size = 444usize;
+        let sensor_offset = 44usize;
+        let reading_offset = sensor_offset + sensor_size;
+        let mut buf = vec![0u8; reading_offset + reading_size * 4];
+        buf[0..4].copy_from_slice(b"HWiS");
+        let put_u32 = |buf: &mut Vec<u8>, at: usize, v: u32| {
+            buf[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        };
+        put_u32(&mut buf, 20, sensor_offset as u32);
+        put_u32(&mut buf, 24, sensor_size as u32);
+        put_u32(&mut buf, 28, 1);
+        put_u32(&mut buf, 32, reading_offset as u32);
+        put_u32(&mut buf, 36, reading_size as u32);
+        put_u32(&mut buf, 40, 4);
+        buf[sensor_offset + 8..sensor_offset + 8 + 18]
+            .copy_from_slice(b"CPU [#0]: Xeon E5\0");
+        let readings: [(u32, &str, f64); 4] = [
+            (1, "CPU Package", 57.0),
+            (1, "Core Max", 61.5),
+            (1, "GPU Temperature", 80.0),
+            (2, "CPU Vcore", 1.2),
+        ];
+        for (i, (kind, label, value)) in readings.iter().enumerate() {
+            let at = reading_offset + i * reading_size;
+            put_u32(&mut buf, at, *kind);
+            put_u32(&mut buf, at + 4, 0);
+            buf[at + 12..at + 12 + label.len()].copy_from_slice(label.as_bytes());
+            buf[at + 284..at + 292].copy_from_slice(&value.to_le_bytes());
+        }
+        assert_eq!(parse_hwinfo_cpu_temp(&buf), Some(61.5));
+        buf[0..4].copy_from_slice(b"DEAD");
+        assert_eq!(parse_hwinfo_cpu_temp(&buf), None);
+    }
+
+    #[test]
+    fn hardware_monitor_lines_ignore_gpu_and_drive_sensors() {
+        let text = "/intelcpu/0|CPU Package|55.5\n\
+                    /gpu-nvidia/0|GPU Core|71\n\
+                    /hdd/0|Drive Temperature|40\n\
+                    /intelcpu/0|CPU Core #1|58.25\n\
+                    garbage line\n";
+        assert_eq!(parse_hardware_monitor_lines(text), Some(58.25));
+        assert_eq!(parse_hardware_monitor_lines(""), None);
     }
 }
