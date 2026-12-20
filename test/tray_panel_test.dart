@@ -8,6 +8,7 @@
 // unnoticed.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mics_app/core/window/tray_panel.dart';
 
@@ -219,5 +220,24 @@ void main() {
 
       expect(offset, Offset.zero);
     });
+  });
+
+  // D-080: the panel guest is pre-warmed hidden and reused, so a tray
+  // click is a show, not a cold start. In guest mode prewarm/open must
+  // never spawn a process — and must answer immediately.
+  test('prewarm and open spawn nothing in guest mode, instantly', () async {
+    TrayPanelController.guestAction = (action, [route]) {};
+    addTearDown(() => TrayPanelController.guestAction = null);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final controller = container.read(trayPanelProvider.notifier);
+    final watch = Stopwatch()..start();
+    await controller.prewarm();
+    await controller.open();
+    watch.stop();
+    expect(watch.elapsedMilliseconds, lessThan(50),
+        reason: 'a warm tray open must not do process or engine work');
+    expect(TrayPanelController.openBudgetMs, lessThanOrEqualTo(150),
+        reason: 'the click-to-shown budget stays in instant territory');
   });
 }

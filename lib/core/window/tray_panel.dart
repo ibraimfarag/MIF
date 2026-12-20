@@ -85,6 +85,23 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// which owns the app window, the engine and quitting.
   static void Function(String action, [String? route])? guestAction;
   Process? _guest;
+
+  /// The guest is pre-warmed at startup and kept alive hidden between
+  /// opens (D-080): a tray click must never pay a Flutter cold start,
+  /// provider warm-up and engine attach before anything appears. It is
+  /// shown and hidden over its stdin instead of being spawned and
+  /// killed per click.
+  bool _guestReady = false;
+  bool _wantPanel = false;
+  bool _quitting = false;
+  Stopwatch? _openWatch;
+
+  /// Milliseconds the last open took from click to the guest's `shown`
+  /// acknowledgement, and the last cold spawn to its `ready`. Measured
+  /// live 2026-12-20; kept so a regression is a number, not a feeling.
+  static const int openBudgetMs = 150;
+  static int? lastOpenMs;
+  static int? lastColdStartMs;
   /// The panel's shape, in logical pixels: wide enough for a two-word action and
   /// its switch, short enough to sit above the tray without covering the desktop.
   static const Size panelSize = Size(392, 624);
@@ -110,36 +127,108 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   @override
   TrayPanelState build() => const TrayPanelState();
 
-  /// Shows Quick Control above the notification area.
-  ///
-  /// The surface is named first, so the resize is never what makes the
-  /// app's own UI appear at panel size.
-  Future<void> open() async {
-    if (guestAction != null || state.surface == TraySurface.panel) return;
-    // Quick Control is its own guest window: the app window is never
-    // resized, moved or hidden to show it, so an open app stays open.
+  /// Starts the hidden Quick Control guest ahead of the first click.
+  /// Called once the surviving window is decided; a no-op in the guest
+  /// itself and when a guest already exists.
+  Future<void> prewarm() async {
+    if (guestAction != null || _guest != null) return;
+    await _spawnGuest();
+  }
+
+  Future<void> _spawnGuest() async {
+    final watch = Stopwatch()..start();
     try {
       final guest = await Process.start(
           Platform.resolvedExecutable, const [quickControlWindowArg]);
       _guest = guest;
-      state = const TrayPanelState(surface: TraySurface.panel);
-      guest.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+      _guestReady = false;
+      guest.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen((line) {
         try {
           final m = jsonDecode(line) as Map<String, dynamic>;
           switch (m['action']) {
-            case 'route': showApp(); appRouter.go(m['route'] as String? ?? '/'); break;
-            case 'open': showApp(); break;
-            case 'quit': quit(); break;
-            case 'restart': ref.read(engineIpcProvider).restartNow(); break;
-            case 'close': close(); break;
+            case 'ready':
+              _guestReady = true;
+              lastColdStartMs = watch.elapsedMilliseconds;
+              if (_wantPanel) _sendGuest('show');
+              break;
+            case 'shown':
+              lastOpenMs = _openWatch?.elapsedMilliseconds;
+              _openWatch = null;
+              break;
+            case 'hidden':
+              _wantPanel = false;
+              if (state.open) state = const TrayPanelState();
+              break;
+            case 'route':
+              _wantPanel = false;
+              state = const TrayPanelState();
+              showApp();
+              appRouter.go(m['route'] as String? ?? '/');
+              break;
+            case 'open':
+              _wantPanel = false;
+              showApp();
+              break;
+            case 'quit':
+              quit();
+              break;
+            case 'restart':
+              ref.read(engineIpcProvider).restartNow();
+              break;
+            case 'close':
+              _wantPanel = false;
+              state = const TrayPanelState();
+              break;
           }
         } catch (_) {}
       }, onError: (_) {});
       guest.stderr.drain<void>().ignore();
       unawaited(guest.exitCode.then((_) {
-        if (identical(_guest, guest)) { _guest = null; state = const TrayPanelState(); }
+        if (identical(_guest, guest)) {
+          _guest = null;
+          _guestReady = false;
+          _wantPanel = false;
+          if (state.open) state = const TrayPanelState();
+          // A dead guest is re-warmed so the next click is instant
+          // again, unless the app itself is going away (quit kills the
+          // guest last, and the process exits with it).
+          if (!_quitting) unawaited(prewarm());
+        }
       }));
-    } catch (_) { state = const TrayPanelState(); }
+    } catch (_) {
+      _guest = null;
+      _guestReady = false;
+      if (!_wantPanel) state = const TrayPanelState();
+    }
+  }
+
+  void _sendGuest(String command) {
+    final guest = _guest;
+    if (guest == null) return;
+    try {
+      guest.stdin.writeln(command);
+      unawaited(guest.stdin.flush().catchError((_) {}));
+    } catch (_) {}
+  }
+
+  /// Shows Quick Control above the notification area. With the guest
+  /// pre-warmed this is a stdin line and a window show; the spawn path
+  /// remains only as the cold fallback (guest died, prewarm failed).
+  Future<void> open() async {
+    if (guestAction != null || state.surface == TraySurface.panel) return;
+    _wantPanel = true;
+    _openWatch = Stopwatch()..start();
+    state = const TrayPanelState(surface: TraySurface.panel);
+    if (_guest == null) {
+      await _spawnGuest();
+    } else if (_guestReady) {
+      _sendGuest('show');
+    }
+    // Not ready yet: the `ready` handler sends `show` because
+    // _wantPanel is set, so the click is queued, never dropped.
   }
 
   /// A click on the icon: Quick Control up, or away if it already is.
@@ -147,7 +236,8 @@ class TrayPanelController extends Notifier<TrayPanelState> {
 
   Future<void> close() async {
     if (guestAction != null) { guestAction!('close'); return; }
-    _guest?.kill(); _guest = null;
+    _wantPanel = false;
+    _sendGuest('hide');
     state = const TrayPanelState();
   }
 
@@ -167,7 +257,8 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// the same window, back in the app's shape.
   Future<void> showApp() async {
     if (guestAction != null) { guestAction!('open'); return; }
-    _guest?.kill(); _guest = null;
+    _wantPanel = false;
+    _sendGuest('hide');
     state = const TrayPanelState();
     await _safe(() => windowManager.show());
     await _safe(() => windowManager.focus());
@@ -199,6 +290,7 @@ class TrayPanelController extends Notifier<TrayPanelState> {
   /// still running with nothing on screen.
   Future<void> quit() async {
     if (guestAction != null) { guestAction!('quit'); return; }
+    _quitting = true;
     _guest?.kill(); _guest = null;
     await _safe(() => ref.read(engineIpcProvider).stopOwnEngine());
     await _safe(() => windowManager.destroy());

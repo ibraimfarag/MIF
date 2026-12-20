@@ -26,6 +26,33 @@ class _QuickControlWindowAppState
     extends ConsumerState<QuickControlWindowApp> with WindowListener {
   bool _hadFocus = false;
 
+  /// Pre-warmed hidden guest (D-080): the window and its providers are
+  /// built at app startup, so a tray click only shows what already
+  /// exists. `ready` is announced once the window is placed AND the
+  /// settings/language content is loaded (or a short timeout passes,
+  /// so an engine that never answers cannot wedge the panel shut).
+  bool _windowReady = false;
+  bool _contentReady = false;
+  bool _readySent = false;
+  bool _visible = false;
+  bool _pendingShow = false;
+  int _showSerial = 0;
+
+  void _announce(String action) {
+    stdout.writeln(jsonEncode({'action': action}));
+    unawaited(stdout.flush().catchError((_) {}));
+  }
+
+  void _maybeReady() {
+    if (_readySent || !_windowReady || !_contentReady) return;
+    _readySent = true;
+    _announce('ready');
+    if (_pendingShow) {
+      _pendingShow = false;
+      unawaited(_show());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -33,13 +60,39 @@ class _QuickControlWindowAppState
     TrayPanelController.guestAction = (action, [route]) {
       stdout.writeln(jsonEncode({'action': action, 'route': route}));
       unawaited(stdout.flush().catchError((_) {}));
-      if (action != 'restart') {
-        Timer(const Duration(milliseconds: 120), () => exit(0));
-      }
+      // Hide, never exit: the next click reuses this warm window.
+      if (action != 'restart') unawaited(_hide(notify: false));
     };
     windowManager.addListener(this);
-    stdin.listen((_) {}, onDone: () => exit(0), onError: (_) => exit(0));
+    stdin
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+      switch (line.trim()) {
+        case 'show':
+          unawaited(_show());
+          break;
+        case 'hide':
+          unawaited(_hide(notify: false));
+          break;
+        case 'quit':
+          exit(0);
+      }
+    }, onDone: () => exit(0), onError: (_) => exit(0));
     unawaited(_setup());
+  }
+
+  Future<void> _position() async {
+    const size = TrayPanelController.panelSize;
+    try {
+      final display = await screenRetriever.getPrimaryDisplay();
+      final origin = display.visiblePosition ?? Offset.zero;
+      final area = display.visibleSize ?? display.size;
+      await windowManager.setPosition(Offset(
+        origin.dx + area.width - size.width - 12,
+        origin.dy + area.height - size.height - 12,
+      ));
+    } catch (_) {}
   }
 
   Future<void> _setup() async {
@@ -57,30 +110,53 @@ class _QuickControlWindowAppState
         await windowManager.setResizable(false);
         await windowManager.setAlwaysOnTop(true);
         await windowManager.setSkipTaskbar(true);
-        try {
-          final display = await screenRetriever.getPrimaryDisplay();
-          final origin = display.visiblePosition ?? Offset.zero;
-          final area = display.visibleSize ?? display.size;
-          await windowManager.setPosition(Offset(
-            origin.dx + area.width - size.width - 12,
-            origin.dy + area.height - size.height - 12,
-          ));
-        } catch (_) {}
-        await windowManager.show();
-        await windowManager.focus();
+        await windowManager.setPreventClose(true);
+        await _position();
+        // Stay hidden: this guest is pre-warmed, not shown. The first
+        // tray click sends `show` to an already-built window.
+        _windowReady = true;
+        Timer(const Duration(seconds: 3), () {
+          _contentReady = true;
+          _maybeReady();
+        });
+        _maybeReady();
       },
     );
+  }
+
+  Future<void> _show() async {
+    if (!_readySent) {
+      _pendingShow = true;
+      return;
+    }
+    // A fresh panel state per open, so its live numbers refresh the
+    // way a freshly spawned guest's used to.
+    if (mounted) setState(() => _showSerial++);
+    await _position();
+    _hadFocus = false;
+    _visible = true;
+    await windowManager.show();
+    await windowManager.focus();
+    _announce('shown');
+  }
+
+  Future<void> _hide({bool notify = true}) async {
+    if (!_visible) return;
+    _visible = false;
+    _hadFocus = false;
+    await windowManager.hide();
+    if (notify) _announce('hidden');
   }
 
   @override
   void onWindowFocus() => _hadFocus = true;
   @override
   void onWindowBlur() {
-    if (_hadFocus) exit(0);
+    if (_hadFocus) unawaited(_hide());
   }
 
   @override
-  void onWindowClose() => exit(0);
+  void onWindowClose() => unawaited(_hide());
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +169,12 @@ class _QuickControlWindowAppState
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           home: Scaffold(backgroundColor: AppColors.background, body: Center(child: CircularProgressIndicator(color: AppColors.cyan))));
+    }
+    if (!_contentReady) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _contentReady = true;
+        _maybeReady();
+      });
     }
     AppTheme.applyPalette(settings.value?.themeMode ?? ThemeMode.dark);
     return MaterialApp(
@@ -107,7 +189,7 @@ class _QuickControlWindowAppState
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const Scaffold(body: TrayPanel()),
+      home: Scaffold(body: TrayPanel(key: ValueKey(_showSerial))),
     );
   }
 }

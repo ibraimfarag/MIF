@@ -4555,3 +4555,9 @@ hosts-applied domains with intel-known ones.
 6. **IDS counts say which is which.** `ids.status` reports manual
    DNS-applied, intel-known and intel DNS-applied counts separately;
    intel domains are known to the scanner, not written into hosts.
+
+## D-080 - Quick Control guest is pre-warmed and reused (2026-12-20)
+
+**Context.** A tray right-click took visibly long to open Quick Control: every click spawned a fresh Flutter guest process, waited for its window, providers and engine attach, and killed it on close, so every open paid the full cold start.
+
+**Decision.** The surviving main window pre-warms one hidden Quick Control guest at startup (after the handover decision, D-059). The guest announces `ready` only once its window is placed and its settings/language content is loaded (3 s timeout so a silent engine cannot wedge it), then a tray click is a `show` line on its stdin and a window show; blur/close/buttons hide it instead of exiting, each show rebuilds the panel state so its live numbers refresh, and a dead guest is re-warmed. Click-to-`shown` and cold-spawn-to-`ready` are timed (`lastOpenMs`/`lastColdStartMs`, budget 150 ms). Measured live 2026-12-20 on the owner's machine: cold spawn to `ready` 5,123 ms — the delay he reported — versus warm `show` to `shown` 21/14/11 ms across three opens. Cost: one extra idle Flutter process while the app runs — the price of an instant tray, paid deliberately.

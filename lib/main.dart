@@ -333,6 +333,10 @@ class _BootstrapState extends ConsumerState<Bootstrap>
     // handed itself over must not flash a window on its way out (D-059).
     _showTimer?.cancel();
     if (!isWindow) return;
+    // Pre-warm the hidden Quick Control guest now that this process is
+    // the surviving window, so the first tray right-click is a show,
+    // not a cold Flutter start (D-080).
+    unawaited(ref.read(trayPanelProvider.notifier).prewarm());
     // This process is the window, so now it becomes visible — and not one beat
     // earlier. An autostart launch stays in the tray instead.
     if (!widget.startHidden) await _showWindow();
