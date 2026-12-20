@@ -54,8 +54,6 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
   bool _sidebarCollapsed = false;
 
   bool _paletteOpen = false;
-  bool _compactWindow = false;
-  Size? _preCompactSize;
 
   /// True while the notification centre's panel is open. Opened by the header
   /// bell, closed by Escape, a click on its scrim, or the shell's own
@@ -319,16 +317,19 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         child: Row(
           children: <Widget>[
             _TrafficLight(color: _dotClose, glyph: _WindowGlyph.close, onTap: () => windowManager.close()),
-            SizedBox(width: AppSpace.xs),
-            // Yellow: collapse to the small compact menu/window.
-            _TrafficLight(color: _dotMinimize, glyph: _WindowGlyph.minus, onTap: _toggleCompact),
-            SizedBox(width: AppSpace.xs),
-            // Green: minimize to the taskbar.
+            const SizedBox(width: 2),
+            // Yellow minus: minimize to the taskbar.
+            _TrafficLight(
+                color: _dotMinimize,
+                glyph: _WindowGlyph.minus,
+                onTap: () => windowManager.minimize()),
+            const SizedBox(width: 2),
+            // Green square: maximize / restore.
             _TrafficLight(
                 color: _dotMaximize,
                 glyph: _WindowGlyph.maximize,
-                onTap: () => windowManager.minimize()),
-            SizedBox(width: AppSpace.md),
+                onTap: _toggleMaximize),
+            const SizedBox(width: 8),
             _BrandMark(),
             SizedBox(width: AppSpace.md),
             Column(
@@ -502,25 +503,6 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
     _remember(ShellPrefs.saveCollapsedGroups(_collapsedGroups));
   }
 
-  Future<void> _toggleCompact() async {
-    try {
-      if (_compactWindow) {
-        _compactWindow = false;
-        setState(() => _sidebarCollapsed = false);
-        await windowManager.setMinimumSize(const Size(1100, 700));
-        if (_preCompactSize != null) {
-          await windowManager.setSize(_preCompactSize!);
-        }
-      } else {
-        _preCompactSize = await windowManager.getSize();
-        _compactWindow = true;
-        setState(() => _sidebarCollapsed = true);
-        await windowManager.setMinimumSize(const Size(760, 560));
-        await windowManager.setSize(const Size(900, 640));
-      }
-    } catch (_) {}
-  }
-
   Future<void> _toggleMaximize() async {
     if (await windowManager.isMaximized()) {
       await windowManager.unmaximize();
@@ -603,7 +585,8 @@ const Color _dotMaximize = Color(0xFF28C840);
 /// Option 2 window controls: rounded coloured boxes — red, yellow,
 /// green — each carrying a crisp dark-purple Windows symbol (X, minus,
 /// maximize square) drawn as exact strokes, centred, at rest and on
-/// hover. Actions are unchanged: close, compact toggle, minimize.
+/// hover. Actions: red close, yellow minimize to taskbar, green
+/// maximize/restore.
 enum _WindowGlyph { close, minus, maximize }
 
 class _TrafficLight extends StatefulWidget {
@@ -627,10 +610,10 @@ class _TrafficLightState extends State<_TrafficLight> {
       child: GestureDetector(
         onTap: widget.onTap,
         // Window-chrome exception to the button standard: a 12 px
-        // rounded box centred in a 24 px hit area.
+        // rounded box centred in an 18 px hit area.
         child: Container(
-          width: 24,
-          height: 24,
+          width: 18,
+          height: 18,
           alignment: Alignment.center,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
