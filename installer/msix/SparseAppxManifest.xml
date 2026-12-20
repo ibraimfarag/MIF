@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sparse package granting package identity to the unpackaged MICS folder
+  (external location) so the IExplorerCommand handler in mics_shell.dll
+  appears in the Windows 11 modern (first) Explorer context menu, before
+  "Show more options" (D-082). The classic registry submenu (D-081)
+  stays for Windows 10 and the classic menu.
+
+  Template: scripts\make-shell-package.ps1 replaces __PUBLISHER__ and
+  __VERSION__ and refuses to pack while a token survives. The publisher
+  must equal the signing certificate subject, and the DLL carries the
+  same identity in its embedded msix manifest resource.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 rescap desktop4 desktop10 com">
+
+  <Identity
+    Name="MICS.Shell"
+    Publisher="__PUBLISHER__"
+    Version="__VERSION__"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>MICS</DisplayName>
+    <PublisherDisplayName>KullWorks</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>MICS Explorer context menu (Windows 11 modern menu).</Description>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Dependencies>
+    <!-- desktop10 ItemType (Drive) needs Windows 11 22H2. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="ar-eg" />
+  </Resources>
+
+  <Applications>
+    <Application Id="MICS" Executable="mics_app.exe" EntryPoint="Windows.FullTrustApplication"
+                 uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements
+        DisplayName="MICS"
+        Description="Machine Intel Cyber Security"
+        BackgroundColor="transparent"
+        AppListEntry="none"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="MICS Explorer command">
+              <com:Class Id="823a8ab0-40da-4b06-8b2a-a46db1acda9e" Path="mics_shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop10:ItemType Type="*">
+              <desktop10:Verb Id="MICSFile" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Directory">
+              <desktop10:Verb Id="MICSFolder" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Directory\Background">
+              <desktop10:Verb Id="MICSBackground" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Drive">
+              <desktop10:Verb Id="MICSDrive" Clsid="823a8ab0-40da-4b06-8b2a-a46db1acda9e" />
+            </desktop10:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

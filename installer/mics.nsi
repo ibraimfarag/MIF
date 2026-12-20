@@ -68,6 +68,9 @@ SetCompressor /SOLID lzma
 
 ; Explorer submenu writer (D-081), one insert per class in the install section.
   !macro MICS_EXPLORER_MENU CLASS PLACEHOLDER
+    ; Clear any older shape first: a leftover root `command` from the
+    ; single-verb registration makes the cascading arrow open nothing.
+    DeleteRegKey HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}"
     WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}" "MUIVerb" "${SCAN_LABEL}"
     WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}" "Icon" "$INSTDIR\${APP_EXE}"
     WriteRegStr HKCU "${SCAN_KEY}\${CLASS}\shell\${SCAN_VERB}" "SubCommands" ""
@@ -438,6 +441,21 @@ Section "MICS" SecMain
   !insertmacro MICS_EXPLORER_MENU "Directory\Background" "%V"
   !insertmacro MICS_EXPLORER_MENU "Drive" "%1"
 
+  ; The Windows 11 modern (first) menu entry (D-082): the sparse package
+  ; grants package identity to this folder so Explorer lists the
+  ; IExplorerCommand handler (mics_shell.dll) before "Show more options".
+  ; Registration is per-user and needs the package signature trusted;
+  ; failure is logged, not fatal - the classic submenu above still works.
+  ${If} ${FileExists} "$INSTDIR\MICS.Shell.msix"
+    nsExec::ExecToLog '"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "Get-AppxPackage -Name MICS.Shell | Remove-AppxPackage -ErrorAction SilentlyContinue; Add-AppxPackage -Path \'$INSTDIR\MICS.Shell.msix\' -ExternalLocation \'$INSTDIR\'"'
+    Pop $4
+    ${If} $4 == "0"
+      DetailPrint "MICS registered in the Windows 11 modern Explorer menu."
+    ${Else}
+      DetailPrint "WARNING: the Windows 11 modern Explorer menu entry was not registered (exit $4) - the classic submenu still works under Show more options."
+    ${EndIf}
+  ${EndIf}
+
   !ifdef TESTUSER
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME} ${VERSION}"
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
@@ -559,6 +577,7 @@ Section "Uninstall"
   Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\*.exe"
   Delete "$INSTDIR\*.json"
+  Delete "$INSTDIR\*.msix"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES"
   Delete "$INSTDIR\VERSION"
   Delete "$INSTDIR\uninstall.exe"
@@ -573,6 +592,9 @@ Section "Uninstall"
   DeleteRegKey HKCU "${SCAN_KEY}\Directory\shell\${SCAN_VERB}"
   DeleteRegKey HKCU "${SCAN_KEY}\Directory\Background\shell\${SCAN_VERB}"
   DeleteRegKey HKCU "${SCAN_KEY}\Drive\shell\${SCAN_VERB}"
+  ; The modern-menu sparse package (D-082), if it was registered.
+  nsExec::ExecToLog '"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "Get-AppxPackage -Name MICS.Shell | Remove-AppxPackage -ErrorAction SilentlyContinue"'
+  Pop $0
   DeleteRegKey HKCU "${UNINST_KEY}"
   !ifndef TESTUSER
     DeleteRegKey HKLM "${UNINST_KEY}"
@@ -580,3 +602,4 @@ Section "Uninstall"
 
   DetailPrint "Files, shortcuts, the AUMID and the Apps & features entry are gone. Your state folder (audit trail, quarantine, logs) is kept - delete it by hand if you want it gone."
 SectionEnd
+

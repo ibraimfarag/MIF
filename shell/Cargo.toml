@@ -1,0 +1,19 @@
+[package]
+name = "mics-shell"
+description = "MICS Windows 11 Explorer context-menu handler (IExplorerCommand)"
+version = "0.2.0"
+edition = "2021"
+
+[lib]
+name = "mics_shell"
+crate-type = ["cdylib"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "=0.62.2"
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell_Common"] }

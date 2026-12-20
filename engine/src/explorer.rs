@@ -243,6 +243,16 @@ pub fn enable(
     for label in labels.all() {
         check_label(label)?;
     }
+    // Start from nothing. The pre-submenu registration (one verb with a
+    // `command` subkey and a default label) left those behind when the
+    // submenu was written over it, and a root that still carries its own
+    // command renders the cascading arrow but opens no submenu. Deleting
+    // each verb tree first makes enable idempotent over every older shape.
+    for key in verb_keys() {
+        registry
+            .delete_tree(&key)
+            .with_context(|| format!("could not clear the old Explorer entry at HKCU\\{key}"))?;
+    }
     for value in verb_entries(app_path, labels) {
         registry
             .set_value(&value.subkey, &value.name, &value.value)

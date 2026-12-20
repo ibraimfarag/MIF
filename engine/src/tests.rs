@@ -2025,13 +2025,58 @@ mod tests {
 
         crate::explorer::disable(&registry).unwrap();
         assert!(registry.values.borrow().is_empty(), "nothing may survive");
+        let mut expected = crate::explorer::verb_keys();
+        expected.extend(crate::explorer::verb_keys());
         assert_eq!(
             *registry.deleted.borrow(),
-            crate::explorer::verb_keys(),
-            "disable removes exactly the keys enable wrote"
+            expected,
+            "enable clears each verb tree first, disable removes the same keys"
         );
     }
 
+    /// The pre-submenu shape (root default label + root `command`) must not
+    /// survive enable: Explorer drew the cascading arrow over it but opened
+    /// no submenu, which is the bug Ibrahim hit.
+    #[test]
+    fn enabling_clears_the_old_single_verb_shape() {
+        let registry = FakeRegistry::default();
+        for class in crate::explorer::CLASSES {
+            let root = format!(r"Software\Classes\{class}\shell\MICS");
+            crate::explorer::VerbRegistry::set_value(
+                &registry,
+                &root,
+                "",
+                "Scan this file with MICS",
+            )
+                .unwrap();
+            crate::explorer::VerbRegistry::set_value(
+                    &registry,
+                    &format!(r"{root}\command"),
+                    "",
+                    r#""C:\old\mics_app.exe" --scan "%1""#,
+                )
+                .unwrap();
+        }
+        crate::explorer::enable(
+            &registry,
+            EXPLORER_EXE,
+            &crate::explorer::ExplorerLabels::english(),
+        )
+        .unwrap();
+        let values = registry.values.borrow();
+        assert_eq!(values.len(), 4 * (3 + 9 * 3), "only the submenu shape");
+        for class in crate::explorer::CLASSES {
+            let root = format!(r"Software\Classes\{class}\shell\MICS");
+            assert!(
+                !values.contains_key(&(root.clone(), String::new())),
+                "no root default label on {class}"
+            );
+            assert!(
+                !values.contains_key(&(format!(r"{root}\command"), String::new())),
+                "no root command on {class}"
+            );
+        }
+    }
     /// The two placeholders, and the quoting: a Windows path may contain a space,
     /// and there is no shell in between, so the quotes are the whole rule.
     #[test]
