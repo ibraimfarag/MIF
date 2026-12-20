@@ -46,5 +46,16 @@
     "dashboard.report": "View protection report",
     "dashboard.systemStatus": "System status",
     "dashboard.layers": "Protection layers",
-    "dashboard.activities": "Latest activities"
+    "dashboard.activities": "Latest activities",
+    "dashboard.fixNow": "Fix now",
+    "dashboard.fixWillApply": "These safe fixes will be applied now:",
+    "dashboard.fixReversible": "Each one is reversible from Hardening (a snapshot is kept). Nothing else on this device is changed.",
+    "dashboard.fixNoneSafe": "No safe automatic fix is waiting. The items below need your decision or a manual step, so nothing was changed.",
+    "dashboard.fixRdpDecision": "Remote Desktop is still on. Turning it off is your decision in Hardening, because it may be how you reach this PC.",
+    "dashboard.fixManualRemaining": "{count} finding(s) have no automatic fix and need a manual step in Audit.",
+    "dashboard.fixUnknownRemaining": "{count} check(s) could not be read, so they were not guessed at.",
+    "dashboard.fixDone": "Fixed {count} item(s). The device was re-checked.",
+    "dashboard.fixFailedSome": "These could not be applied (admin rights may be needed):",
+    "dashboard.fixFailed": "Fix now could not read the fix list",
+    "dashboard.fixRemaining": "{count} item(s) still need attention:"
 }

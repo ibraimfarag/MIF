@@ -46,5 +46,16 @@
     "dashboard.report": "عرض تقرير الحماية",
     "dashboard.systemStatus": "حالة النظام",
     "dashboard.layers": "طبقات الحماية",
-    "dashboard.activities": "آخر النشاطات"
+    "dashboard.activities": "آخر النشاطات",
+    "dashboard.fixNow": "أصلح الآن",
+    "dashboard.fixWillApply": "سيتم تطبيق هذه الإصلاحات الآمنة الآن:",
+    "dashboard.fixReversible": "كل إصلاح قابل للتراجع من صفحة التقوية (تُحفظ نسخة من الحالة السابقة). لن يتغير أي شيء آخر في هذا الجهاز.",
+    "dashboard.fixNoneSafe": "لا يوجد إصلاح تلقائي آمن بانتظار التطبيق. العناصر التالية تحتاج قرارك أو خطوة يدوية، لذلك لم يتغير شيء.",
+    "dashboard.fixRdpDecision": "سطح المكتب البعيد ما زال يعمل. إيقافه قرارك من صفحة التقوية، لأنه قد يكون وسيلتك للوصول إلى هذا الجهاز.",
+    "dashboard.fixManualRemaining": "{count} ملاحظة ليس لها إصلاح تلقائي وتحتاج خطوة يدوية من صفحة الفحص.",
+    "dashboard.fixUnknownRemaining": "{count} فحص لم يمكن قراءته، لذلك لم يتم التخمين بشأنه.",
+    "dashboard.fixDone": "تم إصلاح {count} عنصر. أُعيد فحص الجهاز.",
+    "dashboard.fixFailedSome": "تعذر تطبيق هذه العناصر (قد تحتاج صلاحيات المسؤول):",
+    "dashboard.fixFailed": "تعذر قراءة قائمة الإصلاحات",
+    "dashboard.fixRemaining": "ما زال {count} عنصر يحتاج انتباهك:"
 }

@@ -17,6 +17,7 @@
     ],
     "screens.dashboard": [
       "FilledButton(Export now)",
+      "FilledButton(Fix now)",
       "FilledButton(Full scan now)",
       "FilledButton(Review)",
       "InkWell(0)",

@@ -244,6 +244,7 @@ class _HeroCard extends StatelessWidget {
                         '${report.countByStatus('Vulnerable')} ${context.tr('common.vulnerable')}'),
                     AppSpace.gapXl,
                     Wrap(spacing: AppSpace.md, runSpacing: AppSpace.md, children: <Widget>[
+                      if (!safe) _FixNowButton(report: report),
                       FilledButton.icon(
                         onPressed: () => context.go('/scanner'),
                         icon: const Icon(Icons.search),
@@ -822,3 +823,168 @@ String _statusKey(String status) => switch (status) {
     };
 
 
+
+
+/// "Fix now": applies only the safe, reversible hardening fixes in one
+/// confirmed batch, then re-audits and explains what remains and why.
+///
+/// Safe means: a reversible setting with a snapshot (rollback exists),
+/// whose change cannot cut the owner off from their own machine. That
+/// excludes disabling Remote Desktop (it may be how they reach this
+/// PC — their decision, in Hardening) and the Defender quick scan (a
+/// run, not a setting). Findings with no automatic fix, and checks the
+/// engine could not read, are never guessed at: they are listed as
+/// remaining, with the reason.
+class _FixNowButton extends ConsumerStatefulWidget {
+  const _FixNowButton({required this.report});
+  final AuditReport report;
+
+  @override
+  ConsumerState<_FixNowButton> createState() => _FixNowButtonState();
+}
+
+class _FixNowButtonState extends ConsumerState<_FixNowButton> {
+  bool _busy = false;
+
+  static const Set<String> _safeActions = <String>{
+    'pua_protection',
+    'smbv1_off',
+    'uac_on',
+  };
+
+  Future<void> _run() async {
+    final ipc = ref.read(engineIpcProvider);
+    final arabic = ref.read(localeProvider) == AppLang.ar;
+    List<Map<String, dynamic>> actions;
+    try {
+      final res = await ipc.request('hardening.list');
+      actions = (res as List)
+          .map((a) => (a as Map).cast<String, dynamic>())
+          .toList();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${context.tr('dashboard.fixFailed')}: $e')),
+      );
+      return;
+    }
+    final toApply = actions
+        .where((a) =>
+            _safeActions.contains(a['id']) && a['applied'] != true)
+        .toList();
+    final needsDecision = actions
+        .where((a) => a['id'] == 'rdp_off' && a['applied'] != true)
+        .length;
+    final report = widget.report;
+    final manual = report.findings
+        .where((f) =>
+            (f.status == 'Vulnerable' || f.status == 'Warning') &&
+            !f.fixAvailable)
+        .length;
+    final unknown = report.countByStatus('Unknown');
+    if (!mounted) return;
+    String nameOf(Map<String, dynamic> a) =>
+        (arabic ? a['name_ar'] : a['name'])?.toString() ??
+        a['id'].toString();
+    final lines = <String>[
+      if (toApply.isEmpty)
+        context.tr('dashboard.fixNoneSafe')
+      else ...<String>[
+        context.tr('dashboard.fixWillApply'),
+        for (final a in toApply) '• ${nameOf(a)}',
+        context.tr('dashboard.fixReversible'),
+      ],
+      if (needsDecision > 0) context.tr('dashboard.fixRdpDecision'),
+      if (manual > 0)
+        context
+            .tr('dashboard.fixManualRemaining')
+            .replaceAll('{count}', '$manual'),
+      if (unknown > 0)
+        context
+            .tr('dashboard.fixUnknownRemaining')
+            .replaceAll('{count}', '$unknown'),
+    ];
+    final confirmed = await AppDialog.showConfirm(
+      context,
+      titleKey: 'dashboard.fixNow',
+      message: lines.join('\n'),
+      confirmLabel: context.tr('dashboard.fixNow'),
+      cancelLabel: context.tr('common.cancel'),
+      icon: Icons.build_circle_outlined,
+    );
+    if (!confirmed || toApply.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    var fixed = 0;
+    final failures = <String>[];
+    for (final a in toApply) {
+      try {
+        await ipc.request('hardening.apply', {'action': a['id']});
+        fixed++;
+      } catch (e) {
+        failures.add('${nameOf(a)}: $e');
+      }
+    }
+    await ref.read(auditProvider.notifier).runAudit();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final after = ref.read(auditProvider).report;
+    final remaining = after == null
+        ? manual + unknown + needsDecision
+        : after.countByStatus('Vulnerable') +
+            after.countByStatus('Warning') +
+            after.countByStatus('Unknown');
+    final resultLines = <String>[
+      context
+          .tr('dashboard.fixDone')
+          .replaceAll('{count}', '$fixed'),
+      if (failures.isNotEmpty) ...<String>[
+        context.tr('dashboard.fixFailedSome'),
+        for (final f in failures) '• $f',
+      ],
+      if (remaining > 0)
+        context
+            .tr('dashboard.fixRemaining')
+            .replaceAll('{count}', '$remaining'),
+      if (needsDecision > 0) context.tr('dashboard.fixRdpDecision'),
+      if (manual > 0)
+        context
+            .tr('dashboard.fixManualRemaining')
+            .replaceAll('{count}', '$manual'),
+      if (unknown > 0)
+        context
+            .tr('dashboard.fixUnknownRemaining')
+            .replaceAll('{count}', '$unknown'),
+    ];
+    await AppDialog.showConfirm(
+      context,
+      titleKey: 'dashboard.fixNow',
+      message: resultLines.join('\n'),
+      confirmLabel: context.tr('dashboard.details'),
+      cancelLabel: context.tr('dashboard.review'),
+      icon: Icons.verified_outlined,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: _busy ? null : _run,
+      icon: _busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.build_circle_outlined),
+      label: Text(context.tr('dashboard.fixNow')),
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.orange,
+        foregroundColor: AppColors.background,
+        shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.borderLg),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.xxl, vertical: AppSpace.lg),
+      ),
+    );
+  }
+}
