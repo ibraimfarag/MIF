@@ -336,12 +336,15 @@ void main() {
       Platform.resolvedExecutable,
       reason: 'the entry must name this copy of MI CS, not a guess',
     );
-    expect(
-      params['file_label'],
-      isNotEmpty,
-      reason: 'the menu text comes from the pack, so it must travel',
-    );
-    expect(params['folder_label'], isNotEmpty);
+    final labels = (params['labels'] as Map?)?.cast<String, dynamic>();
+    expect(labels, isNotNull,
+        reason: 'the submenu text comes from the pack, so it must travel');
+    for (final key in [
+      'root', 'scan', 'deep_scan', 'quarantine', 'sandbox', 'hash',
+      'exclude', 'shred', 'report', 'properties',
+    ]) {
+      expect(labels![key], isNotEmpty, reason: 'missing label $key');
+    }
   });
 
   // The tag nobody can pick: `settings.json` edited by hand, or an RPC caller

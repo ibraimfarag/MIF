@@ -96,7 +96,8 @@
       "OutlinedButton(Refresh)",
       "SegmentedButton<_ScanMode>(Whole PC)",
       "SegmentedButton<int>(Malware Scanner)",
-      "_ScanTab/Switch"
+      "_ScanTab/Switch",
+      "_ScanTab/Switch#2"
     ],
     "screens.settings": [
       "DropdownButton<AppLang>(العربية)",

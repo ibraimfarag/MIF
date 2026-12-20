@@ -318,15 +318,15 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         ),
         child: Row(
           children: <Widget>[
-            _TrafficLight(color: _dotClose, icon: Icons.close, onTap: () => windowManager.close()),
+            _TrafficLight(color: _dotClose, glyph: _WindowGlyph.close, onTap: () => windowManager.close()),
             SizedBox(width: AppSpace.xs),
             // Yellow: collapse to the small compact menu/window.
-            _TrafficLight(color: _dotMinimize, icon: Icons.remove, onTap: _toggleCompact),
+            _TrafficLight(color: _dotMinimize, glyph: _WindowGlyph.minus, onTap: _toggleCompact),
             SizedBox(width: AppSpace.xs),
             // Green: minimize to the taskbar.
             _TrafficLight(
                 color: _dotMaximize,
-                icon: Icons.open_in_full,
+                glyph: _WindowGlyph.maximize,
                 onTap: () => windowManager.minimize()),
             SizedBox(width: AppSpace.md),
             _BrandMark(),
@@ -600,15 +600,17 @@ const Color _dotMaximize = Color(0xFF28C840);
 
 // ---------------- window controls ----------------
 
-/// Option 2 window controls (owner-approved 2026-12-20): rounded
-/// coloured boxes — red, yellow, green — each carrying its dark-purple
-/// symbol (X, minus, maximize) at rest, not only on hover. Actions are
-/// unchanged: close, compact toggle, minimize.
+/// Option 2 window controls: rounded coloured boxes — red, yellow,
+/// green — each carrying a crisp dark-purple Windows symbol (X, minus,
+/// maximize square) drawn as exact strokes, centred, at rest and on
+/// hover. Actions are unchanged: close, compact toggle, minimize.
+enum _WindowGlyph { close, minus, maximize }
+
 class _TrafficLight extends StatefulWidget {
   const _TrafficLight(
-      {required this.color, required this.icon, required this.onTap});
+      {required this.color, required this.glyph, required this.onTap});
   final Color color;
-  final IconData icon;
+  final _WindowGlyph glyph;
   final VoidCallback onTap;
 
   @override
@@ -624,26 +626,25 @@ class _TrafficLightState extends State<_TrafficLight> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        // Window-chrome exception to the button standard: a 22 px
-        // rounded box centred in a 30 px hit area.
+        // Window-chrome exception to the button standard: a 24 px
+        // rounded box centred in a 32 px hit area.
         child: Container(
-          width: 30,
-          height: 30,
+          width: 32,
+          height: 32,
           alignment: Alignment.center,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
-            width: 22,
-            height: 22,
+            width: 24,
+            height: 24,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(6),
               color: _hover
                   ? widget.color
-                  : widget.color.withValues(alpha: 0.82),
+                  : widget.color.withValues(alpha: 0.88),
             ),
-            child: Icon(
-              widget.icon,
-              size: 13,
-              color: const Color(0xFF2A1038),
+            child: CustomPaint(
+              size: const Size(24, 24),
+              painter: _WindowGlyphPainter(widget.glyph),
             ),
           ),
         ),
@@ -652,24 +653,53 @@ class _TrafficLightState extends State<_TrafficLight> {
   }
 }
 
+/// The three symbols as centred 1.6 px strokes on the 24 px box — the
+/// Windows caption geometry (10 px glyph), not a font icon scaled down.
+class _WindowGlyphPainter extends CustomPainter {
+  const _WindowGlyphPainter(this.glyph);
+  final _WindowGlyph glyph;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF2A1038)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.square
+      ..style = PaintingStyle.stroke;
+    final c = Offset(size.width / 2, size.height / 2);
+    const half = 5.0;
+    switch (glyph) {
+      case _WindowGlyph.close:
+        canvas.drawLine(
+            c + const Offset(-half, -half), c + const Offset(half, half), paint);
+        canvas.drawLine(
+            c + const Offset(half, -half), c + const Offset(-half, half), paint);
+        break;
+      case _WindowGlyph.minus:
+        canvas.drawLine(
+            c + const Offset(-half, 0), c + const Offset(half, 0), paint);
+        break;
+      case _WindowGlyph.maximize:
+        canvas.drawRect(
+          Rect.fromCenter(center: c, width: half * 2, height: half * 2),
+          paint,
+        );
+        break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WindowGlyphPainter oldDelegate) =>
+      oldDelegate.glyph != glyph;
+}
+
 class _BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    // The real logo on its white tile (header-dark / header-light), the same
-    // BrandLogo the alert cards and Quick Control wear — not a gradient
-    // stand-in with a stock shield glyph.
-    return Container(
-      width: 38,
-      height: 38,
-      padding: const EdgeInsets.all(AppSpace.sm),
-      decoration: const BoxDecoration(
-        // The logo's own white tile in both themes, like the traffic lights'
-        // OS colours above: brand artwork ground, not a product surface.
-        color: Colors.white,
-        borderRadius: AppRadius.borderLg,
-      ),
-      child: const BrandLogo(size: Size(26, 26)),
-    );
+    // The real logo at its original aspect (the shield art is taller
+    // than wide, ~0.79), bare: no tile, no circle, no padding, no
+    // clip — nothing crops or squashes it.
+    return const BrandLogo(size: Size(30, 38));
   }
 }
 

@@ -49,6 +49,11 @@ pub fn subscriber_count() -> usize {
 /// second launch: either way the window that is already open comes forward.
 /// As [`activation_payload`], carrying the Explorer submenu action
 /// (`scan`, `shred`, ...) when the launch came from one (D-081).
+#[cfg(test)]
+pub fn activation_payload(path: Option<&str>) -> serde_json::Value {
+    activation_payload_action(path, None)
+}
+
 pub fn activation_payload_action(
     path: Option<&str>,
     action: Option<&str>,
