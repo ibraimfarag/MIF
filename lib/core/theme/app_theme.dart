@@ -281,12 +281,14 @@ class AppTheme {
         iconColor: AppColors.muted,
         textColor: AppColors.text,
         titleTextStyle: TextStyle(
+          fontFamily: 'Cairo',
           fontSize: AppTypography.subtitle,
           fontWeight: FontWeight.w600,
           color: AppColors.text,
           height: AppTypography.titleHeight,
         ),
         subtitleTextStyle: TextStyle(
+          fontFamily: 'Cairo',
           fontSize: AppTypography.caption,
           color: AppColors.muted,
           height: 1.35,
@@ -336,6 +338,7 @@ class AppTheme {
           padding: AppControl.padding,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: TextStyle(
+            fontFamily: 'Cairo',
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w700,
           ),
@@ -355,6 +358,7 @@ class AppTheme {
           padding: AppControl.padding,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: TextStyle(
+            fontFamily: 'Cairo',
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w600,
           ),
@@ -368,6 +372,7 @@ class AppTheme {
           padding: AppControl.padding,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: TextStyle(
+            fontFamily: 'Cairo',
             fontSize: AppTypography.label,
             fontWeight: FontWeight.w600,
           ),
@@ -391,6 +396,7 @@ class AppTheme {
           vertical: AppSpace.md,
         ),
         textStyle: TextStyle(
+          fontFamily: 'Cairo',
           fontSize: AppTypography.caption,
           color: AppColors.text,
           height: 1.3,
@@ -410,11 +416,13 @@ class AppTheme {
           side: BorderSide.none,
         ),
         titleTextStyle: TextStyle(
+          fontFamily: 'Cairo',
           fontSize: AppTypography.title,
           fontWeight: FontWeight.w700,
           color: AppColors.textStrong,
         ),
         contentTextStyle: TextStyle(
+          fontFamily: 'Cairo',
           fontSize: AppTypography.body,
           color: AppColors.text,
           height: AppTypography.bodyHeight,
@@ -428,7 +436,7 @@ class AppTheme {
           borderRadius: AppRadius.borderLg,
           side: BorderSide.none,
         ),
-        textStyle: TextStyle(fontSize: AppTypography.body, color: AppColors.text),
+        textStyle: TextStyle(fontFamily: 'Cairo', fontSize: AppTypography.body, color: AppColors.text),
       ),
       scrollbarTheme: ScrollbarThemeData(
         thumbColor: WidgetStatePropertyAll(AppColors.muted),

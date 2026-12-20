@@ -502,6 +502,11 @@ class AppTypography {
       double letterSpacing = 0,
     }) =>
         TextStyle(
+          // Named explicitly: ThemeData.fontFamily is lost when this
+          // textTheme replaces the default one, so without this the UI
+          // silently fell back to the system font (and to tofu boxes in
+          // widget-test screenshot renders).
+          fontFamily: 'Cairo',
           fontSize: size,
           fontWeight: weight,
           color: color,

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MICS — ماشين إنتل للأمن السيبراني</title>
+<meta name="description" content="MICS — Machine Intel Cyber Security. مركز قيادة أمني مجاني ومفتوح المصدر: فحص ملفات، شبكة وجدار ناري، رادار هجمات، حارس عمليات — محليًا، بدون حساب وبدون تتبّع.">
+<meta property="og:title" content="MICS — Machine Intel Cyber Security">
+<meta property="og:description" content="Free, open-source security command center. Local, no account, no telemetry.">
+<meta property="og:image" content="assets/screens/dashboard.png">
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#download" data-ar="تخطَّ إلى التحميل" data-en="Skip to download">تخطَّ إلى التحميل</a>
+
+<header class="topbar">
+  <a class="brand" href="#top" aria-label="MICS">
+    <img src="assets/logo.png" alt="" width="40" height="40">
+    <span class="brand-name">MICS</span>
+    <span class="brand-sub" data-ar="ماشين إنتل للأمن السيبراني" data-en="Machine Intel Cyber Security">ماشين إنتل للأمن السيبراني</span>
+  </a>
+  <nav class="topnav" aria-label="Sections">
+    <a href="#network" data-ar="الشبكة" data-en="Network">الشبكة</a>
+    <a href="#scanner" data-ar="الفاحص" data-en="Scanner">الفاحص</a>
+    <a href="#radar" data-ar="الرادار" data-en="Radar">الرادار</a>
+    <a href="#guard" data-ar="الحارس" data-en="Guard">الحارس</a>
+    <a href="#mind" data-ar="العقل" data-en="Mind">العقل</a>
+    <a href="#privacy" data-ar="الخصوصية" data-en="Privacy">الخصوصية</a>
+  </nav>
+  <div class="top-actions">
+    <button id="langToggle" type="button" aria-label="Switch language">EN</button>
+    <a class="btn btn-small" href="#download" data-ar="حمّل الآن" data-en="Download">حمّل الآن</a>
+  </div>
+</header>
+
+<!-- The travelling app window. Desktop + motion only; every section also
+     carries its own inline figure, which is what mobile, reduced-motion
+     and no-JS visitors see. -->
+<div class="traveller" id="traveller" aria-hidden="true">
+  <div class="window" id="appWindow">
+    <div class="window-bar">
+      <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+      <span class="window-title" id="windowTitle">MICS</span>
+    </div>
+    <div class="window-screen">
+      <img data-screen="dashboard" src="assets/screens/dashboard.png" alt="">
+      <img data-screen="network" src="assets/screens/network.png" alt="">
+      <img data-screen="scanner" src="assets/screens/scanner.png" alt="">
+      <img data-screen="radar" src="assets/screens/radar.png" alt="">
+      <img data-screen="guard" src="assets/screens/guard.png" alt="">
+      <img data-screen="mind" src="assets/screens/intel.png" alt="">
+      <img data-screen="download" src="assets/screens/dashboard-dark.png" alt="">
+    </div>
+  </div>
+</div>
+
+<nav class="dots" id="dots" aria-label="Progress"></nav>
+
+<main id="top">
+
+  <section class="poster poster-navy" id="dashboard" data-screen="dashboard" data-side="start">
+    <div class="poster-text">
+      <p class="kicker" data-ar="منصة إدارة الأمن السيبراني" data-en="Cyber security command center">منصة إدارة الأمن السيبراني</p>
+      <h1><span data-ar="أمانٌ رقمي" data-en="Digital safety">أمانٌ رقمي</span>
+          <span class="accent" data-ar="يبدأ من هنا" data-en="starts here">يبدأ من هنا</span></h1>
+      <p class="lede" data-ar="لوحة واحدة تعرض ما يحدث على جهازك، تشرحه بلغة واضحة، وتقترح الخطوة التالية — بدلًا من إغراقك ببيانات خام."
+         data-en="One dashboard that shows what is happening on your computer, explains it in plain language, and suggests the next action — instead of dumping raw data.">لوحة واحدة تعرض ما يحدث على جهازك، تشرحه بلغة واضحة، وتقترح الخطوة التالية — بدلًا من إغراقك ببيانات خام.</p>
+      <div class="cta-row">
+        <a class="btn" href="#download" data-ar="ابدأ الآن" data-en="Get MICS">ابدأ الآن</a>
+        <a class="btn btn-ghost" href="https://github.com/ibraimfarag/MIF" data-ar="الكود على GitHub" data-en="Source on GitHub">الكود على GitHub</a>
+      </div>
+      <ul class="chips">
+        <li data-ar="مجاني ومفتوح المصدر" data-en="Free &amp; open source">مجاني ومفتوح المصدر</li>
+        <li data-ar="بدون حساب" data-en="No account">بدون حساب</li>
+        <li data-ar="بدون تتبّع" data-en="No telemetry">بدون تتبّع</li>
+      </ul>
+    </div>
+    <figure class="inline-shot"><img src="assets/screens/dashboard.png" alt="MICS dashboard"></figure>
+  </section>
+
+  <section class="poster poster-mint" id="network" data-screen="network" data-side="end">
+    <div class="poster-text">
+      <p class="kicker" data-ar="الشبكة والجدار الناري" data-en="Network &amp; firewall">الشبكة والجدار الناري</p>
+      <h2><span data-ar="شبكتك" data-en="Your network,">شبكتك</span>
+          <span class="accent" data-ar="محمية بالكامل" data-en="fully protected">محمية بالكامل</span></h2>
+      <p class="lede" data-ar="شاهد كل اتصال حيّ ومن يملكه، واحظر ما لا تريده بقواعد جدار ناري يملكها التطبيق ويسمّيها ويزيلها بنظافة — وكل تغيير يُسجَّل قبل تنفيذه ويمكن التراجع عنه."
+         data-en="See every live connection and who owns it, and block what you do not want with firewall rules the app owns, names and can remove cleanly — every change is logged before it runs and can be undone.">شاهد كل اتصال حيّ ومن يملكه، واحظر ما لا تريده بقواعد جدار ناري يملكها التطبيق ويسمّيها ويزيلها بنظافة — وكل تغيير يُسجَّل قبل تنفيذه ويمكن التراجع عنه.</p>
+      <ul class="chips">
+        <li data-ar="اتصالات حية" data-en="Live connections">اتصالات حية</li>
+        <li data-ar="حظر بنقرة واحدة" data-en="One-click block">حظر بنقرة واحدة</li>
+        <li data-ar="قابل للتراجع" data-en="Reversible">قابل للتراجع</li>
+      </ul>
+    </div>
+    <figure class="inline-shot"><img src="assets/screens/network.png" alt="MICS network and firewall screen"></figure>
+  </section>
+
+  <section class="poster poster-teal" id="scanner" data-screen="scanner" data-side="start">
+    <div class="poster-text">
+      <p class="kicker" data-ar="ماسح البرمجيات الخبيثة" data-en="Malware scanner">ماسح البرمجيات الخبيثة</p>
+      <h2><span data-ar="افحص ملفاتك" data-en="Scan your files">افحص ملفاتك</span>
+          <span class="accent" data-ar="من الفيروسات" data-en="for malware">من الفيروسات</span></h2>
+      <p class="lede" data-ar="فحص سريع أو عميق للجهاز كله أو أقسامه أو مجلدات تختارها، بقواعد YARA مدمجة — واعزل في الحجر ما تختاره أنت، فلا يُحذف شيء من وراء ظهرك."
+         data-en="Quick or deep scans of the whole PC, its partitions, or folders you pick, with bundled YARA rules — and quarantine only what you choose. Nothing is deleted behind your back.">فحص سريع أو عميق للجهاز كله أو أقسامه أو مجلدات تختارها، بقواعد YARA مدمجة — واعزل في الحجر ما تختاره أنت، فلا يُحذف شيء من وراء ظهرك.</p>
+      <ul class="chips">
+        <li data-ar="قواعد YARA مدمجة" data-en="Bundled YARA rules">قواعد YARA مدمجة</li>
+        <li data-ar="حجر باختيارك" data-en="Quarantine by choice">حجر باختيارك</li>
+        <li data-ar="ملفاتك لا تُرفع" data-en="Files never uploaded">ملفاتك لا تُرفع</li>
+      </ul>
+    </div>
+    <figure class="inline-shot"><img src="assets/screens/scanner.png" alt="MICS file scanner screen"></figure>
+  </section>
+
+  <section class="poster poster-plum" id="radar" data-screen="radar" data-side="end">
+    <div class="poster-text">
+      <p class="kicker" data-ar="رادار الهجمات IDS" data-en="Attack radar · IDS">رادار الهجمات IDS</p>
+      <h2><span data-ar="رادار الهجمات" data-en="The attack radar">رادار الهجمات</span>
+          <span class="accent" data-ar="يرصد الخطر" data-en="spots the danger">يرصد الخطر</span></h2>
+      <p class="lede" data-ar="نطاقات معروفة بأنها ضارة تُحجب عبر ملف hosts — وترى بالضبط ما تمت إضافته، وتستطيع إزالته من نفس الشاشة. لا قوائم سرية ولا تغييرات خفية."
+         data-en="Known-malicious hosts are blocked through the hosts file — and you see exactly which entries were added, and can remove them from the same screen. No secret lists, no hidden changes.">نطاقات معروفة بأنها ضارة تُحجب عبر ملف hosts — وترى بالضبط ما تمت إضافته، وتستطيع إزالته من نفس الشاشة. لا قوائم سرية ولا تغييرات خفية.</p>
+      <ul class="chips">
+        <li data-ar="حظر نطاقات ضارة" data-en="Malicious-host blocking">حظر نطاقات ضارة</li>
+        <li data-ar="قسم hosts ظاهر" data-en="Visible hosts section">قسم hosts ظاهر</li>
+        <li data-ar="قابل للتراجع" data-en="Reversible">قابل للتراجع</li>
+      </ul>
+    </div>
+    <figure class="inline-shot"><img src="assets/screens/radar.png" alt="MICS attack radar / IDS screen"></figure>
+  </section>
+
+  <section class="poster poster-mint" id="guard" data-screen="guard" data-side="start">
+    <div class="poster-text">
+      <p class="kicker" data-ar="حارس العمليات" data-en="Process guard">حارس العمليات</p>
+      <h2><span data-ar="عملياتك" data-en="Your processes,">عملياتك</span>
+          <span class="accent" data-ar="تحت المراقبة" data-en="under watch">تحت المراقبة</span></h2>
+      <p class="lede" data-ar="كل عملية جديدة تُقارن بقواعد واضحة: تطبيق مكتبي يطلق سكربت، أو ملف تنفيذي يعمل من مجلد مؤقت — وملفات «كناري» تنبّهك إذا لمسها أي شيء."
+         data-en="Every new process is checked against clear rules: an office app spawning a script, an executable running from a temp folder — and canary files warn you if anything touches them.">كل عملية جديدة تُقارن بقواعد واضحة: تطبيق مكتبي يطلق سكربت، أو ملف تنفيذي يعمل من مجلد مؤقت — وملفات «كناري» تنبّهك إذا لمسها أي شيء.</p>
+      <ul class="chips">
+        <li data-ar="قواعد واضحة" data-en="Clear rules">قواعد واضحة</li>
+        <li data-ar="ملفات كناري" data-en="Canary files">ملفات كناري</li>
+        <li data-ar="تنبيه فوري" data-en="Instant alerts">تنبيه فوري</li>
+      </ul>
+    </div>
+    <figure class="inline-shot"><img src="assets/screens/guard.png" alt="MICS process guard screen"></figure>
+  </section>
+
+  <section class="poster poster-navy" id="mind" data-screen="mind" data-side="end">
+    <div class="poster-text">
+      <p class="kicker" data-ar="عقل الحوادث والاستخبارات" data-en="Incidents mind &amp; intel">عقل الحوادث والاستخبارات</p>
+      <h2><span data-ar="حوادثك تُقرأ" data-en="Incidents, read">حوادثك تُقرأ</span>
+          <span class="accent" data-ar="وتُفهم" data-en="and understood">وتُفهم</span></h2>
+      <p class="lede" data-ar="خلاصات تهديدات عامة (CISA KEV وNVD وقوائم النطاقات) تصل جهازك مباشرة، والأحداث المرتبطة تُجمع في حادثة واحدة بخط زمني — وتقرير أدلة واضح لكل نتيجة."
+         data-en="Public threat feeds (CISA KEV, NVD, host lists) come straight to your machine, related events are grouped into one incident with a timeline — and every finding gets a clear evidence report.">خلاصات تهديدات عامة (CISA KEV وNVD وقوائم النطاقات) تصل جهازك مباشرة، والأحداث المرتبطة تُجمع في حادثة واحدة بخط زمني — وتقرير أدلة واضح لكل نتيجة.</p>
+      <ul class="chips">
+        <li data-ar="CISA KEV وNVD" data-en="CISA KEV &amp; NVD">CISA KEV وNVD</li>
+        <li data-ar="خط زمني للحوادث" data-en="Incident timeline">خط زمني للحوادث</li>
+        <li data-ar="تقارير أدلة" data-en="Evidence reports">تقارير أدلة</li>
+      </ul>
+    </div>
+    <figure class="inline-shot"><img src="assets/screens/intel.png" alt="MICS intel and sync screen"></figure>
+  </section>
+
+  <section class="poster poster-plum" id="download" data-screen="download" data-side="start">
+    <div class="poster-text">
+      <p class="kicker" data-ar="التحميل" data-en="Download">التحميل</p>
+      <h2><span data-ar="حمّل" data-en="Download">حمّل</span>
+          <span class="accent">MICS</span></h2>
+      <p class="lede" data-ar="الإصدار العام الحالي هو v0.1.0 لويندوز 10/11 ‏(x64) على صفحة إصدارات GitHub، مع بصمات SHA-256 للتحقق قبل التشغيل. الإصدار الأحدث 0.2.0 ما زال قيد التطوير ولم يُنشر كإصدار بعد."
+         data-en="The current public release is v0.1.0 for Windows 10/11 (x64) on the GitHub Releases page, with SHA-256 sums to verify before you run it. The newer 0.2.0 is still in development and has not been published as a release yet.">الإصدار العام الحالي هو v0.1.0 لويندوز 10/11 ‏(x64) على صفحة إصدارات GitHub، مع بصمات SHA-256 للتحقق قبل التشغيل. الإصدار الأحدث 0.2.0 ما زال قيد التطوير ولم يُنشر كإصدار بعد.</p>
+      <div class="cta-row">
+        <a class="btn" href="https://github.com/ibraimfarag/MIF/releases/tag/v0.1.0" data-ar="تحميل v0.1.0 لويندوز" data-en="Download v0.1.0 for Windows">تحميل v0.1.0 لويندوز</a>
+        <a class="btn btn-ghost" href="https://github.com/ibraimfarag/MIF#building-from-source" data-ar="أو ابنِه من المصدر" data-en="Or build from source">أو ابنِه من المصدر</a>
+      </div>
+      <ul class="honest">
+        <li data-ar="البناءات غير موقّعة بشهادة موثوقة بعد، فقد يحذّرك SmartScreen — تحقق من بصمة SHA256SUMS أولًا."
+            data-en="Builds are not signed with a trusted certificate yet, so SmartScreen may warn you — check the SHA256SUMS fingerprint first.">البناءات غير موقّعة بشهادة موثوقة بعد، فقد يحذّرك SmartScreen — تحقق من بصمة SHA256SUMS أولًا.</li>
+        <li data-ar="نسخ macOS وLinux وLegacy موجودة في الكود لكن بلا حزم عامة منشورة بعد، وصفحة Microsoft Store ما زالت مسودة غير مُرسلة."
+            data-en="macOS, Linux and Legacy builds exist in the code but have no published public packages yet, and the Microsoft Store listing is still an unsubmitted draft.">نسخ macOS وLinux وLegacy موجودة في الكود لكن بلا حزم عامة منشورة بعد، وصفحة Microsoft Store ما زالت مسودة غير مُرسلة.</li>
+        <li data-ar="MICS يكمّل أمان ويندوز / Microsoft Defender ولا يعطّله أبدًا."
+            data-en="MICS complements Windows Security / Microsoft Defender and never disables it.">MICS يكمّل أمان ويندوز / Microsoft Defender ولا يعطّله أبدًا.</li>
+      </ul>
+    </div>
+    <figure class="inline-shot"><img src="assets/screens/dashboard-dark.png" alt="MICS dashboard in dark plum theme"></figure>
+  </section>
+
+  <section class="panel" id="privacy">
+    <h2 data-ar="الخصوصية والدعم" data-en="Privacy &amp; support">الخصوصية والدعم</h2>
+    <div class="cards">
+      <article class="card">
+        <h3 data-ar="لا حساب، لا تتبّع، لا سحابة" data-en="No account, no telemetry, no cloud">لا حساب، لا تتبّع، لا سحابة</h3>
+        <p data-ar="كل ما يعرفه MICS عن جهازك يبقى على جهازك. لا تحليلات ولا تقارير أعطال ولا رفع ملفات لفحص السمعة — ويعمل دون اتصال."
+           data-en="Everything MICS learns about your computer stays on your computer. No analytics, no crash reporting, no files uploaded for reputation — and it works offline.">كل ما يعرفه MICS عن جهازك يبقى على جهازك. لا تحليلات ولا تقارير أعطال ولا رفع ملفات لفحص السمعة — ويعمل دون اتصال.</p>
+      </article>
+      <article class="card">
+        <h3 data-ar="حركة صادرة معلنة بالكامل" data-en="Outbound traffic, fully declared">حركة صادرة معلنة بالكامل</h3>
+        <p data-ar="القائمة الكاملة قصيرة ومعروفة: خلاصتا تهديدات عامتان كل ست ساعات افتراضيًا، وفحص ثغرات تبدأه أنت، وفحص اتصال بلا حمولة. كلها قابلة للضبط أو الإيقاف."
+           data-en="The complete list is short and known: two public threat feeds every six hours by default, a vulnerability lookup you start yourself, and a payload-free connectivity probe. All configurable or switchable off.">القائمة الكاملة قصيرة ومعروفة: خلاصتا تهديدات عامتان كل ست ساعات افتراضيًا، وفحص ثغرات تبدأه أنت، وفحص اتصال بلا حمولة. كلها قابلة للضبط أو الإيقاف.</p>
+        <p><a href="https://github.com/ibraimfarag/MIF/blob/main/docs/PRIVACY.md" data-ar="سياسة الخصوصية كاملة" data-en="Full privacy policy">سياسة الخصوصية كاملة</a></p>
+      </article>
+      <article class="card">
+        <h3 data-ar="الدعم والإبلاغ" data-en="Support &amp; reporting">الدعم والإبلاغ</h3>
+        <p data-ar="الأسئلة وتقارير الأخطاء عبر GitHub Issues، والثغرات الأمنية عبر قناة الإبلاغ الخاصة — ومن داخل التطبيق: الإعدادات ← الإبلاغ عن خطأ."
+           data-en="Questions and bug reports go through GitHub Issues, security flaws through the private reporting channel — and from inside the app: Settings → Report Bug.">الأسئلة وتقارير الأخطاء عبر GitHub Issues، والثغرات الأمنية عبر قناة الإبلاغ الخاصة — ومن داخل التطبيق: الإعدادات ← الإبلاغ عن خطأ.</p>
+        <p>
+          <a href="https://github.com/ibraimfarag/MIF/issues">GitHub Issues</a> ·
+          <a href="https://github.com/ibraimfarag/MIF/security/advisories/new" data-ar="إبلاغ أمني خاص" data-en="Private security report">إبلاغ أمني خاص</a>
+        </p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <img src="assets/logo.png" alt="" width="36" height="36">
+  <p><strong>MICS — Machine Intel Cyber Security</strong></p>
+  <p data-ar="مجاني ومفتوح المصدر برخصة GPL-3.0-or-later." data-en="Free and open source under GPL-3.0-or-later.">مجاني ومفتوح المصدر برخصة GPL-3.0-or-later.</p>
+  <p>© 2026 KullWorks</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
