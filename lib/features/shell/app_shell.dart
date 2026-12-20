@@ -690,9 +690,9 @@ class _BrandMark extends StatelessWidget {
       width: 38,
       height: 38,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: AppRadius.borderLg,
+        borderRadius: BorderRadius.circular(10),
       ),
       child: const BrandLogo(size: Size(22, 28)),
     );
