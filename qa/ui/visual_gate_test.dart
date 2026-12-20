@@ -29,7 +29,9 @@ import 'package:mics_app/features/hardening/screens/hardening_screen.dart';
 import 'package:mics_app/features/ids/screens/ids_screen.dart';
 import 'package:mics_app/features/incidents/screens/incidents_screen.dart';
 import 'package:mics_app/features/intel/screens/intel_screen.dart';
+import 'package:mics_app/features/lab/screens/lab_screen.dart';
 import 'package:mics_app/features/network/screens/network_monitor_screen.dart';
+import 'package:mics_app/features/performance/screens/performance_screen.dart';
 import 'package:mics_app/features/reports/screens/reports_screen.dart';
 import 'package:mics_app/features/scanner/screens/scanner_screen.dart';
 import 'package:mics_app/features/settings/screens/settings_screen.dart';
@@ -38,7 +40,7 @@ import 'package:mics_app/features/vulns/screens/vuln_scanner_screen.dart';
 import 'fake_engine.dart';
 import 'visual_capture.dart';
 
-/// The thirteen routes in `lib/core/router/app_router.dart`, by the name their
+/// The fifteen routes in `lib/core/router/app_router.dart`, by the name their
 /// PNG is written under. A rename here is a rename of an artefact a reviewer
 /// has to find, so keep it in step with the router.
 final Map<String, Widget Function()> _screens = {
@@ -54,6 +56,8 @@ final Map<String, Widget Function()> _screens = {
   'incidents': () => const IncidentsScreen(),
   'reports': () => const ReportsScreen(),
   'intel': () => const IntelScreen(),
+  'performance': () => const PerformanceScreen(),
+  'lab': () => const LabScreen(),
   'settings': () => const SettingsScreen(),
 };
 

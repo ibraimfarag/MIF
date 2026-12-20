@@ -80,6 +80,18 @@
       "TextField(Search app, address, port, state…)",
       "_InkFeatures/Switch"
     ],
+    "screens.performance": [
+      "InkWell(Automatic AI Smart)",
+      "InkWell(CPUs)",
+      "InkWell(Disks)",
+      "InkWell(Learned)",
+      "InkWell(Limits & Actions)",
+      "InkWell(Manual)",
+      "InkWell(Network)",
+      "InkWell(Overview)",
+      "InkWell(Processes)",
+      "_InkFeatures/Switch"
+    ],
     "screens.reports": [
       "FilledButton(Export)",
       "FilledButton(Open)"

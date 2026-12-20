@@ -23,8 +23,11 @@ real against an isolated data dir; mutating/network/desktop methods run
 refusal cases or carry a recorded skip reason (17 rows). Plus scan,
 settings round-trip, and crash-report scenarios across real processes.
 The UI sweep (`test/ui_screens_test.dart`, `test/ui_shell_test.dart`) taps
-every control in the committed ledger against a fake engine; the visual
-gate paints every screen in both palettes.
+every control in the committed ledger (178 controls, 15 screens + shell +
+tray) against a fake engine; the visual gate paints 19 surfaces (15
+screens, network-interfaces, shell, alert card, tray) in both palettes.
+Performance and Lab were added to both gates on 2026-12-20 — they had
+fallen out of every list.
 
 ## Minutes
 

@@ -13,7 +13,7 @@
 // What it refuses to do is as important as what it does: a `mutating`, `network`
 // or `desktop` method never runs its happy path (see qa/methods.json), because
 // this harness must be safe on the machine that is being protected. Those rows
-// still have to exist, so the surface is complete and countable: 73 methods, of
+// still have to exist, so the surface is complete and countable: 80 methods, of
 // which the run reports how many answered for real and how many were classified
 // with a reason.
 
@@ -627,7 +627,9 @@ Directory _repoRoot() {
 String _resolveEngine(Directory repo, String? explicit) {
   if (explicit != null) {
     if (!File(explicit).existsSync()) _die('no engine at $explicit');
-    return explicit;
+    // Absolute: the engine is started with the sandbox as its working
+    // directory, where a relative path no longer resolves (Unix runners).
+    return File(explicit).absolute.path;
   }
   final fromEnv = Platform.environment['MICS_ENGINE_PATH'];
   if (fromEnv != null && File(fromEnv).existsSync()) return fromEnv;

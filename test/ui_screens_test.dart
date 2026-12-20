@@ -36,6 +36,7 @@ import 'package:mics_app/features/incidents/screens/incidents_screen.dart';
 import 'package:mics_app/features/intel/screens/intel_screen.dart';
 import 'package:mics_app/features/lab/screens/lab_screen.dart';
 import 'package:mics_app/features/network/screens/network_monitor_screen.dart';
+import 'package:mics_app/features/performance/screens/performance_screen.dart';
 import 'package:mics_app/features/reports/screens/reports_screen.dart';
 import 'package:mics_app/features/scanner/screens/scanner_screen.dart';
 import 'package:mics_app/features/settings/screens/settings_screen.dart';
@@ -47,7 +48,7 @@ import '../qa/ui/fake_engine.dart';
 import '../qa/ui/harness.dart';
 import '../qa/ui/ledger.dart';
 
-/// The thirteen routes in `lib/core/router/app_router.dart`, in their order.
+/// The fifteen routes in `lib/core/router/app_router.dart`, in their order.
 final Map<String, Widget Function()> screens = {
   'dashboard': () => const DashboardScreen(),
   'audit': () => const AuditScreen(),
@@ -61,6 +62,7 @@ final Map<String, Widget Function()> screens = {
   'incidents': () => const IncidentsScreen(),
   'reports': () => const ReportsScreen(),
   'intel': () => const IntelScreen(),
+  'performance': () => const PerformanceScreen(),
   'lab': () => const LabScreen(),
   'settings': () => const SettingsScreen(),
 };
@@ -83,7 +85,7 @@ void main() {
         reason: '$name is not a route in app_router.dart',
       );
     }
-    expect(screens.length, 14);
+    expect(screens.length, 15);
   });
 
   for (final entry in screens.entries) {
