@@ -318,14 +318,16 @@ class _AppShellState extends ConsumerState<AppShell> with WindowListener {
         ),
         child: Row(
           children: <Widget>[
-            _TrafficLight(color: _dotClose, onTap: () => windowManager.close()),
+            _TrafficLight(color: _dotClose, icon: Icons.close, onTap: () => windowManager.close()),
             SizedBox(width: AppSpace.xs),
             // Yellow: collapse to the small compact menu/window.
-            _TrafficLight(color: _dotMinimize, onTap: _toggleCompact),
+            _TrafficLight(color: _dotMinimize, icon: Icons.remove, onTap: _toggleCompact),
             SizedBox(width: AppSpace.xs),
             // Green: minimize to the taskbar.
             _TrafficLight(
-                color: _dotMaximize, onTap: () => windowManager.minimize()),
+                color: _dotMaximize,
+                icon: Icons.open_in_full,
+                onTap: () => windowManager.minimize()),
             SizedBox(width: AppSpace.md),
             _BrandMark(),
             SizedBox(width: AppSpace.md),
@@ -598,9 +600,15 @@ const Color _dotMaximize = Color(0xFF28C840);
 
 // ---------------- window controls ----------------
 
+/// Option 2 window controls (owner-approved 2026-12-20): rounded
+/// coloured boxes — red, yellow, green — each carrying its dark-purple
+/// symbol (X, minus, maximize) at rest, not only on hover. Actions are
+/// unchanged: close, compact toggle, minimize.
 class _TrafficLight extends StatefulWidget {
-  const _TrafficLight({required this.color, required this.onTap});
+  const _TrafficLight(
+      {required this.color, required this.icon, required this.onTap});
   final Color color;
+  final IconData icon;
   final VoidCallback onTap;
 
   @override
@@ -616,26 +624,27 @@ class _TrafficLightState extends State<_TrafficLight> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        // Window-chrome exception to the button standard: the dot stays a
-        // 12 px visual, centred in a 28 px hit area.
+        // Window-chrome exception to the button standard: a 22 px
+        // rounded box centred in a 30 px hit area.
         child: Container(
-          width: 28,
-          height: 28,
+          width: 30,
+          height: 30,
           alignment: Alignment.center,
-          child: Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _hover ? widget.color : widget.color.withValues(alpha: 0.55),
-          ),
-          child: _hover
-              ? Icon(
-                  Icons.close,
-                  size: 8,
-                  color: Colors.black.withValues(alpha: 0.55),
-                )
-              : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(7),
+              color: _hover
+                  ? widget.color
+                  : widget.color.withValues(alpha: 0.82),
+            ),
+            child: Icon(
+              widget.icon,
+              size: 13,
+              color: const Color(0xFF2A1038),
+            ),
           ),
         ),
       ),
