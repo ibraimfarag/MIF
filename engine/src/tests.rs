@@ -2149,7 +2149,7 @@ for bad in [
         );
     }
 
-    /// `command_exe` is the inverse of `scan_command` for the paths that matter,
+    /// `command_exe` is the inverse of `action_command` for the paths that matter,
     /// including one with a space and one with non-ASCII text.
     #[test]
     fn the_explorer_command_reader_is_the_writers_inverse() {
@@ -2157,7 +2157,7 @@ for bad in [
             r"C:\Program Files\MI CS\mics_app.exe",
             r"D:\أدوات\mics_app.exe",
         ] {
-            let command = crate::explorer::scan_command(path, "%1");
+            let command = crate::explorer::action_command(path, "scan", "%1");
             assert_eq!(crate::explorer::command_exe(&command), path);
         }
     }
