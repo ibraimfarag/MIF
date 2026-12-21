@@ -15,6 +15,8 @@ on:
           - windows
           - linux
           - macos
+          - macos-intel
+          - macos-arm64
           - legacy
 
 permissions:
@@ -401,21 +403,11 @@ jobs:
 
   macos:
     name: macOS ${{ matrix.label }} build + tests + smoke
-    if: inputs.platforms == 'all' || inputs.platforms == 'macos'
+    if: inputs.platforms == 'all' || startsWith(inputs.platforms, 'macos')
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: Intel x64
-            arch: x64
-            runner: macos-15-intel
-            engine_target: x86_64-apple-darwin
-            file_arch: x86_64
-          - label: Apple Silicon arm64
-            arch: arm64
-            runner: macos-15
-            engine_target: aarch64-apple-darwin
-            file_arch: arm64
+        include: ${{ fromJSON(inputs.platforms == 'macos-intel' && '[{"label":"Intel x64","arch":"x64","runner":"macos-15-intel","engine_target":"x86_64-apple-darwin","file_arch":"x86_64"}]' || inputs.platforms == 'macos-arm64' && '[{"label":"Apple Silicon arm64","arch":"arm64","runner":"macos-15","engine_target":"aarch64-apple-darwin","file_arch":"arm64"}]' || '[{"label":"Intel x64","arch":"x64","runner":"macos-15-intel","engine_target":"x86_64-apple-darwin","file_arch":"x86_64"},{"label":"Apple Silicon arm64","arch":"arm64","runner":"macos-15","engine_target":"aarch64-apple-darwin","file_arch":"arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -534,6 +526,7 @@ jobs:
 
       - name: Installer E2E (DMG + PKG install, launch, uninstall)
         if: ${{ !cancelled() }}
+        timeout-minutes: 10
         shell: bash
         run: |
           set -o pipefail

@@ -24,12 +24,14 @@ if [ "$(uname)" = "Darwin" ]; then
   # display" while its virtual display settles, so retry before failing.
   ok=0
   for attempt in 1 2 3 4 5; do
-    if screencapture -x -t png "$OUT" && [ -s "$OUT" ]; then ok=1; break; fi
+    if perl -e 'alarm 30; exec @ARGV' screencapture -x -t png "$OUT" && [ -s "$OUT" ]; then ok=1; break; fi
     echo "screencapture attempt $attempt failed; retrying"
     sleep 4
   done
   [ "$ok" = 1 ] || exit 1
   kill "$PID" 2>/dev/null || true
+  sleep 1
+  kill -9 "$PID" 2>/dev/null || true
 else
   . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME $(uname -m)" > "$(dirname "$OUT")/os.txt"
   export DISPLAY=:99 GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1
