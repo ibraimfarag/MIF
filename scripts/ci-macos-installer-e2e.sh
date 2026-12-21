@@ -3,7 +3,7 @@
 # DMG mount -> copy to /Applications -> launch (engine must spawn) ->
 # uninstall -> PKG install -> launch installed app -> uninstall -> verify gone.
 # Usage: ci-macos-installer-e2e.sh <arch> <screenshot-out.png>
-set -euo pipefail
+set -euxo pipefail
 ARCH="$1"; SHOT="$2"
 DMG=$(ls dist/macos/MICS-*-macos-"$ARCH".dmg | head -n1)
 PKG=$(ls dist/macos/MICS-*-macos-"$ARCH".pkg | head -n1)
@@ -36,6 +36,10 @@ echo "DMG install/launch/uninstall: OK"
 
 echo "==> PKG install"
 sudo installer -pkg "$PKG" -target /
+ls -la /Applications/ | grep -i mics || true
+ls -la /Library/LaunchAgents/ | grep -i mics || true
+ls -la "/Library/Application Support/" | grep -i mics || true
+pkgutil --pkgs | grep -i mics || true
 test -d /Applications/MICS.app
 test -f /Library/LaunchAgents/com.kullworks.mics.engine.plist
 test -x "/Library/Application Support/MICS/uninstall-macos.sh"
