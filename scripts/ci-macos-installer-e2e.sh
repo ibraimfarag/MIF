@@ -36,10 +36,6 @@ echo "DMG install/launch/uninstall: OK"
 
 echo "==> PKG install"
 sudo installer -pkg "$PKG" -target /
-ls -la /Applications/ | grep -i mics || true
-ls -la /Library/LaunchAgents/ | grep -i mics || true
-ls -la "/Library/Application Support/" | grep -i mics || true
-pkgutil --pkgs | grep -i mics || true
 test -d /Applications/MICS.app
 test -f /Library/LaunchAgents/com.kullworks.mics.engine.plist
 test -x "/Library/Application Support/MICS/uninstall-macos.sh"

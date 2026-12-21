@@ -474,7 +474,28 @@ exit 0
 EOF
   chmod +x "$SCRIPTS/postinstall"
   COMPONENT="$STAGE/mics-component.pkg"
+  # The app bundle must NOT be relocatable: pkgbuild defaults bundles
+  # to relocatable, so Installer "updates" any existing copy of the
+  # bundle it finds (e.g. a build tree) instead of installing to
+  # /Applications — proven by the macOS installer E2E, where the PKG
+  # reported success, installed the agent/support files, and left
+  # /Applications without MICS.app.
+  COMPONENT_PLIST="$STAGE/component.plist"
+  pkgbuild --analyze --root "$PKG_ROOT" "$COMPONENT_PLIST"
+  idx=0
+  while /usr/libexec/PlistBuddy \
+      -c "Print :$idx:RootRelativeBundlePath" \
+      "$COMPONENT_PLIST" >/dev/null 2>&1; do
+    /usr/libexec/PlistBuddy \
+      -c "Set :$idx:BundleIsRelocatable false" \
+      "$COMPONENT_PLIST" 2>/dev/null || \
+    /usr/libexec/PlistBuddy \
+      -c "Add :$idx:BundleIsRelocatable bool false" \
+      "$COMPONENT_PLIST"
+    idx=$((idx + 1))
+  done
   pkgbuild --root "$PKG_ROOT" --scripts "$SCRIPTS" \
+    --component-plist "$COMPONENT_PLIST" \
     --ownership recommended \
     --identifier com.kullworks.mics --version "$VERSION" "$COMPONENT"
   if [[ -n "${MICS_MACOS_INSTALLER_IDENTITY:-}" ]]; then
