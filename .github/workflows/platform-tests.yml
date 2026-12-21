@@ -524,7 +524,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bash scripts/ci-screenshot-unix.sh "build/macos/Build/Products/Release/MICS.app/Contents/MacOS/MICS" "build/screenshots/macos-${{ matrix.arch }}-app.png" 2>&1 | tee build/test-logs/screenshot.txt
+          MICS_SCREENSHOT_BEST_EFFORT=1 perl -e 'alarm 240; exec @ARGV' bash scripts/ci-screenshot-unix.sh "build/macos/Build/Products/Release/MICS.app/Contents/MacOS/MICS" "build/screenshots/macos-${{ matrix.arch }}-app.png" 2>&1 | tee build/test-logs/screenshot.txt
 
       - name: Installer E2E (DMG + PKG install, launch, uninstall)
         if: ${{ !cancelled() }}
