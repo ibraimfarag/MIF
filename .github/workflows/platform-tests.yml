@@ -180,6 +180,7 @@ jobs:
 
       - name: Real app screenshot on this OS
         if: ${{ !cancelled() }}
+        timeout-minutes: 6
         shell: pwsh
         run: |
           Copy-Item engine/target/release/mics-engine.exe "build/windows/${{ matrix.arch }}/runner/Release/" -Force
@@ -519,6 +520,7 @@ jobs:
 
       - name: Real app screenshot on this OS
         if: ${{ !cancelled() }}
+        timeout-minutes: 6
         shell: bash
         run: |
           set -o pipefail

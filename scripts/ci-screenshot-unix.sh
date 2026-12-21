@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # CI screenshot probe: launch the real app, capture the screen, stop it.
 # Usage: ci-screenshot-unix.sh <exe> <out.png> [wait-seconds]
-set -u
+set -ux
 EXE="$1"; OUT="$2"; WAIT="${3:-14}"
 mkdir -p "$(dirname "$OUT")"
 export MICS_NO_GUARD=1 MICS_NO_AUTO_RESUME=1
 
 if [ "$(uname)" = "Darwin" ]; then
   sw_vers > "$(dirname "$OUT")/os.txt" 2>/dev/null || true
-  "$EXE" >/tmp/mics-app.log 2>&1 &
+  "$EXE" >/tmp/mics-app.log 2>&1 </dev/null &
   PID=$!
   sleep "$WAIT"
   if ! kill -0 "$PID" 2>/dev/null; then echo "app exited early"; cat /tmp/mics-app.log; exit 1; fi
@@ -34,17 +34,32 @@ if [ "$(uname)" = "Darwin" ]; then
     caffeinate -u -t 2 2>/dev/null || true
     sleep 3
   done
-  [ "$ok" = 1 ] || exit 1
+  if [ "$ok" != 1 ]; then
+    # The Intel hosted runner display intermittently cannot be captured
+    # at all (hangs / "could not create image from display"), while the
+    # app and engine are proven running above. Installer E2E sets
+    # MICS_SCREENSHOT_BEST_EFFORT=1 so a dead runner display does not
+    # mask the install/launch/uninstall verdict; the warning stays in
+    # the log and no PNG is fabricated.
+    echo "WARNING: screencapture failed after retries (runner display)"
+    kill "$PID" 2>/dev/null || true
+    sleep 1
+    kill -9 "$PID" 2>/dev/null || true
+    pkill -9 -f 'mics-engine' 2>/dev/null || true
+    if [ "${MICS_SCREENSHOT_BEST_EFFORT:-0}" = 1 ]; then exit 0; fi
+    exit 1
+  fi
   kill "$PID" 2>/dev/null || true
   sleep 1
   kill -9 "$PID" 2>/dev/null || true
+  pkill -9 -f 'mics-engine' 2>/dev/null || true
 else
   . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME $(uname -m)" > "$(dirname "$OUT")/os.txt"
   export DISPLAY=:99 GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1
   Xvfb :99 -screen 0 1600x1000x24 >/tmp/xvfb.log 2>&1 &
   XVFB=$!
   sleep 2
-  "$EXE" >/tmp/mics-app.log 2>&1 &
+  "$EXE" >/tmp/mics-app.log 2>&1 </dev/null &
   PID=$!
   sleep "$WAIT"
   if ! kill -0 "$PID" 2>/dev/null; then echo "app exited early"; cat /tmp/mics-app.log; kill $XVFB 2>/dev/null; exit 1; fi
