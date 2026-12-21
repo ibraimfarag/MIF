@@ -526,7 +526,7 @@ jobs:
 
       - name: Installer E2E (DMG + PKG install, launch, uninstall)
         if: ${{ !cancelled() }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: bash
         run: |
           set -o pipefail

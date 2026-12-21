@@ -23,10 +23,16 @@ if [ "$(uname)" = "Darwin" ]; then
   # runner also intermittently reports "could not create image from
   # display" while its virtual display settles, so retry before failing.
   ok=0
-  for attempt in 1 2 3 4 5; do
-    if perl -e 'alarm 30; exec @ARGV' screencapture -x -t png "$OUT" && [ -s "$OUT" ]; then ok=1; break; fi
+  # Intel hosted runners intermittently hang in screencapture or report
+  # "could not create image from display" (proven 2026-12-21: DMG-installed
+  # app launched, engine running, capture hung 38 min). Wake the display,
+  # bound each attempt to 10s, and retry for ~2.5 minutes.
+  caffeinate -u -t 3 2>/dev/null || true
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if perl -e 'alarm 10; exec @ARGV' screencapture -x -t png "$OUT" && [ -s "$OUT" ]; then ok=1; break; fi
     echo "screencapture attempt $attempt failed; retrying"
-    sleep 4
+    caffeinate -u -t 2 2>/dev/null || true
+    sleep 3
   done
   [ "$ok" = 1 ] || exit 1
   kill "$PID" 2>/dev/null || true

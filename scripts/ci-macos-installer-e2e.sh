@@ -21,7 +21,7 @@ launch_and_check() {
   test -x /Applications/MICS.app/Contents/MacOS/MICS
   test -x /Applications/MICS.app/Contents/MacOS/mics-engine
   echo "==> launch installed app ($label)"
-  run_timeout 120 bash scripts/ci-screenshot-unix.sh \
+  run_timeout 300 bash scripts/ci-screenshot-unix.sh \
     /Applications/MICS.app/Contents/MacOS/MICS "$SHOT"
   pkill -f 'MICS.app/Contents/MacOS/MICS' 2>/dev/null || true
   sleep 1
