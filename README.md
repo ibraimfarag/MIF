@@ -282,6 +282,54 @@ renders every screen, the shell and the tray panel in both palettes into
 flutter test --no-pub qa/ui/visual_gate_test.dart
 ```
 
+### Real platform screenshots
+
+These are real captures from the manual platform-test runners, kept here until
+the landing page carries them. Only screenshots that genuinely show the app
+running are included; failed, blank, or obstructed captures are not presented
+as proof. See [`docs/PLATFORM-TESTS.md`](docs/PLATFORM-TESTS.md) for the full
+coverage and limits.
+
+#### Windows Server 2025 x64
+
+![MICS running on Windows Server 2025 x64](docs/images/platform/windows-server2025-x64.png)
+
+#### macOS Apple Silicon (arm64), installed app
+
+![MICS installed and running on macOS Apple Silicon](docs/images/platform/macos-arm64-installed.png)
+
+#### macOS Intel (x64)
+
+![MICS running on macOS Intel with the engine connected](docs/images/platform/macos-x64-app.png)
+
+#### Linux x64 — Ubuntu 24.04 LTS
+
+![MICS running on Linux x64, Ubuntu 24.04 LTS](docs/images/platform/linux-x64.png)
+
+#### Linux arm64 — Ubuntu 24.04 LTS
+
+![MICS running on Linux arm64, Ubuntu 24.04 LTS](docs/images/platform/linux-arm64.png)
+
+#### Legacy x64 UI on modern Windows
+
+![MICS Legacy x64 interface running on modern Windows](docs/images/platform/legacy-x64-on-modern-windows.png)
+
+#### Legacy x86 UI on modern Windows
+
+![MICS Legacy x86 interface running on modern Windows](docs/images/platform/legacy-x86-on-modern-windows.png)
+
+**Limits, stated plainly:** the Windows capture is Windows Server 2025 x64,
+not Windows 10/11 client. Windows 11 arm64 tests passed, but its desktop
+capture was covered by the first-run privacy screen, so it is excluded rather
+than shown as visual proof. The macOS Intel installed-app capture was blank
+because of the hosted runner display; the Intel install/launch/uninstall cycle
+is proven by the engine-process assertion in the test log, while the Intel
+screenshot above shows the app with the engine connected. Linux captures are
+software-rendered under Xvfb. The Legacy captures show the x86/x64 interface on
+modern Windows only — they are compatibility and self-test evidence, not proof
+of running on real Windows 7 or 8. Gatekeeper/SMAppService/TCC on a real user
+Mac and reboot persistence remain unproven.
+
 ## Requirements
 
 | | |
