@@ -520,6 +520,9 @@ jobs:
 
       - name: Real app screenshot on this OS
         if: ${{ !cancelled() }}
+        # Intel runner display capture can hang/kill the step; the
+        # installer E2E below must still run and give its verdict.
+        continue-on-error: true
         timeout-minutes: 6
         shell: bash
         run: |
