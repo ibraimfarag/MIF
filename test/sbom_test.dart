@@ -430,7 +430,15 @@ void main() {
       );
       final metadata = bom['metadata'] as Map<String, dynamic>;
       final app = metadata['component'] as Map<String, dynamic>;
-      expect(app['name'], 'MI CS');
+      expect(app['name'], 'MICS');
+      expect(app['bom-ref'], startsWith('pkg:generic/mics@'));
+      // The release verifier reads this name back out of the zip, so it must
+      // expect the same product name the generator writes; when it still
+      // expected the old spaced name, every release failed its own
+      // inventory check (run 51647894856).
+      final verifier = _read('scripts/verify-release.ps1');
+      expect(verifier, contains('metadata.component.name -eq "MICS"'));
+      expect(verifier, isNot(contains('not MI CS')));
       expect(app['type'], 'application');
       expect(
         ((app['licenses'] as List).first as Map)['license'],
@@ -515,7 +523,7 @@ void main() {
 
     test('the notices carry the audit and a text for every license we rely on',
         () {
-      expect(notices, contains('# Third-party notices for MI CS'));
+      expect(notices, contains('# Third-party notices for MICS'));
       expect(notices, contains('- Copyleft: 0'));
       expect(notices, contains('- Unclassified: 0'));
       expect(notices, contains('- License texts missing: 0'));
@@ -559,7 +567,7 @@ void main() {
       );
       final inventory = Inventory(components, <String>[]);
       String render() => renderCycloneDx(
-        appName: 'MI CS',
+        appName: 'MICS',
         appVersion: '9.9.9',
         appLicense: 'GPL-3.0-or-later',
         inventory: inventory,
@@ -567,7 +575,7 @@ void main() {
       expect(render(), render());
       expect(render(), contains('urn:uuid:'));
       final notices = renderNotices(
-        appName: 'MI CS',
+        appName: 'MICS',
         appVersion: '9.9.9',
         appLicense: 'GPL-3.0-or-later',
         inventory: inventory,

@@ -15,9 +15,15 @@
 # failing probe left the step with nothing to say).
 
 function Invoke-SigningProbe {
-    $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
-        Where-Object { $_.DirectoryName -match "x64$" } |
-        Sort-Object FullName -Descending | Select-Object -First 1
+    # Prefer the host architecture's signtool, the way sign.ps1 does: an ARM64
+    # runner's SDK may carry only arm64 tools, and hard-coding x64 here made
+    # this probe depend on emulation existing - or report no signtool at all
+    # on a machine that signs fine. x64 remains the fallback everywhere else.
+    $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+    $signtools = @(Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending)
+    $signtool = $signtools | Where-Object { $_.DirectoryName -match "$hostArch$" } | Select-Object -First 1
+    if (-not $signtool) { $signtool = $signtools | Where-Object { $_.DirectoryName -match "x64$" } | Select-Object -First 1 }
     if (-not $signtool) {
         Write-Host "RESULT: FAIL - signtool.exe not found (install the Windows SDK)"
         return 1
@@ -41,8 +47,32 @@ function Invoke-SigningProbe {
     # signtool on a real PE, when one exists: a fresh runner has no build yet, and this
     # probe exists to run *before* the build, so the absence is reported rather than
     # treated as a failure. The packaging step exercises signtool on the actual binaries.
-    $unsigned = Join-Path $PSScriptRoot "..\engine\target\release\mics-engine.exe"
-    if (Test-Path -LiteralPath $unsigned) {
+    # The engine is looked for where this host's build actually writes it: the
+    # ARM64 leg builds with --target even on a native ARM64 runner, so its
+    # output sits under the triple and the plain release folder this probe
+    # used to hard-code never exists there - a cached ARM64 build was never
+    # signed by this probe at all. A candidate that already carries a signer
+    # is skipped: signtool refuses an already-signed file, which would read
+    # as a signing failure here.
+    $subs = if ($hostArch -eq "arm64") {
+        @("aarch64-pc-windows-msvc\release", "release", "x86_64-pc-windows-msvc\release")
+    } else {
+        @("release", "x86_64-pc-windows-msvc\release", "aarch64-pc-windows-msvc\release")
+    }
+    $unsigned = ""
+    foreach ($sub in $subs) {
+        $candidates = @()
+        if ($env:CARGO_TARGET_DIR) { $candidates += (Join-Path $env:CARGO_TARGET_DIR "$sub\mics-engine.exe") }
+        $candidates += (Join-Path $PSScriptRoot "..\engine\target\$sub\mics-engine.exe")
+        foreach ($candidate in $candidates) {
+            if (-not (Test-Path -LiteralPath $candidate)) { continue }
+            if ((Get-AuthenticodeSignature -LiteralPath $candidate).SignerCertificate) { continue }
+            $unsigned = (Resolve-Path -LiteralPath $candidate).Path
+            break
+        }
+        if ($unsigned) { break }
+    }
+    if ($unsigned) {
         $copy = Join-Path $env:TEMP ("mics-signprobe-" + [guid]::NewGuid().ToString("N") + ".exe")
         try {
             Copy-Item -LiteralPath $unsigned -Destination $copy -Force
@@ -53,7 +83,7 @@ function Invoke-SigningProbe {
                 return 1
             }
             $sig = Get-AuthenticodeSignature -LiteralPath $copy
-            Write-Host ("signtool   : {0} - {1}" -f $sig.Status, $sig.SignerCertificate.Subject)
+            Write-Host ("signtool   : {0} - {1} (signed a copy of {2})" -f $sig.Status, $sig.SignerCertificate.Subject, $unsigned)
             if (-not $sig.SignerCertificate -or $sig.SignerCertificate.Thumbprint -ne $signing.Thumbprint) {
                 Write-Host "RESULT: FAIL - the signature on the probe copy is not ours"
                 return 1

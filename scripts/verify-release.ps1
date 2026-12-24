@@ -154,8 +154,10 @@ try {
     $unlicensed = @($bom.components | Where-Object { -not $_.licenses })
     if ($unlicensed.Count -eq 0) { Pass "inventory: every component names a license" }
     else { Fail "inventory: $($unlicensed.Count) component(s) name no license, first: $($unlicensed[0].name)" }
-    if ($bom.metadata.component.name -ne "MI CS") {
-      Fail "the inventory is about '$($bom.metadata.component.name)', not MI CS"
+    if ($bom.metadata.component.name -eq "MICS") {
+      Pass "inventory: about MICS"
+    } else {
+      Fail "the inventory is about '$($bom.metadata.component.name)', not MICS"
     }
   }
   $noticesPath = Join-Path $work "THIRD-PARTY-NOTICES"

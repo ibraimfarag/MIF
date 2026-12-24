@@ -37,7 +37,15 @@
     3b. a repack: the published manifest injected into an unsigned engine of the
        same build, which is what copying the document into a rebuild looks like.
        The gate refuses it (no signer at all is not "an unsigned local build") and
-       the app reports it.
+       the app reports it. The unsigned engine is the cargo output for the
+       packaged engine's own architecture: make-release.ps1 passes the exact
+       binary it staged (-UnsignedEnginePath), and without it the cargo target
+       folder is searched by that architecture - an ARM64 build lands under
+       engine\target\aarch64-pc-windows-msvc\release because make-release.ps1
+       builds it with --target even on a native ARM64 runner, so the plain
+       engine\target\release this probe used to hard-code never exists there
+       (Release run 51647894856: every tampered copy was refused, and this case
+       alone failed for want of the file).
     4. a copied install: accepted by both halves, because a copy of the published
        bytes *is* the published bytes - the manifest is about bytes, not paths -
        and reported the moment one file in the copy changes. What refuses a copy
@@ -62,6 +70,11 @@
 #>
 param(
   [string]$Path = "",
+  # The unsigned cargo output the package was staged from, when the caller
+  # knows it (make-release.ps1 does). Searched first, but only used when it
+  # really is unsigned and built for the packaged engine's architecture; the
+  # cargo target folder below is the fallback either way.
+  [string]$UnsignedEnginePath = "",
   [int]$WaitMs = 20000,
   [switch]$Keep
 )
@@ -80,6 +93,64 @@ function Check([string]$label, [bool]$ok, [string]$detail) {
   if (-not $ok) { $script:failures.Add($label) }
   Write-Output ("  [{0}] {1}" -f $state, $label)
   if ($detail) { Write-Output ("         {0}" -f $detail) }
+}
+
+# The architecture a PE was built for, from its Machine field - the same read
+# verify-hardening.ps1 makes. Case 3b has to run the engine it repacks, so the
+# unsigned copy must be built for the packaged engine's architecture, not for
+# whatever architecture this machine happens to be.
+function Get-PeArch([string]$file) {
+  $bytes = [System.IO.File]::ReadAllBytes($file)
+  if ($bytes.Length -lt 0x40) { return "unknown" }
+  $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+  if ($peOffset -le 0 -or $peOffset + 6 -ge $bytes.Length) { return "unknown" }
+  if ([BitConverter]::ToUInt32($bytes, $peOffset) -ne 0x00004550) { return "unknown" }
+  switch ([BitConverter]::ToUInt16($bytes, $peOffset + 4)) {
+    0x8664 { return "x64" }
+    0xAA64 { return "arm64" }
+    default { return "unknown" }
+  }
+}
+
+# The unsigned engine case 3b repacks: the caller's exact binary first, then
+# the cargo target folder under the subfolder that architecture's build
+# actually writes (make-release.ps1: -Arch arm64 builds with --target, so its
+# output sits under the triple even on a native ARM64 runner; -Arch x64 builds
+# native, so its output is the plain release folder - each is the other's
+# fallback for a build made the other way round). A candidate only counts
+# when it is built for the packaged architecture and carries no signer at
+# all: a signed copy with the manifest rewritten is case 3 again, not a
+# repack, and must not let this case pass as one.
+function Resolve-UnsignedEngine([string]$packagedEngine) {
+  $arch = Get-PeArch $packagedEngine
+  $subs = switch ($arch) {
+    "arm64" { @("aarch64-pc-windows-msvc\release", "release") }
+    "x64" { @("release", "x86_64-pc-windows-msvc\release") }
+    default { @("release") }
+  }
+  $candidates = @()
+  if ($UnsignedEnginePath) { $candidates += $UnsignedEnginePath }
+  foreach ($sub in $subs) {
+    if ($env:CARGO_TARGET_DIR) {
+      $candidates += (Join-Path $env:CARGO_TARGET_DIR "$sub\mics-engine.exe")
+    }
+    $candidates += (Join-Path $repo "engine\target\$sub\mics-engine.exe")
+  }
+  $seen = @{}
+  foreach ($candidate in $candidates) {
+    if ($seen.ContainsKey($candidate)) { continue }
+    $seen[$candidate] = $true
+    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+    if ((Get-PeArch $candidate) -ne $arch) { continue }
+    $signature = Get-AuthenticodeSignature -LiteralPath $candidate
+    if ($signature.SignerCertificate) { continue }
+    return [PSCustomObject]@{
+      Path = (Resolve-Path -LiteralPath $candidate).Path
+      Arch = $arch
+      Candidates = $candidates
+    }
+  }
+  return [PSCustomObject]@{ Path = ""; Arch = $arch; Candidates = $candidates }
 }
 
 # One byte, xor 0xff, at a fixed offset past the DOS and PE headers: the byte
@@ -307,10 +378,11 @@ Check "a hash this build never wrote: the card is raised" ($app.Alert -like '*"k
 
 Write-Output ""
 Write-Output "3b - the published manifest copied into an unsigned engine (a repack)"
-$unsigned = Join-Path $repo "engine\target\release\mics-engine.exe"
-if (Test-Path -LiteralPath $unsigned) {
+$unsigned = Resolve-UnsignedEngine $engine
+if ($unsigned.Path) {
+  Write-Output "  unsigned engine: $($unsigned.Path)"
   Reset-Work
-  Copy-Item -LiteralPath $unsigned -Destination (Join-Path $work "mics-engine.exe") -Force
+  Copy-Item -LiteralPath $unsigned.Path -Destination (Join-Path $work "mics-engine.exe") -Force
   Write-MicsManifestResource -Exe (Join-Path $work "mics-engine.exe") -Json $publishedJson
   $gate = Get-ManifestVerdict $work
   Check "an engine with the manifest but none of our signatures: the gate refuses it" (-not $gate.Ok) $gate.Reason
@@ -318,8 +390,13 @@ if (Test-Path -LiteralPath $unsigned) {
   Check "an engine with the manifest but none of our signatures: the app reports it" `
     (($app.Verdict -eq "unverified")) ("integrity=$($app.Verdict) $($app.Detail)")
 } else {
+  $buildIt = if ($unsigned.Arch -eq "arm64") {
+    "cargo build --release --target aarch64-pc-windows-msvc in engine\"
+  } else {
+    "cargo build --release in engine\"
+  }
   Check "an engine with the manifest but none of our signatures: the probe has an unsigned engine" $false `
-    "no $unsigned - build it first (cargo build --release in engine\)"
+    "no unsigned $($unsigned.Arch) engine at $($unsigned.Candidates -join '; ') - build it first ($buildIt)"
 }
 
 Write-Output ""

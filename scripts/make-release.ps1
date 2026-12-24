@@ -806,12 +806,17 @@ if ($manifestExit -ne 0) {
 
 # The gate above proves the package is the published one; this proves it *refuses*
 # a package that is not, and that the engine says so too (t2). It works on copies
-# under %TEMP%, so the staging folder is untouched.
+# under %TEMP%, so the staging folder is untouched. The unsigned engine its
+# repack case needs is the exact cargo output staged above - signing happened
+# on the staging copy, so $EnginePath is still unsigned - and naming it here
+# is what keeps the ARM64 leg honest: that build writes under the target
+# triple, where a probe guessing engine\target\release finds nothing
+# (Release run 51647894856).
 Write-Host "verifying that a tampered copy is refused and reported..."
 $stopPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-tamper.ps1") -Path $staging
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-tamper.ps1") -Path $staging -UnsignedEnginePath $EnginePath
   $tamperExit = $LASTEXITCODE
 } finally {
   $ErrorActionPreference = $stopPreference
