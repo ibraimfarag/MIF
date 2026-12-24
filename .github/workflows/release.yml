@@ -3,9 +3,9 @@ name: Release
 # MANUAL ONLY. This workflow has no push trigger and no tag trigger: Ibrahim
 # runs it himself from Actions -> Release -> Run workflow, and nothing here
 # builds an installer or a package because code landed on main. The push-time
-# test pipeline lives in ci.yml and stays there. A draft GitHub release (and
-# its tag) is created only when the `create_draft_release` input is `yes`;
-# `no`, the run just leaves downloadable artifacts on the run page.
+# test pipeline lives in ci.yml and stays there. The version is bumped automatically (patch by default), committed to
+# main, and a published GitHub Release with tag and all selected system
+# assets is created after every selected build leg succeeds.
 # Starting a second run cancels the first (concurrency below), so a re-run
 # never queues behind a stale matrix.
 #
@@ -22,7 +22,7 @@ name: Release
 #                                          engine built + tested per leg
 #   linux           Linux x64 + arm64      AppImage + DEB + RPM + portable
 #                                          tar.gz + checksums
-#   publish         only with create_draft_release: tag + DRAFT release with
+#   publish         tag + published GitHub Release with
 #                   every artifact above and one SHA256SUMS over all of it
 #
 # Legs that have never had a green run are `continue-on-error` (the ARM64
@@ -83,30 +83,18 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: "Version to build - must match engine/Cargo.toml"
+      version_bump:
+        description: "Automatic version bump from the current version"
         required: true
         type: choice
-        default: "0.2.0"
-        options: ["0.2.0", "0.2.1", "0.3.0", "1.0.0"]
+        default: patch
+        options: [patch, minor, major, none]
       platforms:
-        description: "Platform: all, a family, or one exact leg (draft release still needs windows-x64)"
+        description: "Platform: all systems, a family, or one exact leg; the run publishes a GitHub Release with the selected assets"
         required: true
         type: choice
         default: all
         options: [all, windows, windows-x64, windows-arm64, legacy, legacy-x86, legacy-x64, macos, macos-arm64, macos-x64, macos-universal, linux, linux-x64, linux-arm64, windows+legacy, macos+linux, store]
-      create_draft_release:
-        description: "Also create the tag and a DRAFT GitHub release from the artifacts"
-        required: true
-        type: choice
-        default: "no"
-        options: ["no", "yes"]
-      tag:
-        description: "Tag for the draft release (auto = v<version>)"
-        required: true
-        type: choice
-        default: auto
-        options: [auto, v0.2.0, v0.2.1, v0.3.0, v1.0.0]
 
 permissions:
   contents: read
@@ -119,30 +107,41 @@ jobs:
   version:
     name: Resolve the version and tag
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          fetch-depth: 0
       - name: Resolve
         id: resolve
         shell: bash
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_BUMP: ${{ inputs.version_bump }}
         run: |
           set -euo pipefail
-          version="$INPUT_VERSION"
-          tag="$INPUT_TAG"
-          if [ -z "$tag" ] || [ "$tag" = "auto" ]; then tag="v$version"; fi
-          if [ "$tag" != "v$version" ]; then
-            echo "::error::tag $tag does not match version $version (expected v$version, or choose auto)"
+          read -r old version tag <<< "$(bash scripts/bump-version.sh "$INPUT_BUMP")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::$tag already exists; choose a larger bump"
             exit 1
+          fi
+          if [ "$INPUT_BUMP" != "none" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add engine/Cargo.toml engine/Cargo.lock shell/Cargo.toml shell/Cargo.lock pubspec.yaml installer/launcher.nsi installer/legacy.nsi legacy/src/Program.cs scripts/make-legacy.ps1 scripts/make-shell-package.ps1 store/store.config.template.json THIRD-PARTY-NOTICES
+            [ -f store/store.config.json ] && git add store/store.config.json || true
+            git commit -m "chore(release): bump version to $version"
+            git push origin HEAD:${{ github.ref_name }}
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "building $version (draft release tag would be $tag)"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "building $version (was $old), release tag $tag"
       - name: The version has to be the version the engine builds as
         id: the-version-has-to-be-the-version-the-engine-bui
         shell: bash
@@ -150,9 +149,9 @@ jobs:
           set -euo pipefail
           crate=$(grep -m1 '^version' engine/Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
           app=$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml | head -1)
-          echo "engine/Cargo.toml=$crate  pubspec.yaml=$app  input=${{ steps.resolve.outputs.version }}"
+          echo "engine/Cargo.toml=$crate  pubspec.yaml=$app  resolved=${{ steps.resolve.outputs.version }}"
           if [ "$crate" != "${{ steps.resolve.outputs.version }}" ]; then
-            echo "::error::the input says ${{ steps.resolve.outputs.version }} but engine/Cargo.toml says $crate"
+            echo "::error::the resolved version is ${{ steps.resolve.outputs.version }} but engine/Cargo.toml says $crate"
             exit 1
           fi
           if [ "$app" != "$crate" ]; then
@@ -213,6 +212,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Setup Flutter
         id: setup-flutter
@@ -467,11 +468,12 @@ jobs:
     name: Engine tests (Windows 11 arm64, informational)
     needs: version
     if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-arm64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
-    continue-on-error: true
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Setup Rust
         id: setup-rust
@@ -578,11 +580,12 @@ jobs:
     name: Package (Windows 11 arm64, informational)
     needs: version
     if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-arm64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
-    continue-on-error: true
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       # Flutter publishes no Windows ARM64 SDK: 0 of the 747 archives in
       # releases_windows.json mention arm64 (measured 2026-11-04), and the action
@@ -907,7 +910,6 @@ jobs:
     # the win7 targets are tier 3, the engine has never linked against the
     # Win7 API surface in CI, and legacy/build.ps1 is new. Drop this flag
     # after a green run on both architectures.
-    continue-on-error: true
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -916,6 +918,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       # The win7 targets (i686/x86_64-win7-windows-msvc) ship no prebuilt std:
       # they are tier 3, so std is compiled from rust-src with -Z build-std,
@@ -1082,6 +1086,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Setup Flutter
         id: setup-flutter
@@ -1303,6 +1309,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       # Flutter Linux desktop toolchain + the native libraries the plugins
       # in pubspec.yaml link against: GTK for the runner, ayatana-appindicator
@@ -1536,11 +1544,12 @@ jobs:
     # visible and dated instead of assumed, and it starts succeeding the
     # day the signing identity is shared. scripts/make-msixbundle.ps1 (the repo's own bundler) is used
     # when present, with the inline makeappx call as fallback.
-    continue-on-error: true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Collect the MSIX legs
         id: collect-the-msix-legs
@@ -1643,14 +1652,14 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Draft release (only when requested)
+    name: Publish GitHub Release
     needs: [version, package-x64, package-arm64, windows-legacy, macos, linux, msix-bundle]
-    # always(): the informational legs may fail, and the platforms input may
-    # skip legs, without blocking the draft - whatever artifacts exist are
-    # collected. The one hard gate is package-x64, the leg with the measured
-    # history; a draft without it would be a release of leftovers. And the
-    # whole job exists only when Ibrahim chose create_draft_release: yes.
-    if: always() && inputs.create_draft_release == 'yes' && needs.package-x64.result == 'success'
+    # Publish only when every selected build leg succeeded. Skipped legs are
+    # the unselected platforms; failure/cancelled in any leg blocks release.
+    if: >-
+      always() && needs.version.result == 'success' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -1659,6 +1668,8 @@ jobs:
         id: uses-actions-checkout
         with:
           fetch-depth: 0
+          ref: ${{ needs.version.outputs.sha }}
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Collect what the runners produced
         id: collect-what-the-runners-produced
@@ -1686,7 +1697,7 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
             echo "$tag already exists; the release points at it"
           else
-            git tag "$tag" "$GITHUB_SHA"
+            git tag "$tag" "${{ needs.version.outputs.sha }}"
             git push origin "refs/tags/$tag"
           fi
 
@@ -1698,7 +1709,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > notes.md <<'NOTES'
-          MI CS @VERSION@ - detection, audit and hardening for one Windows machine.
+          MICS @VERSION@ - detection, audit and hardening for one Windows machine.
 
           ## What is in here
 
@@ -1750,7 +1761,7 @@ jobs:
             history. The macOS/Linux legs build and test the engine natively
             per architecture and are not informational.
           NOTES
-          sed -i "s/@VERSION@/${{ needs.version.outputs.version }}/g; s/@SHA@/$GITHUB_SHA/g" notes.md
+          sed -i "s/@VERSION@/${{ needs.version.outputs.version }}/g; s/@SHA@/${{ needs.version.outputs.sha }}/g" notes.md
           cat notes.md
 
       - name: Create the release
@@ -1759,15 +1770,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # --draft on purpose (D-031): the assets, the hashes and the notes are all
-          # uploaded and checkable, but nothing is visible to the world until a human
-          # publishes it. A self-signed build (D-016) should not appear on its own.
           gh release create "${{ needs.version.outputs.tag }}" \
-            --draft \
-            --title "MI CS ${{ needs.version.outputs.version }}" \
+            --title "MICS ${{ needs.version.outputs.version }}" \
             --notes-file notes.md \
             download/*
-          echo "::notice::draft ${{ needs.version.outputs.tag }} created - publish it from the Releases page when the hashes read right"
+          echo "::notice::published ${{ needs.version.outputs.tag }} with all selected system assets"
 
       - name: Job summary - exact failed step (publish)
         id: job-summary-exact-failed-step
