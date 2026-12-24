@@ -48,7 +48,7 @@ if (-not $SkipEngineBuild) {
     $env:YRX_REGENERATE_MODULES_RS = 'false'
     $env:MICS_BUILD_FLAVOR = 'legacy'
     try {
-        cargo +nightly build --release --manifest-path "$root\engine\Cargo.toml" -Z build-std=std,panic_abort --target $target
+        cargo +nightly-2026-12-15 build --release --manifest-path "$root\engine\Cargo.toml" -Z build-std=std,panic_abort --target $target
         if ($LASTEXITCODE) { throw 'engine build failed' }
     } finally {
         Remove-Item Env:MICS_BUILD_FLAVOR -ErrorAction SilentlyContinue

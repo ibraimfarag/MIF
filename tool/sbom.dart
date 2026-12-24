@@ -1205,7 +1205,7 @@ String renderCycloneDx({
   final bom = <String, dynamic>{
     'bomFormat': 'CycloneDX',
     'specVersion': '1.6',
-    'serialNumber': _serialNumber(components, appVersion),
+    'serialNumber': _serialNumber(components),
     'version': 1,
     'metadata': {
       'tools': {
@@ -1215,14 +1215,14 @@ String renderCycloneDx({
             'name': 'tool/sbom.dart',
             'version': '1',
             'description':
-                'MI CS third-party inventory generator (cargo metadata + '
+                'MICS third-party inventory generator (cargo metadata + '
                 'pubspec.lock + the shipped fonts)',
           },
         ],
       },
       'component': {
         'type': 'application',
-        'bom-ref': 'pkg:generic/mi-cs@$appVersion',
+        'bom-ref': 'pkg:generic/mics@$appVersion',
         'name': appName,
         'version': appVersion,
         'licenses': [
@@ -1269,8 +1269,8 @@ String renderCycloneDx({
 /// same BOM, so the committed file only changes when a dependency does. CycloneDX
 /// recommends a unique serial per BOM; a reproducible one is worth more here,
 /// and the SBOM's own `version` field can bump if a consumer needs that.
-String _serialNumber(List<Component> components, String appVersion) {
-  final seed = StringBuffer('MI CS $appVersion\n');
+String _serialNumber(List<Component> components) {
+  final seed = StringBuffer('MICS\n');
   final sorted = [...components]
     ..sort((a, b) => a.coordinates.compareTo(b.coordinates));
   for (final c in sorted) {
@@ -1391,7 +1391,7 @@ String renderNotices({
   out.writeln('# Third-party notices for $appName $appVersion');
   out.writeln();
   out.writeln(
-    'MI CS is licensed under $appLicense (see `LICENSE`). It ships the '
+    'MICS is licensed under $appLicense (see `LICENSE`). It ships the '
     'third-party components below, whose licenses are reproduced in full at the '
     'end of this file.',
   );
@@ -1463,7 +1463,7 @@ String renderNotices({
   }
   out.writeln();
   out.writeln(
-    'Where a crate offers a choice ("MIT OR Apache-2.0"), MI CS takes the '
+    'Where a crate offers a choice ("MIT OR Apache-2.0"), MICS takes the '
     'permissive option named in the tables below; the full expression each '
     'component declares is in `sbom.cdx.json`.',
   );
@@ -1632,13 +1632,13 @@ Future<int> _run(List<String> args) async {
 
   final inventory = Inventory(components, warnings);
   final bom = renderCycloneDx(
-    appName: 'MI CS',
+    appName: 'MICS',
     appVersion: version,
     appLicense: 'GPL-3.0-or-later',
     inventory: inventory,
   );
   final notices = renderNotices(
-    appName: 'MI CS',
+    appName: 'MICS',
     appVersion: version,
     appLicense: 'GPL-3.0-or-later',
     inventory: inventory,

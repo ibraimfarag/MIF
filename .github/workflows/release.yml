@@ -1089,13 +1089,28 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.sha }}
 
-      - name: Setup Flutter
+      - name: Setup Flutter (Linux x64)
         id: setup-flutter
+        if: matrix.arch == 'x64'
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
           flutter-version: 3.47.8   # same pin as the Windows legs
           cache: true
+
+      # Flutter publishes no Linux ARM64 SDK archive, so flutter-action cannot
+      # resolve stable on this runner. Clone the same pinned release tag and
+      # let its bootstrap fetch the native ARM64 Dart/engine artifacts.
+      - name: Setup Flutter from pinned tag (Linux ARM64)
+        id: setup-flutter-arm64
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "3.47.8" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
 
       - name: Setup Rust
         id: setup-rust
@@ -1328,13 +1343,28 @@ jobs:
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             rpm file shellcheck desktop-file-utils
 
-      - name: Setup Flutter
+      - name: Setup Flutter (Linux x64)
         id: setup-flutter
+        if: matrix.arch == 'x64'
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
           flutter-version: 3.47.8   # same pin as the Windows legs
           cache: true
+
+      # Flutter publishes no Linux ARM64 SDK archive, so flutter-action cannot
+      # resolve stable on this runner. Clone the same pinned release tag and
+      # let its bootstrap fetch the native ARM64 Dart/engine artifacts.
+      - name: Setup Flutter from pinned tag (Linux ARM64)
+        id: setup-flutter-arm64
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "3.47.8" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
 
       - name: Setup Rust
         id: setup-rust
@@ -1486,7 +1516,8 @@ jobs:
           $names = @{
             'uses-actions-checkout' = 'Uses actions/checkout'
             'install-the-linux-desktop-build-dependencies' = 'Install the Linux desktop build dependencies'
-            'setup-flutter' = 'Setup Flutter'
+            'setup-flutter' = 'Setup Flutter (Linux x64)'
+            'setup-flutter-arm64' = 'Setup Flutter from pinned tag (Linux ARM64)'
             'setup-rust' = 'Setup Rust'
             'cache-cargo-registry-and-build-output' = 'Cache cargo registry and build output'
             'build-the-linux-app' = 'Build the Linux app'

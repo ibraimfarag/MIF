@@ -25,6 +25,8 @@ if [ "$bump" != none ]; then
   perl -0pi -e "s/\\\$Version = \"$old\.0\"/\\\$Version = \"$new.0\"/" scripts/make-shell-package.ps1
   perl -0pi -e "s/\"version\": \"$old\.0\"/\"version\": \"$new.0\"/" store/store.config.template.json
   [ -f store/store.config.json ] && perl -0pi -e "s/\"version\": \"$old\.0\"/\"version\": \"$new.0\"/" store/store.config.json || true
-  perl -0pi -e "s/for MI CS $old/for MICS $new/" THIRD-PARTY-NOTICES
+  perl -0pi -e "s/for MICS $old/for MICS $new/" THIRD-PARTY-NOTICES
+  perl -0pi -e "s/pkg:generic\/mics\@$old/pkg:generic\/mics\@$new/" sbom.cdx.json
+  perl -0pi -e "s/(\"name\": \"MICS\",\n\s*\"version\": )\"$old\"/\${1}\"$new\"/" sbom.cdx.json
 fi
 echo "$old $new v$new"
