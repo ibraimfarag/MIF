@@ -1,6 +1,6 @@
 {
   "artifact": "dist/MICS-portable",
-  "measured": "2026-12-20",
+  "measured": "2026-12-24",
   "definition": "case-insensitive substring count over the whole file, decoded as ISO-8859-1 (one byte, one character)",
   "policy": {
     "forbidden": "the profile path of the account that runs the probe, and its leaf directory: zero hits, always - the probe computes it, this file never stores it",
@@ -61,8 +61,8 @@
     "mics-engine.exe": {
       "counts": {
         "cargo": {
-          "count": 1234,
-          "reason": "rustc records the source directory of every crate it compiles; the account prefix is remapped to /build by the 2026-11-02 fingerprint sweep, so what is left is the toolchain's own layout (.cargo\\registry\\src\\...), which says which crates built the file, not who built it. Raised 1242 -> 1243 on 2026-11-03 (the LOW-row slice), and the cause was measured instead of assumed: counting the crate-path strings in engine\\target\\release\\mics-engine.exe against the shipped engine gives 1240 against 1239, and the one path that appeared is windows-strings-0.5.1\\src\\bstr.rs - the DPAPI store in secrets.rs routes the API keys through windows-dpapi, whose error path monomorphizes one more windows-strings module. That is a dependency's own source layout, not the account that built the file: the forbidden-path check stayed green in the same run. Raised 1243 -> 1244 on 2026-11-12: the distinct cargo-bearing strings differ from the 2026-11-09 build by exactly one, and it is the remapped form of a path that build still carried with the profile prefix in it - today the string reads `/build\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\serde_json-1.0.154\\src\\error.rs` - so the extra occurrence is a repeat inside the toolchain's own layout rather than a new kind of string, and the same run kept the forbidden-path check green (zero hits). Fell 1244 -> 1243 on 2026-11-14 with the D-057..D-061 batch, which changed engine\\src\\scanner\\mod.rs and the revocation path; the ratchet records a fall so the baseline can be tightened. The string that stopped appearing was not diffed - the previous package was removed from disk before this build - and the forbidden-path measurement for this file was zero hits in the same build. Raised 1243 -> 1245 on 2026-12-18 with the four High security fixes: two new test-bearing modules and the caller-identity code monomorphize two more crate-path strings in the toolchain layout; the forbidden-path measurement for this file stayed zero hits in the same build, so this is a repeat inside the toolchain layout, not a new kind of leak. Fell 1235 -> 1234 on 2026-12-19 with the D-077 batch; tightened in the same commit."
+          "count": 1228,
+          "reason": "rustc records the source directory of every crate it compiles; the account prefix is remapped to /build by the 2026-11-02 fingerprint sweep, so what is left is the toolchain's own layout (.cargo\\registry\\src\\...), which says which crates built the file, not who built it. Raised 1242 -> 1243 on 2026-11-03 (the LOW-row slice), and the cause was measured instead of assumed: counting the crate-path strings in engine\\target\\release\\mics-engine.exe against the shipped engine gives 1240 against 1239, and the one path that appeared is windows-strings-0.5.1\\src\\bstr.rs - the DPAPI store in secrets.rs routes the API keys through windows-dpapi, whose error path monomorphizes one more windows-strings module. That is a dependency's own source layout, not the account that built the file: the forbidden-path check stayed green in the same run. Raised 1243 -> 1244 on 2026-11-12: the distinct cargo-bearing strings differ from the 2026-11-09 build by exactly one, and it is the remapped form of a path that build still carried with the profile prefix in it - today the string reads `/build\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\serde_json-1.0.154\\src\\error.rs` - so the extra occurrence is a repeat inside the toolchain's own layout rather than a new kind of string, and the same run kept the forbidden-path check green (zero hits). Fell 1244 -> 1243 on 2026-11-14 with the D-057..D-061 batch, which changed engine\\src\\scanner\\mod.rs and the revocation path; the ratchet records a fall so the baseline can be tightened. The string that stopped appearing was not diffed - the previous package was removed from disk before this build - and the forbidden-path measurement for this file was zero hits in the same build. Raised 1243 -> 1245 on 2026-12-18 with the four High security fixes: two new test-bearing modules and the caller-identity code monomorphize two more crate-path strings in the toolchain layout; the forbidden-path measurement for this file stayed zero hits in the same build, so this is a repeat inside the toolchain layout, not a new kind of leak. Fell 1235 -> 1234 on 2026-12-19 with the D-077 batch; tightened in the same commit. Fell 1234 -> 1228 on 2026-12-24, measured in Release run 51636897396 and again in the local portable: the rustls-only TLS change (D-084) removed the native-tls and OpenSSL crates from the engine lockfile, so six fewer crate source paths are recorded; tightened in the same change that made the shell handler and VC runtime staging deterministic."
         },
         "dart": {
           "count": 1,
@@ -90,13 +90,17 @@
       "counts": {
         "cargo": {
           "count": 2,
-          "reason": "the Windows 11 Explorer context-menu handler (D-082) is a Rust cdylib; rustc records two crate source paths and the profile prefix is remapped to /build by scripts/make-shell-package.ps1 using the same engine rustflags, so what is left is the toolchain layout, not the account. Added 2026-12-20 when the handler first shipped in the portable package; the first build without the remap was refused by this gate for naming the build account, which is how the missing flags were found."
+          "reason": "the Windows 11 Explorer context-menu handler (D-082) is a Rust cdylib; rustc records two crate source paths and the profile prefix is remapped to /build by scripts/make-release.ps1 using the same engine rustflags, so what is left is the toolchain layout, not the account. Added 2026-12-20 when the handler first shipped in the portable package; the first build without the remap was refused by this gate for naming the build account, which is how the missing flags were found."
         },
         "rustc": {
           "count": 38,
           "reason": "the handler's panic, version and RUST_BACKTRACE strings name the compiler that produced them; none of them carries a path, and the forbidden-path check for this file was zero hits in the 2026-12-20 staging run after the remap fix."
         }
       }
+    },
+    "msvcp140.dll": {
+      "counts": {},
+      "reason": "Microsoft's VC++ redistributable CRT, staged app-local by scripts/stage-vc-runtime.ps1 because mics_app.exe imports MSVCP140 and a clean Windows without the redistributable cannot start the app (D-084). Measured 2026-12-24 in Release run 51636897396: zero of every counted marker, so this row carries the reason instead of a count."
     },
     "screen_retriever_windows_plugin.dll": {
       "counts": {
@@ -113,6 +117,14 @@
           "reason": "the plugin calls the Flutter engine's C API by name; those symbols are in its import table and are not ours to rename."
         }
       }
+    },
+    "vcruntime140.dll": {
+      "counts": {},
+      "reason": "Microsoft's VC++ redistributable CRT, staged app-local by scripts/stage-vc-runtime.ps1 because mics_app.exe and mics-engine.exe both import VCRUNTIME140 and a clean Windows without the redistributable cannot start either (D-084). Measured 2026-12-24 in Release run 51636897396: zero of every counted marker, so this row carries the reason instead of a count."
+    },
+    "vcruntime140_1.dll": {
+      "counts": {},
+      "reason": "Microsoft's VC++ redistributable CRT exception-handling runtime, staged app-local by scripts/stage-vc-runtime.ps1 because mics_app.exe imports VCRUNTIME140_1 and a clean Windows without the redistributable cannot start the app (D-084). Measured 2026-12-24 in Release run 51636897396: zero of every counted marker, so this row carries the reason instead of a count."
     },
     "window_manager_plugin.dll": {
       "counts": {

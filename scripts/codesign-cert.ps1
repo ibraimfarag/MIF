@@ -64,7 +64,16 @@ if ((Test-Path -LiteralPath $pfxPath) -and (Test-Path -LiteralPath $passPath)) {
 Write-Host "reading the certificate back from the pfx..."
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $password)
 Write-Host "certificate read: $($cert.Subject) ($($cert.Thumbprint))"
-if (-not ($cert.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq "1.3.6.1.5.5.7.3.3" })) {
+# Read the EKU off the .NET extension, not $cert.EnhancedKeyUsageList: that is
+# a Certificate-provider script property, and its shape depends on the host -
+# Windows PowerShell 5.1 populates it with ObjectId, while the pwsh 7 host the
+# release workflow runs this script in (signing probe, installer, MSIX) does
+# not, so a certificate minted with the code-signing EKU two dozen lines above
+# was refused as "not a code-signing certificate" (Release run 51636897396).
+# The extension itself is the same object in both hosts.
+$eku = $cert.Extensions |
+    Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] }
+if (-not ($eku -and ($eku.EnhancedKeyUsages | Where-Object { $_.Value -eq "1.3.6.1.5.5.7.3.3" }))) {
     throw "the certificate in $pfxPath is not a code-signing certificate"
 }
 # A reused PFX is trusted as the release identity, so it has to be the

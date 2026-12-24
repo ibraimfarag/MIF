@@ -147,6 +147,16 @@ jobs:
             if (-not (Test-Path $exe)) { throw "missing $exe" }
             & ./scripts/verify-pe.ps1 -Path $exe -Arch ${{ matrix.arch }} | Format-List | Out-String | Write-Host
           }
+          # The runtime beside the exe, not just the exe: CMake's ARM64 default
+          # install prefix is "C:/Program Files (x86)/mics_app", and while
+          # windows/CMakeLists.txt guarded only the x64 spelling the install
+          # step copied these four there instead - this job stayed green
+          # (exe present, engine pinging, screenshot taken) while every ARM64
+          # release package was missing them (Release run 51636897396).
+          $bundle = Split-Path -Parent $app
+          foreach ($rel in @('flutter_windows.dll', 'data/app.so', 'data/icudtl.dat', 'data/flutter_assets/AssetManifest.bin')) {
+            if (-not (Test-Path (Join-Path $bundle $rel))) { throw "missing $rel beside $app - the CMake install step did not land in the bundle" }
+          }
           $request = '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}'
           $output = $request | & $engine serve 2>&1 | Out-String
           $output | Tee-Object build/test-logs/engine-smoke.txt

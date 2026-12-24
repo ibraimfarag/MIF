@@ -151,7 +151,7 @@ $pfxCertA = New-Object System.Security.Cryptography.X509Certificates.X509Certifi
   $identityA.Pfx, $identityA.Password,
   [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
 Check "identity A is a code-signing certificate" `
-  ([bool]($pfxCertA.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq "1.3.6.1.5.5.7.3.3" })) `
+  ([bool]($pfxCertA.Extensions | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] } | ForEach-Object { $_.EnhancedKeyUsages } | Where-Object { $_.Value -eq "1.3.6.1.5.5.7.3.3" })) `
   "$($pfxCertA.Subject) $($pfxCertA.Thumbprint)"
 
 $one = Sign-Scratch -identity $identityA -build "1"

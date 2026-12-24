@@ -21,7 +21,11 @@
       may only fall. A count above the baseline is a failure, and a count below
       it is reported so the baseline can be tightened;
     * the set of binary files must be exactly the baseline's, so a new binary has
-      to be looked at and given a reason before it ships.
+      to be looked at and given a reason before it ships. A binary that carries
+      none of the counted markers (the Microsoft VC++ runtime DLLs are the
+      measured case) is listed with an empty `counts` object and a file-level
+      `reason` instead: the row is the record that it was looked at, and a
+      marker appearing in it later still fails as a rise from zero.
 
   Counting is a case-insensitive substring count over the whole file, decoded as
   ISO-8859-1 (one byte, one character). That is the definition the 2026-11-01
@@ -155,7 +159,10 @@ if ($Measure) {
   Write-Output "paste into qa\opsec-baseline.json (keep every reason a human wrote):"
   foreach ($rel in $measured.Keys) {
     $row = $measured[$rel]
-    if ($row.Count -eq 0) { continue }
+    if ($row.Count -eq 0) {
+      Write-Output ("  ""{0}"": {{ ""counts"": {{}}, ""reason"": """" }}," -f ($rel -replace '\\', '\\'))
+      continue
+    }
     Write-Output ("  ""{0}"": {{" -f ($rel -replace '\\', '\\'))
     $parts = @()
     foreach ($marker in $row.Keys) {
@@ -201,6 +208,13 @@ foreach ($rel in $measured.Keys) {
   $base = @{}
   if ($entry.counts) {
     foreach ($prop in $entry.counts.PSObject.Properties) { $base[$prop.Name] = $prop.Value }
+  }
+  if ($base.Count -eq 0) {
+    $fileReason = ""
+    if ($entry.reason) { $fileReason = [string]$entry.reason }
+    if ($fileReason.Trim().Length -lt 20) {
+      $failures.Add("$rel is allowlisted with no counted marker and no written reason: say why it ships")
+    }
   }
   $row = $measured[$rel]
   foreach ($marker in $Counted) {

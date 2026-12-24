@@ -171,7 +171,10 @@ compares the result with this file:
 
 - a count **above** the baseline fails; below it is reported so the baseline can
   be tightened, because the ratchet only turns one way;
-- a binary the file does not list fails until someone adds it with a reason;
+- a binary the file does not list fails until someone adds it with a reason -
+  a binary carrying none of the counted markers (the Microsoft VC++ runtime
+  DLLs, measured zero on 2026-12-24) is listed with an empty `counts` and a
+  file-level `reason`, so it was still looked at before it shipped;
 - the build account's profile path (computed on the machine that runs the probe,
   never stored here) must appear **zero** times;
 - an entry with no written reason fails.

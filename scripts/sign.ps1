@@ -68,6 +68,17 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# A caller in another process cannot pass an array through
+# `powershell -File`: each element becomes its own command-line token, the
+# first binds to the named parameter and the rest bind positionally to
+# whatever follows - measured 2026-12-24, when make-release.ps1's four-name
+# -Except list arrived as -PfxPath and -Thumbprint values and this script
+# refused three identities at once. Callers therefore pass one
+# comma-joined token, and the lists are split back here.
+$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Except = @($Except | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Files = @($Files | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+
 # A data file is signed here, not by signtool, so the Windows SDK is not required
 # for it: the manifest signature has to be reproducible on a machine that only
 # builds the feed, and `-DataFile` cannot be combined with the staging filters

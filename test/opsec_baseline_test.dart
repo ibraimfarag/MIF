@@ -3,7 +3,9 @@
 // the file itself:
 //
 //  * every allowlisted marker has a reason a human wrote - that is the whole
-//    point of an allowlist, as opposed to a list of numbers;
+//    point of an allowlist, as opposed to a list of numbers. A binary with no
+//    counted marker at all (the Microsoft VC++ runtime DLLs) carries an empty
+//    `counts` and a file-level `reason` instead, so it was still looked at;
 //  * the file never stores the account path the probe forbids: the probe
 //    computes that at run time from the machine it runs on, so committing it
 //    would leak exactly what the probe exists to remove;
@@ -71,11 +73,18 @@ void main() {
     expect(files, isNotEmpty);
     for (final entry in files.entries) {
       final file = (entry.value as Map).cast<String, dynamic>();
-      expect(file.keys, ['counts'],
-          reason: '${entry.key} carries more than its counts');
+      expect(file.keys, everyElement(isIn(['counts', 'reason'])),
+          reason: '${entry.key} carries more than its counts and reason');
       final counts = (file['counts'] as Map).cast<String, dynamic>();
-      expect(counts, isNotEmpty,
-          reason: '${entry.key} has no marker: a zero row is noise, drop it');
+      final fileReason = (file['reason'] as String?) ?? '';
+      if (counts.isEmpty) {
+        expect(fileReason.trim().length, greaterThanOrEqualTo(20),
+            reason: '${entry.key} has no counted marker and no written '
+                'reason: a zero row without one is noise, drop it');
+      } else if (file.containsKey('reason')) {
+        expect(fileReason.trim().length, greaterThanOrEqualTo(20),
+            reason: '${entry.key} carries a reason nobody wrote');
+      }
       for (final marker in counts.entries) {
         expect(_markers, contains(marker.key),
             reason: '${entry.key} lists "${marker.key}", which the probe never '

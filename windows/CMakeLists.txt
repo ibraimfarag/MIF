@@ -85,9 +85,22 @@ set(CMAKE_VS_INCLUDE_INSTALL_TO_DEFAULT_BUILD 1)
 # Flutter's template guards this with CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT,
 # which CMake 4 no longer sets; a from-scratch configure (a new clone, or after
 # `flutter clean`) therefore kept the unwritable default and the install step
-# failed. Compare against the value we want to replace instead: that works on
+# failed. Compare against the values we want to replace instead: that works on
 # CMake 3 and 4, and an operator-supplied prefix still wins.
-if(NOT CMAKE_INSTALL_PREFIX OR CMAKE_INSTALL_PREFIX STREQUAL "C:/Program Files/${PROJECT_NAME}")
+#
+# Both Program Files spellings are defaults, not operator choices: CMake picks
+# the plain one only for an x64 compiler (CMAKE_CL_64), so an ARM64 configure
+# defaults to "C:/Program Files (x86)/<project>" (measured in Release run
+# 51636897396, CMakeConfigureLog.yaml in the failure-logs artifact). Guarding
+# only the plain spelling left the ARM64 install step copying
+# flutter_windows.dll, data/app.so, data/icudtl.dat and the asset bundle into
+# Program Files (x86) on the runner - where an admin can write, so nothing
+# failed - and the package beside the exe had none of them. The platform-tests
+# ARM64 job stayed green through the same bug because it never checked for
+# those files; it does now.
+if(NOT CMAKE_INSTALL_PREFIX
+   OR CMAKE_INSTALL_PREFIX STREQUAL "C:/Program Files/${PROJECT_NAME}"
+   OR CMAKE_INSTALL_PREFIX STREQUAL "C:/Program Files (x86)/${PROJECT_NAME}")
   set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "Bundle directory for MI CS" FORCE)
 endif()
 

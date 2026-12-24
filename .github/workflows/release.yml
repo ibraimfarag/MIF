@@ -9,6 +9,21 @@ name: "Release"
 # Starting a second run cancels the first (concurrency below), so a re-run
 # never queues behind a stale matrix.
 #
+# Recovery without re-running proven legs: if a run fails only in the
+# Windows package legs and/or the Linux legs while every macOS and Legacy
+# leg succeeded, fix the failure, then run this workflow again with
+# version_bump=none, platforms=failed-only and reuse_run_id=<failed run id>.
+# Only package-x64, package-arm64, linux (both arches) and msix-bundle run
+# again; publish downloads the macOS + Legacy artifacts from the earlier
+# run (actions/download-artifact run-id, same repository) and merges them
+# with this run's artifacts. The version job refuses the reuse unless the
+# earlier run is this workflow, its macOS/Legacy jobs all succeeded, the
+# five reused artifacts exist unexpired for this exact version, and the
+# diff since the commit those artifacts were built from touches no shared,
+# macOS or Legacy code. Publish then validates the complete asset set and
+# every per-leg SHA256SUMS file before tagging. Any other failure shape
+# is refused: fix it and run platforms=all instead.
+#
 # The matrix, one artifact bundle per leg, every file named for its platform:
 #   package-x64     Windows 10/11 x64      portable zip + NSIS setup + launcher
 #                                          + MSIX + update.json(.sig)   [gating]
@@ -94,7 +109,12 @@ on:
         required: true
         type: choice
         default: all
-        options: [all, windows, windows-x64, windows-arm64, legacy, legacy-x86, legacy-x64, macos, macos-arm64, macos-x64, macos-universal, linux, linux-x64, linux-arm64, windows+legacy, macos+linux, store]
+        options: [all, windows, windows-x64, windows-arm64, legacy, legacy-x86, legacy-x64, macos, macos-arm64, macos-x64, macos-universal, linux, linux-x64, linux-arm64, windows+legacy, macos+linux, store, failed-only]
+      reuse_run_id:
+        description: "Recovery only: earlier Release run id whose macOS + Legacy artifacts are reused (requires version_bump=none and platforms=failed-only)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -109,10 +129,12 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
       sha: ${{ steps.resolve.outputs.sha }}
+      reuse_sha: ${{ steps.validate-reuse.outputs.reuse_sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
@@ -159,6 +181,87 @@ jobs:
             echo "::error::pubspec.yaml says $app while the build is $crate"; exit 1
           fi
 
+      - name: Validate artifact reuse from the earlier run
+        id: validate-reuse
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          PLATFORMS: ${{ inputs.platforms }}
+          VERSION_BUMP: ${{ inputs.version_bump }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+          CURRENT_SHA: ${{ steps.resolve.outputs.sha }}
+          REPO: ${{ github.repository }}
+          THIS_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          echo "reuse_sha=" >> "$GITHUB_OUTPUT"
+          if [ -z "$REUSE_RUN_ID" ] && [ "$PLATFORMS" != "failed-only" ]; then
+            echo "no artifact reuse requested"
+            exit 0
+          fi
+          fail() { echo "::error::artifact reuse refused: $1"; exit 1; }
+          [ "$PLATFORMS" = "failed-only" ] || fail "reuse_run_id requires platforms=failed-only"
+          [ -n "$REUSE_RUN_ID" ] || fail "platforms=failed-only requires reuse_run_id"
+          [ "$VERSION_BUMP" = "none" ] || fail "reuse requires version_bump=none so the version stays $VERSION"
+          case "$REUSE_RUN_ID" in *[!0-9]*) fail "reuse_run_id must be the numeric run id";; esac
+          [ "$REUSE_RUN_ID" != "$THIS_RUN_ID" ] || fail "reuse_run_id is this run"
+          run_path=$(gh api "repos/$REPO/actions/runs/$REUSE_RUN_ID" --jq '.path')
+          run_status=$(gh api "repos/$REPO/actions/runs/$REUSE_RUN_ID" --jq '.status')
+          head_sha=$(gh api "repos/$REPO/actions/runs/$REUSE_RUN_ID" --jq '.head_sha')
+          [ "$run_path" = ".github/workflows/release.yml" ] || fail "run $REUSE_RUN_ID is $run_path, not the Release workflow"
+          [ "$run_status" = "completed" ] || fail "run $REUSE_RUN_ID is $run_status, not completed"
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$REUSE_RUN_ID/jobs" --jq '.jobs[] | [.name, .conclusion] | @tsv')
+          echo "$jobs"
+          for job in "macOS (arm64)" "macOS (x64)" "macOS (universal)" \
+                     "Legacy Windows 7/8/8.1/10/11 (x86, informational)" \
+                     "Legacy Windows 7/8/8.1/10/11 (x64, informational)"; do
+            grep -qxF "$(printf '%s\tsuccess' "$job")" <<<"$jobs" \
+              || fail "reused leg '$job' did not succeed in run $REUSE_RUN_ID"
+          done
+          while IFS=$'\t' read -r job conclusion; do
+            [ "$conclusion" != "failure" ] && [ "$conclusion" != "cancelled" ] && continue
+            case "$job" in
+              "Package (Windows 10/11 x64)"|"Package (Windows 11 arm64, informational)"|"Linux (x64)"|"Linux (arm64)") ;;
+              *) fail "run $REUSE_RUN_ID also failed in '$job'; failed-only only rebuilds the Windows package and Linux legs, run platforms=all";;
+            esac
+          done <<<"$jobs"
+          artifacts=$(gh api --paginate "repos/$REPO/actions/runs/$REUSE_RUN_ID/artifacts" --jq '.artifacts[] | [.name, .expired] | @tsv')
+          echo "$artifacts"
+          for name in "MICS-$VERSION-macos-arm64" "MICS-$VERSION-macos-x64" \
+                      "MICS-$VERSION-macos-universal" \
+                      "MICS-$VERSION-windows-legacy-x86" "MICS-$VERSION-windows-legacy-x64"; do
+            grep -qxF "$(printf '%s\tfalse' "$name")" <<<"$artifacts" \
+              || fail "artifact $name is missing or expired in run $REUSE_RUN_ID (version mismatch or retention passed)"
+          done
+          # The reused legs checked out the version job's sha: the bump
+          # commit when that run bumped, else its head sha.
+          reuse_sha=$(git log --all --format='%H%x09%P%x09%s' \
+            | awk -F'\t' -v p="$head_sha" -v m="chore(release): bump version to $VERSION" \
+                '$2 == p && $3 == m { print $1; exit }')
+          if [ -z "$reuse_sha" ]; then
+            at_head=$(git show "$head_sha:pubspec.yaml" | sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' | head -1)
+            [ "$at_head" = "$VERSION" ] || fail "cannot find the commit run $REUSE_RUN_ID built $VERSION from"
+            reuse_sha="$head_sha"
+          fi
+          git merge-base --is-ancestor "$reuse_sha" "$CURRENT_SHA" \
+            || fail "reused artifacts were built from $reuse_sha, which is not an ancestor of $CURRENT_SHA"
+          changed=$(git diff --name-only "$reuse_sha" "$CURRENT_SHA")
+          echo "changed since the reused artifacts were built ($reuse_sha):"
+          echo "$changed"
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case "$path" in
+              packaging/linux/*) ;;
+              engine/*|lib/*|assets/*|macos/*|legacy/*|packaging/*| \
+              pubspec.yaml|pubspec.lock|installer/legacy.nsi| \
+              scripts/package-macos.sh|scripts/make-legacy.ps1|scripts/ci-macos-installer-e2e.sh)
+                fail "$path changed since $reuse_sha; it feeds the reused macOS/Legacy artifacts, so they are stale. Run platforms=all";;
+            esac
+          done <<<"$changed"
+          echo "reuse_sha=$reuse_sha" >> "$GITHUB_OUTPUT"
+          echo "reusing macOS + Legacy artifacts of run $REUSE_RUN_ID, built from $reuse_sha, for version $VERSION"
+
       - name: Job summary - exact failed step (version)
         id: job-summary-exact-failed-step
         if: always()
@@ -173,6 +276,7 @@ jobs:
             'uses-actions-checkout' = 'Uses actions/checkout'
             'resolve' = 'Resolve'
             'the-version-has-to-be-the-version-the-engine-bui' = 'The version has to be the version the engine builds as'
+            'validate-reuse' = 'Validate artifact reuse from the earlier run'
           }
           $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
           $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
@@ -210,7 +314,7 @@ jobs:
   package-x64:
     name: Package (Windows 10/11 x64)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store' || inputs.platforms == 'failed-only'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -279,6 +383,7 @@ jobs:
         timeout-minutes: 5
         run: |
           $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force -Path build | Out-Null
           $log = 'build/signing-probe-log.txt'
           & ./scripts/signing-probe.ps1 *>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
@@ -601,7 +706,7 @@ jobs:
   package-arm64:
     name: Package (Windows 11 arm64, informational)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-arm64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-arm64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store' || inputs.platforms == 'failed-only'
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -790,6 +895,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path build | Out-Null
           flutter pub get
           ./scripts/signing-probe.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $want = '3.47.8'
           $have = ((flutter --version) | Select-Object -First 1) -replace '^Flutter\s+', '' -replace '\s.*$', ''
           "Flutter $have (wanted $want), FLUTTER_ROOT=$env:FLUTTER_ROOT"
@@ -1355,7 +1461,7 @@ jobs:
   linux:
     name: Linux (${{ matrix.arch }})
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'linux' || inputs.platforms == 'linux-x64' || inputs.platforms == 'linux-arm64' || inputs.platforms == 'macos+linux'
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux' || inputs.platforms == 'linux-x64' || inputs.platforms == 'linux-arm64' || inputs.platforms == 'macos+linux' || inputs.platforms == 'failed-only'
     # ubuntu-24.04-arm is the standard native arm64 image, so nothing
     # here is cross-compiled or emulated. Like macOS, this leg is NOT
     # continue-on-error: engine build + tests are real gates for the
@@ -1524,13 +1630,24 @@ jobs:
             test -s "$f"
           done
           (cd dist && sha256sum -c "SHA256SUMS-linux-$ARCH.txt")
-          dpkg-deb --info "$base.deb" | grep -q "^ Package: mics$"
-          dpkg-deb --contents "$base.deb" | grep -q "usr/lib/systemd/system/mics-helper.service"
-          dpkg-deb --contents "$base.deb" | grep -q "usr/lib/mics/mics-engine"
-          rpm -qip "$base.rpm" | grep -q "^Name *: mics$"
-          rpm -qlp "$base.rpm" | grep -qx "/usr/lib/systemd/system/mics-helper.service"
-          tar -tzf "$base-portable.tar.gz" | grep -qx "MICS/mics-engine"
-          tar -tzf "$base-portable.tar.gz" | grep -qx "MICS/README-linux.txt"
+          # Capture each listing first, then grep the variable. Piping
+          # straight into grep -q lets grep exit on the first match and
+          # close the pipe, so dpkg-deb/tar die with a stdout write
+          # error (exit 2) under pipefail although the artifact is fine
+          # (Release #25, both Linux arches). A failing producer still
+          # fails the step: the assignment inherits its exit code.
+          deb_info="$(dpkg-deb --info "$base.deb")"
+          grep -q "^ Package: mics$" <<<"$deb_info"
+          deb_contents="$(dpkg-deb --contents "$base.deb")"
+          grep -q "usr/lib/systemd/system/mics-helper.service" <<<"$deb_contents"
+          grep -q "usr/lib/mics/mics-engine" <<<"$deb_contents"
+          rpm_info="$(rpm -qip "$base.rpm")"
+          grep -q "^Name *: mics$" <<<"$rpm_info"
+          rpm_contents="$(rpm -qlp "$base.rpm")"
+          grep -qx "/usr/lib/systemd/system/mics-helper.service" <<<"$rpm_contents"
+          tar_contents="$(tar -tzf "$base-portable.tar.gz")"
+          grep -qx "MICS/mics-engine" <<<"$tar_contents"
+          grep -qx "MICS/README-linux.txt" <<<"$tar_contents"
           desktop-file-validate packaging/linux/mics.desktop
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/com.kullworks.mics.helper.policy')"
           # Units must parse; the ExecStart binary is not installed on
@@ -1538,7 +1655,8 @@ jobs:
           out="$(systemd-analyze verify packaging/linux/mics-helper.service packaging/linux/mics-engine.service 2>&1 || true)"
           leftover="$(printf '%s\n' "$out" | grep -v 'is not executable' | grep . || true)"
           if [ -n "$leftover" ]; then echo "$leftover"; exit 1; fi
-          file "$base.AppImage" | grep -qi "ELF"
+          appimage_type="$(file "$base.AppImage")"
+          grep -qi "ELF" <<<"$appimage_type"
 
       - name: Collect the download
         id: collect-the-download
@@ -1614,7 +1732,7 @@ jobs:
     needs: [version, package-x64, package-arm64]
     if: >-
       always() &&
-      (inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store') &&
+      (inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store' || inputs.platforms == 'failed-only') &&
       needs.package-x64.result == 'success' && needs.package-arm64.result == 'success'
     # Informational for a measured reason: makeappx bundle requires every
     # package in the bundle to carry the same identity, publisher and
@@ -1746,6 +1864,7 @@ jobs:
       !contains(needs.*.result, 'cancelled')
     permissions:
       contents: write
+      actions: read
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -1761,6 +1880,70 @@ jobs:
           pattern: MICS-${{ needs.version.outputs.version }}-*
           path: download
           merge-multiple: true
+
+      - name: Collect the reused macOS and Legacy artifacts
+        id: collect-the-reused-artifacts
+        if: inputs.reuse_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: MICS-${{ needs.version.outputs.version }}-{macos-arm64,macos-x64,macos-universal,windows-legacy-x86,windows-legacy-x64}
+          path: download
+          merge-multiple: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.reuse_run_id }}
+
+      - name: Validate the complete asset set
+        id: validate-the-complete-asset-set
+        if: inputs.platforms == 'failed-only'
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd download
+          ls -l
+          missing=0
+          for pattern in \
+            "MICS-portable-$VERSION-x64.zip" "MICS-setup-$VERSION-x64.exe" \
+            "MICS-launcher-*.exe" "update.json" "update.json.sig" \
+            "MICS-$VERSION-windows-x64.msix" "SHA256SUMS-windows-x64.txt" \
+            "MICS-portable-$VERSION-arm64.zip" "MICS-setup-$VERSION-arm64.exe" \
+            "update-arm64.json" "update-arm64.json.sig" \
+            "MICS-$VERSION-windows-arm64.msix" "SHA256SUMS-windows-arm64.txt" \
+            "MICS-$VERSION-windows.msixbundle" "SHA256SUMS-msixbundle.txt" \
+            "report.md" \
+            "MICS-legacy-*-x86*.zip" "MICS-legacy-*-x86*.exe" \
+            "update-legacy-x86.json" "update-legacy-x86.json.sig" \
+            "SHA256SUMS-legacy-x86.txt" \
+            "MICS-legacy-*-x64*.zip" "MICS-legacy-*-x64*.exe" \
+            "update-legacy-x64.json" "update-legacy-x64.json.sig" \
+            "SHA256SUMS-legacy-x64.txt" \
+            "MICS-$VERSION-macos-arm64.dmg" "MICS-$VERSION-macos-arm64.pkg" \
+            "SHA256SUMS-macos-arm64.txt" \
+            "MICS-$VERSION-macos-x64.dmg" "MICS-$VERSION-macos-x64.pkg" \
+            "SHA256SUMS-macos-x64.txt" \
+            "MICS-$VERSION-macos-universal.dmg" "MICS-$VERSION-macos-universal.pkg" \
+            "SHA256SUMS-macos-universal.txt" \
+            "MICS-$VERSION-linux-x64.AppImage" "MICS-$VERSION-linux-x64.deb" \
+            "MICS-$VERSION-linux-x64.rpm" "MICS-$VERSION-linux-x64-portable.tar.gz" \
+            "SHA256SUMS-linux-x64.txt" \
+            "MICS-$VERSION-linux-arm64.AppImage" "MICS-$VERSION-linux-arm64.deb" \
+            "MICS-$VERSION-linux-arm64.rpm" "MICS-$VERSION-linux-arm64-portable.tar.gz" \
+            "SHA256SUMS-linux-arm64.txt"; do
+            compgen -G "$pattern" >/dev/null || { echo "::error::missing release asset: $pattern"; missing=1; }
+          done
+          [ "$missing" = "0" ] || exit 1
+          if compgen -G 'failure-logs*' >/dev/null; then
+            echo "::error::failure logs must never be published"; exit 1
+          fi
+          empty=$(find . -maxdepth 1 -type f -size 0 -print)
+          [ -z "$empty" ] || { echo "::error::empty release assets: $empty"; exit 1; }
+          for sums in SHA256SUMS-*.txt; do
+            echo "verifying $sums"
+            tr -d '\r' < "$sums" | sha256sum -c -
+          done
+          echo "complete asset set for $VERSION validated"
 
       - name: Hash what is about to be published
         id: hash-what-is-about-to-be-published
@@ -1791,6 +1974,10 @@ jobs:
       - name: Notes
         id: notes
         shell: bash
+        env:
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          REUSE_SHA: ${{ needs.version.outputs.reuse_sha }}
+          CURRENT_SHA: ${{ needs.version.outputs.sha }}
         run: |
           set -euo pipefail
           cat > notes.md <<'NOTES'
@@ -1847,6 +2034,10 @@ jobs:
             per architecture and are not informational.
           NOTES
           sed -i "s/@VERSION@/${{ needs.version.outputs.version }}/g; s/@SHA@/${{ needs.version.outputs.sha }}/g" notes.md
+          if [ -n "$REUSE_RUN_ID" ]; then
+            printf '\n- Recovery publish: the macOS and Legacy assets were built by Release run %s from commit `%s` and reused unchanged; the Windows and Linux assets were rebuilt in this run from commit `%s`. The version job verified that no shared, macOS or Legacy code changed between the two commits.\n' \
+              "$REUSE_RUN_ID" "$REUSE_SHA" "$CURRENT_SHA" >> notes.md
+          fi
           cat notes.md
 
       - name: Create the release
@@ -1876,6 +2067,8 @@ jobs:
           $names = @{
             'uses-actions-checkout' = 'Uses actions/checkout'
             'collect-what-the-runners-produced' = 'Collect what the runners produced'
+            'collect-the-reused-artifacts' = 'Collect the reused macOS and Legacy artifacts'
+            'validate-the-complete-asset-set' = 'Validate the complete asset set'
             'hash-what-is-about-to-be-published' = 'Hash what is about to be published'
             'the-tag-this-release-belongs-to' = 'The tag this release belongs to'
             'notes' = 'Notes'

@@ -10,7 +10,13 @@
     1. checks that the committed third-party inventory (`sbom.cdx.json` and
        `THIRD-PARTY-NOTICES`) still describes the lockfiles, and ships both;
     2. copies the Flutter release output (`build\windows\x64\runner\Release`) into
-       `dist\MICS-portable`;
+       `dist\MICS-portable`, builds the Explorer shell handler (`shell\`, the
+       Windows 11 modern menu, D-082) with the engine's rustflags and stages
+       `mics_shell.dll` beside the app, and stages the Microsoft VC++ runtime
+       DLLs app-local (`stage-vc-runtime.ps1`, D-084) - neither is left to
+       whatever an earlier manual step happened to drop in the build folder,
+       which is how the local package carried the handler while a clean CI
+       checkout shipped without it (Release run 51636897396, 2026-12-24);
     3. copies `engine\rules` next to the binaries - the guard and YARA packs are
        hot-reloaded from there, and a package without them silently falls back to
        the compiled-in starter pack;
@@ -384,6 +390,24 @@ if (-not $EnginePath -and $SkipBuild) {
 }
 if ($EnginePath) { $EnginePath = (Resolve-Path $EnginePath).Path }
 
+# The Explorer shell handler is cargo's too (shell\, D-082), and it is part of
+# this package: the baseline lists it, the installer registers its sparse
+# package when present, and the MSIX manifest declares it. It used to reach
+# the staging folder only by accident - make-shell-package.ps1 had copied it
+# into the Flutter build folder on this machine, and step 2 copied the whole
+# folder - so a clean checkout packaged without it and the opsec gate refused
+# the release for a baseline row with no file (Release run 51636897396,
+# 2026-12-24). Find it explicitly, the way the engine is found; the build
+# below rebuilds it and prefers the fresh copy.
+$shellCandidates = @((Join-Path $root "shell\target\$releaseSub\mics_shell.dll"))
+if ($env:CARGO_TARGET_DIR) { $shellCandidates = @((Join-Path $env:CARGO_TARGET_DIR "$releaseSub\mics_shell.dll")) + $shellCandidates }
+$ShellPath = ""
+foreach ($c in $shellCandidates) { if (Test-Path $c) { $ShellPath = $c; break } }
+if (-not $ShellPath -and $SkipBuild) {
+  Write-Output "RESULT: FAIL - no shell handler build found for $Arch and -SkipBuild was given; run 'cargo build --release' in shell\ or drop -SkipBuild"
+  exit 1
+}
+
 # ------------------------------------------------- the signing identity
 # A released binary carries whoever signed it, so the identity is decided in exactly
 # one place, printed, and never guessed: an explicit parameter first, then the
@@ -536,6 +560,35 @@ if (-not $SkipBuild) {
       exit 1
     }
   }
+
+  # The shell handler, with the same flags as the engine: without the profile
+  # remap its panic paths name the build account and the opsec gate below
+  # refuses the package (measured 2026-12-20, when make-shell-package.ps1
+  # built it bare). The flags are set again here rather than inherited from
+  # the engine block, so this build does not depend on that block's leftovers.
+  Write-Host "building the Explorer shell handler..."
+  $stopPreference = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  Push-Location (Join-Path $root "shell")
+  try {
+    . (Join-Path $PSScriptRoot "engine-rustflags.ps1")
+    $env:CARGO_ENCODED_RUSTFLAGS = Get-EngineRustFlags -Repo $root -Target $triple
+    if ($Arch -eq "arm64") { & cargo build --release --locked --target $triple } else { & cargo build --release --locked }
+    $shellExit = $LASTEXITCODE
+  } finally {
+    Pop-Location
+    $ErrorActionPreference = $stopPreference
+  }
+  if ($shellExit -ne 0) { throw "cargo build --release (shell) failed ($shellExit)" }
+  $freshShell = @()
+  if ($env:CARGO_TARGET_DIR) { $freshShell += (Join-Path $env:CARGO_TARGET_DIR "$releaseSub\mics_shell.dll") }
+  $freshShell += (Join-Path $root "shell\target\$releaseSub\mics_shell.dll")
+  $ShellPath = ""
+  foreach ($c in $freshShell) { if (Test-Path $c) { $ShellPath = (Resolve-Path $c).Path; break } }
+  if (-not $ShellPath) {
+    Write-Output "RESULT: FAIL - cargo reported success but no mics_shell.dll is under shell\target\$releaseSub (set CARGO_TARGET_DIR)"
+    exit 1
+  }
 }
 
 if (-not (Test-Path $buildDir)) { throw "no build output at $buildDir - build first or drop -SkipBuild" }
@@ -546,6 +599,10 @@ if (-not (Test-Path $buildDir)) { throw "no build output at $buildDir - build fi
 $required = @(
   "mics_app.exe",
   "mics-engine.exe",
+  "mics_shell.dll",
+  "vcruntime140.dll",
+  "vcruntime140_1.dll",
+  "msvcp140.dll",
   "flutter_windows.dll",
   "data\app.so",
   "data\icudtl.dat",
@@ -570,8 +627,17 @@ Copy-Item (Join-Path $buildDir "*") $staging -Recurse -Force
 # zip and fail the opsec baseline for a file nobody meant to publish.
 Get-ChildItem $staging -Filter "*.old.exe" -File | Remove-Item -Force
 Copy-Item $rulesSrc (Join-Path $staging "rules") -Recurse -Force
-# The one file that comes from cargo rather than from the Flutter build.
+# The files that come from cargo rather than from the Flutter build.
 Copy-Item $EnginePath (Join-Path $staging "mics-engine.exe") -Force
+# The handler this run built (or, with -SkipBuild, the one the lookup above
+# proved exists), overwriting any stale copy the build folder carried. A
+# stale sparse package from that folder is dropped instead of shipped: its
+# publisher and version belong to whenever make-shell-package.ps1 last ran
+# by hand, and the installer would register that identity over this folder.
+# The sparse package is produced against the final folder, not inherited.
+Copy-Item $ShellPath (Join-Path $staging "mics_shell.dll") -Force
+Remove-Item (Join-Path $staging "MICS.Shell.msix") -Force -ErrorAction SilentlyContinue
+Write-Host ("shell    : {0}" -f $ShellPath)
 try { Copy-Item $EnginePath (Join-Path $buildDir "mics-engine.exe") -Force -ErrorAction Stop } catch { Write-Host "build-dir engine copy skipped (running helper locks it); package staging copy is authoritative" }
 # What is inside the package, in machine-readable and human-readable form. These
 # are the committed copies, which --check above just proved describe this tree.
@@ -648,9 +714,13 @@ if ($signedRequest) {
   Write-Host "signing the staged binaries with $signIdentity (the engine waits for its manifest)..."
   $stopPreference = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
+  # -Except is one comma-joined token, not an array: this is a child
+  # powershell process, and an array argument would arrive as separate
+  # tokens that bind positionally to sign.ps1's identity parameters
+  # (sign.ps1 splits the token back into the list).
   try {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "sign.ps1") `
-      @signArgs -BuildDir $staging -Except @("mics-engine.exe", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+      @signArgs -BuildDir $staging -Except "mics-engine.exe,vcruntime140.dll,vcruntime140_1.dll,msvcp140.dll"
     $signExit = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $stopPreference
