@@ -34,7 +34,7 @@
 #>
 param(
     [ValidateSet('x86', 'x64')][string]$Arch = 'x86',
-    [string]$Version = '0.2.0',
+    [string]$Version = '0.3.0',
     [switch]$Sign,
     [switch]$RequireInstaller,
     [switch]$SkipEngineBuild
