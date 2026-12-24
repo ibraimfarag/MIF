@@ -239,7 +239,7 @@ else
     # codesign verification.
     echo "==> thinning bundle to $WANT_SLICE"
     while IFS= read -r -d '' f; do
-      if file "$f" | grep -q 'Mach-O universal'; then
+      if grep -q 'Mach-O universal' <<<"$(file "$f")"; then
         mode="$(stat -f '%Lp' "$f")"
         lipo "$f" -thin "$WANT_SLICE" -output "$f.thin"
         chmod "$mode" "$f.thin"
@@ -336,7 +336,7 @@ while IFS= read -r -d '' f; do
   # explicitly below. Framework bundle dirs are signed as bundles.
   [[ "$f" == "$UI_EXE" ]] && continue
   [[ "$f" == "$APP/Contents/MacOS/mics-engine" ]] && continue
-  if file "$f" | grep -q 'Mach-O'; then
+  if grep -q 'Mach-O' <<<"$(file "$f")"; then
     sign_one "$f"
   fi
 done < <(find "$APP/Contents" -depth -type f -print0)

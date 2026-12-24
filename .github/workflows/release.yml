@@ -100,8 +100,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+  group: release
+  cancel-in-progress: false
 
 jobs:
   version:
@@ -133,9 +133,10 @@ jobs:
           if [ "$INPUT_BUMP" != "none" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add engine/Cargo.toml engine/Cargo.lock shell/Cargo.toml shell/Cargo.lock pubspec.yaml installer/launcher.nsi installer/legacy.nsi legacy/src/Program.cs scripts/make-legacy.ps1 scripts/make-shell-package.ps1 store/store.config.template.json THIRD-PARTY-NOTICES
+            git add engine/Cargo.toml engine/Cargo.lock shell/Cargo.toml shell/Cargo.lock pubspec.yaml installer/launcher.nsi installer/legacy.nsi legacy/src/Program.cs scripts/make-legacy.ps1 scripts/make-shell-package.ps1 store/store.config.template.json THIRD-PARTY-NOTICES sbom.cdx.json
             [ -f store/store.config.json ] && git add store/store.config.json || true
             git commit -m "chore(release): bump version to $version"
+            test -z "$(git status --porcelain)" || { echo "::error::bump left uncommitted files"; git status --short; exit 1; }
             git push origin HEAD:${{ github.ref_name }}
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -155,12 +156,13 @@ jobs:
             exit 1
           fi
           if [ "$app" != "$crate" ]; then
-            echo "::warning::pubspec.yaml says $app while the build is $crate; the app's own version resource and the installer's will disagree until they are made one number"
+            echo "::error::pubspec.yaml says $app while the build is $crate"; exit 1
           fi
 
       - name: Job summary - exact failed step (version)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -202,6 +204,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   package-x64:
@@ -261,6 +264,10 @@ jobs:
         run: |
           cd engine
           cargo fetch --locked
+
+      - name: Fetch Flutter packages
+        shell: pwsh
+        run: flutter pub get
 
       - name: Signing works on this machine
         id: signing-works-on-this-machine
@@ -326,7 +333,10 @@ jobs:
       - name: Wrap the package in an installer
         id: wrap-the-package-in-an-installer
         shell: pwsh
-        run: ./scripts/make-installer.ps1 -Arch x64 -Version ${{ needs.version.outputs.version }}
+        env:
+          MICS_PFX_B64: ${{ secrets.MICS_PFX }}
+          MICS_PFX_PASSWORD: ${{ secrets.MICS_PFX_PASSWORD }}
+        run: ./scripts/make-installer.ps1 -Arch x64 -Version ${{ needs.version.outputs.version }} -Sign
 
       # -SkipToast: a runner has no interactive session to raise the card in, and
       # that half is verified on a real desktop (see docs/TODO.md, the release gate).
@@ -355,7 +365,10 @@ jobs:
       - name: Build the launcher
         id: build-the-launcher
         shell: pwsh
-        run: ./scripts/make-launcher.ps1
+        env:
+          MICS_PFX_B64: ${{ secrets.MICS_PFX }}
+          MICS_PFX_PASSWORD: ${{ secrets.MICS_PFX_PASSWORD }}
+        run: ./scripts/make-launcher.ps1 -Arch x64 -Version ${{ needs.version.outputs.version }} -Sign
 
       # MSIX is route A in the header: the package the Microsoft Store
       # re-signs after certification. Self-signed here, so it proves the
@@ -365,15 +378,16 @@ jobs:
       # portable zip and installer that already verified above.
       - name: Pack the MSIX (Store route A, self-signed)
         id: pack-the-msix-store-route-a-self-signed
-        continue-on-error: true
         shell: pwsh
-        run: ./scripts/make-msix.ps1 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-x64.msix"
+        run: |
+          Push-Location shell; cargo build --release --locked; $code=$LASTEXITCODE; Pop-Location; if ($code) { exit $code }
+          ./scripts/make-msix.ps1 -Arch x64 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-x64.msix"
 
       - name: Checksums for this leg
         id: checksums-for-this-leg
         shell: pwsh
         run: |
-          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update.json*' }
+          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update*.json*' }
           $lines = $files | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           }
@@ -394,6 +408,7 @@ jobs:
             dist/MICS-*-windows-x64.msix
             dist/SHA256SUMS-windows-x64.txt
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
       - name: Keep the QA report with the binaries it describes
@@ -402,11 +417,13 @@ jobs:
         with:
           name: MICS-${{ needs.version.outputs.version }}-qa-report
           path: qa/report.md
+          overwrite: true
           retention-days: 30
 
       - name: Job summary - exact failed step (package-x64)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -462,6 +479,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   engine-arm64:
@@ -478,6 +496,8 @@ jobs:
       - name: Setup Rust
         id: setup-rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.99.1
 
       - name: Cache cargo registry and build output
         id: cache-cargo-registry-and-build-output
@@ -487,7 +507,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             engine/target
-          key: cargo-arm64-native-${{ hashFiles('engine/Cargo.lock') }}
+          key: cargo-arm64-native-1.99.1-${{ hashFiles('engine/Cargo.lock') }}
           restore-keys: cargo-arm64-native-
 
       # The claim this closes: "compiled for aarch64" was all that could be said
@@ -500,7 +520,7 @@ jobs:
           YRX_REGENERATE_MODULES_RS: "false"
         run: |
           cd engine
-          cargo test --release
+          cargo test --release --locked
 
       # `cargo test` builds a test harness in `target/release/deps`, not the bin the
       # verifier looks for: measured 2026-11-05, "no mics_app.exe or mics-engine.exe
@@ -513,7 +533,7 @@ jobs:
           YRX_REGENERATE_MODULES_RS: "false"
         run: |
           cd engine
-          cargo build --release
+          cargo build --release --locked
 
       - name: The result has to be a hardened ARM64 PE
         id: the-result-has-to-be-a-hardened-arm64-pe
@@ -530,6 +550,7 @@ jobs:
       - name: Job summary - exact failed step (engine-arm64)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -574,6 +595,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   package-arm64:
@@ -728,6 +750,17 @@ jobs:
           # before packaging when it is missing.
           targets: aarch64-pc-windows-msvc
 
+      - name: Cache cargo registry and build output
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+            shell/target
+          key: cargo-release-arm64-1.99.1-${{ hashFiles('engine/Cargo.lock', 'shell/Cargo.lock') }}
+          restore-keys: cargo-release-arm64-1.99.1-
+
       - name: Install NSIS
         id: install-nsis
         shell: pwsh
@@ -745,7 +778,7 @@ jobs:
       - name: Build, sign, hash and zip
         id: build-sign-hash-and-zip
         shell: pwsh
-        timeout-minutes: 30
+        timeout-minutes: 50
         env:
           YRX_REGENERATE_MODULES_RS: "false"
           # Same two secrets as the x64 leg; the ARM64 leg is informational for now
@@ -755,9 +788,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           New-Item -ItemType Directory -Force -Path build | Out-Null
+          flutter pub get
+          ./scripts/signing-probe.ps1
           $want = '3.47.8'
           $have = ((flutter --version) | Select-Object -First 1) -replace '^Flutter\s+', '' -replace '\s.*$', ''
           "Flutter $have (wanted $want), FLUTTER_ROOT=$env:FLUTTER_ROOT"
+          if ($have -ne $want) { exit 1 }
           $log = 'build/release-arm64-log.txt'
           & ./scripts/make-release.ps1 -Sign -Arch arm64 -Version "${{ needs.version.outputs.version }}" *>&1 |
             Tee-Object -FilePath $log
@@ -807,7 +843,10 @@ jobs:
       - name: Wrap the package in an installer
         id: wrap-the-package-in-an-installer
         shell: pwsh
-        run: ./scripts/make-installer.ps1 -Arch arm64 -Version ${{ needs.version.outputs.version }}
+        env:
+          MICS_PFX_B64: ${{ secrets.MICS_PFX }}
+          MICS_PFX_PASSWORD: ${{ secrets.MICS_PFX_PASSWORD }}
+        run: ./scripts/make-installer.ps1 -Arch arm64 -Version ${{ needs.version.outputs.version }} -Sign
 
       # MSIX is route A in the header: the package the Microsoft Store
       # re-signs after certification. Self-signed here, so it proves the
@@ -817,15 +856,16 @@ jobs:
       # portable zip and installer that already verified above.
       - name: Pack the MSIX (Store route A, self-signed)
         id: pack-the-msix-store-route-a-self-signed
-        continue-on-error: true
         shell: pwsh
-        run: ./scripts/make-msix.ps1 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-arm64.msix"
+        run: |
+          Push-Location shell; cargo build --release --locked; $code=$LASTEXITCODE; Pop-Location; if ($code) { exit $code }
+          ./scripts/make-msix.ps1 -Arch arm64 -Source dist/MICS-portable -Version "${{ needs.version.outputs.version }}.0" -SelfSigned -Out "dist/MICS-${{ needs.version.outputs.version }}-windows-arm64.msix"
 
       - name: Checksums for this leg
         id: checksums-for-this-leg
         shell: pwsh
         run: |
-          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update.json*' }
+          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-*' -or $_.Name -like 'update*.json*' }
           $lines = $files | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           }
@@ -841,13 +881,17 @@ jobs:
             dist/MICS-portable-*.zip
             dist/MICS-setup-*.exe
             dist/MICS-*-windows-arm64.msix
+            dist/update-arm64.json
+            dist/update-arm64.json.sig
             dist/SHA256SUMS-windows-arm64.txt
-          if-no-files-found: warn
+          if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
       - name: Job summary - exact failed step (package-arm64)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -900,6 +944,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   windows-legacy:
@@ -961,11 +1006,13 @@ jobs:
         timeout-minutes: 50
         env:
           YRX_REGENERATE_MODULES_RS: "false"
+          MICS_PFX_B64: ${{ secrets.MICS_PFX }}
+          MICS_PFX_PASSWORD: ${{ secrets.MICS_PFX_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Continue'
           New-Item -ItemType Directory -Force -Path build | Out-Null
           $log = 'build/release-legacy-${{ matrix.arch }}-log.txt'
-          & ./scripts/make-legacy.ps1 -Arch ${{ matrix.arch }} -Version "${{ needs.version.outputs.version }}" *>&1 |
+          & ./scripts/make-legacy.ps1 -Arch ${{ matrix.arch }} -Version "${{ needs.version.outputs.version }}" -Sign -RequireInstaller *>&1 |
             Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           if ($code -ne 0) { ./scripts/annotate-failure.ps1 -Path $log; exit $code }
@@ -995,7 +1042,7 @@ jobs:
               throw "$exe declares subsystem $($pe.SubsystemVersion); Windows 7 loads at most 6.1"
             }
           }
-          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-legacy-*' }
+          $files = Get-ChildItem dist -File | Where-Object { $_.Name -like 'MICS-legacy-*' -or $_.Name -like 'update-legacy-*' }
           if (-not $files) { throw 'no MICS-legacy-* files in dist/ to checksum' }
           $lines = $files | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
@@ -1011,13 +1058,17 @@ jobs:
           path: |
             dist/MICS-legacy-*.zip
             dist/MICS-legacy-*.exe
+            dist/update-legacy-${{ matrix.arch }}.json
+            dist/update-legacy-${{ matrix.arch }}.json.sig
             dist/SHA256SUMS-legacy-${{ matrix.arch }}.txt
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
       - name: Job summary - exact failed step (windows-legacy)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -1064,6 +1115,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   macos:
@@ -1079,6 +1131,10 @@ jobs:
     # red leg is the honest signal (publish still only hard-gates on
     # package-x64, so a red macOS leg never blocks a Windows draft).
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      YRX_REGENERATE_MODULES_RS: "false"
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
     strategy:
       fail-fast: false
       matrix:
@@ -1089,28 +1145,13 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.sha }}
 
-      - name: Setup Flutter (Linux x64)
+      - name: Setup Flutter
         id: setup-flutter
-        if: matrix.arch == 'x64'
         uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           channel: stable
-          flutter-version: 3.47.8   # same pin as the Windows legs
+          flutter-version: 3.47.8
           cache: true
-
-      # Flutter publishes no Linux ARM64 SDK archive, so flutter-action cannot
-      # resolve stable on this runner. Clone the same pinned release tag and
-      # let its bootstrap fetch the native ARM64 Dart/engine artifacts.
-      - name: Setup Flutter from pinned tag (Linux ARM64)
-        id: setup-flutter-arm64
-        if: matrix.arch == 'arm64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          git clone --depth 1 --branch "3.47.8" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/flutter/bin/flutter" --version
-          "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
 
       - name: Setup Rust
         id: setup-rust
@@ -1152,14 +1193,14 @@ jobs:
         run: |
           set -euo pipefail
           cd engine
-          cargo test --release
+          cargo test --release --locked
           if [ "$ARCH" = "universal" ]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
-            cargo build --release --target aarch64-apple-darwin
-            cargo build --release --target x86_64-apple-darwin
+            cargo build --release --locked --target aarch64-apple-darwin
+            cargo build --release --locked --target x86_64-apple-darwin
           else
             rustup target add "$ENGINE_TARGET"
-            cargo build --release --target "$ENGINE_TARGET"
+            cargo build --release --locked --target "$ENGINE_TARGET"
           fi
 
       # scripts/package-macos.sh owns DMG/PKG production: it bundles
@@ -1254,11 +1295,13 @@ jobs:
             dist/MICS-*-macos-${{ matrix.arch }}.pkg
             dist/SHA256SUMS-macos-${{ matrix.arch }}.txt
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
       - name: Job summary - exact failed step (macos)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -1306,6 +1349,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   linux:
@@ -1317,6 +1361,9 @@ jobs:
     # continue-on-error: engine build + tests are real gates for the
     # leg, and publish only hard-gates on package-x64.
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      YRX_REGENERATE_MODULES_RS: "false"
     strategy:
       fail-fast: false
       matrix:
@@ -1404,8 +1451,8 @@ jobs:
         run: |
           set -euo pipefail
           cd engine
-          cargo test --release
-          cargo build --release
+          cargo test --release --locked
+          cargo build --release --locked
 
       # appimagetool and its runtime are pinned to versioned releases and
       # hash-checked before anything executes them - never the rolling
@@ -1488,9 +1535,9 @@ jobs:
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/com.kullworks.mics.helper.policy')"
           # Units must parse; the ExecStart binary is not installed on
           # the runner, so that one diagnostic is expected and filtered.
-          systemd-analyze verify packaging/linux/mics-helper.service \
-            packaging/linux/mics-engine.service 2>&1 \
-            | grep -v "is not executable" | grep . && exit 1 || true
+          out="$(systemd-analyze verify packaging/linux/mics-helper.service packaging/linux/mics-engine.service 2>&1 || true)"
+          leftover="$(printf '%s\n' "$out" | grep -v 'is not executable' | grep . || true)"
+          if [ -n "$leftover" ]; then echo "$leftover"; exit 1; fi
           file "$base.AppImage" | grep -qi "ELF"
 
       - name: Collect the download
@@ -1502,11 +1549,13 @@ jobs:
             dist/MICS-*-linux-${{ matrix.arch }}*
             dist/SHA256SUMS-linux-${{ matrix.arch }}.txt
           if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
       - name: Job summary - exact failed step (linux)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -1557,6 +1606,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   msix-bundle:
@@ -1565,7 +1615,7 @@ jobs:
     if: >-
       always() &&
       (inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store') &&
-      needs.package-x64.result == 'success'
+      needs.package-x64.result == 'success' && needs.package-arm64.result == 'success'
     # Informational for a measured reason: makeappx bundle requires every
     # package in the bundle to carry the same identity, publisher and
     # version, and the two legs self-sign on different runners with
@@ -1586,7 +1636,7 @@ jobs:
         id: collect-the-msix-legs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: MICS-${{ needs.version.outputs.version }}-windows-*
+          pattern: MICS-${{ needs.version.outputs.version }}-windows-{x64,arm64}
           path: download
           merge-multiple: true
 
@@ -1633,11 +1683,13 @@ jobs:
             dist/MICS-*-windows.msixbundle
             dist/SHA256SUMS-msixbundle.txt
           if-no-files-found: warn
+          overwrite: true
           retention-days: 30
 
       - name: Job summary - exact failed step (msix-bundle)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -1680,11 +1732,12 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   publish:
     name: Publish GitHub Release
-    needs: [version, package-x64, package-arm64, windows-legacy, macos, linux, msix-bundle]
+    needs: [version, package-x64, package-arm64, engine-arm64, windows-legacy, macos, linux, msix-bundle]
     # Publish only when every selected build leg succeeded. Skipped legs are
     # the unselected platforms; failure/cancelled in any leg blocks release.
     if: >-
@@ -1705,6 +1758,7 @@ jobs:
         id: collect-what-the-runners-produced
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          pattern: MICS-${{ needs.version.outputs.version }}-*
           path: download
           merge-multiple: true
 
@@ -1725,7 +1779,8 @@ jobs:
           set -euo pipefail
           tag="${{ needs.version.outputs.tag }}"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "$tag already exists; the release points at it"
+            git fetch origin "refs/tags/$tag:refs/tags/$tag"
+            test "$(git rev-list -n1 "$tag")" = "${{ needs.version.outputs.sha }}" || { echo "::error::$tag points elsewhere"; exit 1; }
           else
             git tag "$tag" "${{ needs.version.outputs.sha }}"
             git push origin "refs/tags/$tag"
@@ -1800,15 +1855,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          gh release create "${{ needs.version.outputs.tag }}" \
-            --title "MICS ${{ needs.version.outputs.version }}" \
-            --notes-file notes.md \
-            download/*
+          if gh release view "${{ needs.version.outputs.tag }}" >/dev/null 2>&1; then
+            gh release upload "${{ needs.version.outputs.tag }}" download/* --clobber
+            gh release edit "${{ needs.version.outputs.tag }}" --title "MICS ${{ needs.version.outputs.version }}" --notes-file notes.md
+          else
+            gh release create "${{ needs.version.outputs.tag }}" --verify-tag --title "MICS ${{ needs.version.outputs.version }}" --notes-file notes.md download/*
+          fi
           echo "::notice::published ${{ needs.version.outputs.tag }} with all selected system assets"
 
       - name: Job summary - exact failed step (publish)
         id: job-summary-exact-failed-step
         if: always()
+        continue-on-error: true
         shell: pwsh
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -1853,6 +1911,7 @@ jobs:
             **/*-log.txt
             dist/SHA256SUMS*.txt
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 30
 
   run-summary:

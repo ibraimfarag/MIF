@@ -29,7 +29,7 @@ if (-not $Makensis) {
   $candidates = @()
   $onPath = Get-Command makensis.exe -ErrorAction SilentlyContinue
   if ($onPath) { $candidates += $onPath.Source }
-  $candidates += (Get-ChildItem "$env:LOCALAPPDATA\mics-tools" -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+  $candidates += (Get-ChildItem "$env:LOCALAPPDATA\mics-tools", "$env:ProgramFiles\NSIS", "${env:ProgramFiles(x86)}\NSIS" -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
   $candidates = @($candidates | Where-Object { $_ -and (Test-Path $_) })
   if ($candidates.Count -eq 0) { Write-Output "RESULT: FAIL - makensis.exe not found"; exit 1 }
   $Makensis = $candidates[0]

@@ -48,7 +48,7 @@ if (-not $SkipEngineBuild) {
     $env:YRX_REGENERATE_MODULES_RS = 'false'
     $env:MICS_BUILD_FLAVOR = 'legacy'
     try {
-        cargo +nightly-2026-12-15 build --release --manifest-path "$root\engine\Cargo.toml" -Z build-std=std,panic_abort --target $target
+        cargo +nightly-2026-12-15 build --release --locked --manifest-path "$root\engine\Cargo.toml" -Z build-std=std,panic_abort --target $target
         if ($LASTEXITCODE) { throw 'engine build failed' }
     } finally {
         Remove-Item Env:MICS_BUILD_FLAVOR -ErrorAction SilentlyContinue
@@ -93,7 +93,7 @@ Compress-Archive "$stage\*" $zip
 
 $setup = "$root\dist\MICS-legacy-$Version-windows7-$Arch-setup.exe"
 if (Test-Path $setup) { Remove-Item $setup -Force }
-$nsis = Get-ChildItem "$env:LOCALAPPDATA\mics-tools" -Recurse -Filter makensis.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+$nsis = Get-ChildItem "$env:LOCALAPPDATA\mics-tools", "$env:ProgramFiles\NSIS", "${env:ProgramFiles(x86)}\NSIS" -Recurse -Filter makensis.exe -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $nsis) { $nsis = Get-Command makensis -ErrorAction SilentlyContinue }
 if ($nsis) {
     $exe = if ($nsis.Path) { $nsis.Path } else { $nsis.FullName }

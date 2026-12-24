@@ -176,7 +176,7 @@ function Test-Arm64Prerequisites {
   $toolsets = if ($vs) { @(Get-ChildItem (Join-Path $vs "VC\Tools\MSVC") -Directory -ErrorAction SilentlyContinue) } else { @() }
   $toolset = $toolsets | Select-Object -Last 1
 
-  $arm64Cl = if ($toolset) { Join-Path $toolset.FullName "bin\Hostx64\arm64\cl.exe" } else { "" }
+  $arm64Cl = if ($toolset) { Join-Path $toolset.FullName "bin\Hostarm64\arm64\cl.exe" } else { "" }
   $rows.Add([pscustomobject]@{
     Name = "MSVC ARM64 build tools"
     Ok = [bool]($arm64Cl -and (Test-Path $arm64Cl))
@@ -206,7 +206,7 @@ function Test-Arm64Prerequisites {
     }
   }
   if (-not $clang -and $vs) {
-    foreach ($p in @("VC\Tools\Llvm\x64\bin\clang.exe", "VC\Tools\Llvm\bin\clang.exe")) {
+    foreach ($p in @("VC\Tools\Llvm\ARM64\bin\clang.exe", "VC\Tools\Llvm\x64\bin\clang.exe", "VC\Tools\Llvm\bin\clang.exe")) {
       $candidate = Join-Path $vs $p
       if (Test-Path $candidate) { $clang = $candidate; break }
     }
@@ -517,7 +517,7 @@ if (-not $SkipBuild) {
     # config, so it stays the one place the flags are written down).
     . (Join-Path $PSScriptRoot "engine-rustflags.ps1")
     $env:CARGO_ENCODED_RUSTFLAGS = Get-EngineRustFlags -Repo $root -Target $triple
-    if ($Arch -eq "arm64") { & cargo build --release --target $triple } else { & cargo build --release }
+    if ($Arch -eq "arm64") { & cargo build --release --locked --target $triple } else { & cargo build --release --locked }
     $cargoExit = $LASTEXITCODE
   } finally {
     Pop-Location
@@ -577,6 +577,8 @@ try { Copy-Item $EnginePath (Join-Path $buildDir "mics-engine.exe") -Force -Erro
 # are the committed copies, which --check above just proved describe this tree.
 Copy-Item (Join-Path $root "sbom.cdx.json") $staging -Force
 Copy-Item (Join-Path $root "THIRD-PARTY-NOTICES") $staging -Force
+. (Join-Path $PSScriptRoot "stage-vc-runtime.ps1")
+[void](Copy-MicsVcRuntime -Arch $Arch -Destination $staging)
 Write-Host ("engine   : {0}" -f $EnginePath)
 
 $missing = @()
@@ -648,7 +650,7 @@ if ($signedRequest) {
   $ErrorActionPreference = "Continue"
   try {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "sign.ps1") `
-      @signArgs -BuildDir $staging -Except "mics-engine.exe"
+      @signArgs -BuildDir $staging -Except @("mics-engine.exe", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
     $signExit = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $stopPreference
@@ -968,5 +970,5 @@ Write-Output "             powershell -ExecutionPolicy Bypass -File scripts\veri
 Write-Output "             powershell -ExecutionPolicy Bypass -File scripts\verify-tamper.ps1"
 # The throwaway signing key does not outlive the build it signed: scripts/codesign-cert.ps1
 # keeps it as a PFX in this job's TEMP, and nothing after this point needs it.
-Remove-Item -LiteralPath (Join-Path $env:TEMP "mics-signing") -Recurse -Force -ErrorAction SilentlyContinue
+# Keep job-local signing identity for installer/launcher/MSIX steps in same job.
 Write-Output "RESULT: PASS"
