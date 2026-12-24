@@ -1669,7 +1669,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.version.outputs.sha }}
-          ref: ${{ needs.version.outputs.sha }}
 
       - name: Collect what the runners produced
         id: collect-what-the-runners-produced
