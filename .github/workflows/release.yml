@@ -177,7 +177,7 @@ jobs:
         run: |
           set -euo pipefail
           crate=$(grep -m1 '^version' engine/Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
-          app=$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml | head -1)
+          app=$(sed -nE '/^version:/{s/^version:[[:space:]]*([^+[:space:]]+).*/\1/p;q}' pubspec.yaml)
           echo "engine/Cargo.toml=$crate  pubspec.yaml=$app  resolved=${{ steps.resolve.outputs.version }}"
           if [ "$crate" != "${{ steps.resolve.outputs.version }}" ]; then
             echo "::error::the resolved version is ${{ steps.resolve.outputs.version }} but engine/Cargo.toml says $crate"
@@ -208,6 +208,11 @@ jobs:
             exit 0
           fi
           fail() { echo "::error::artifact reuse refused: $1"; exit 1; }
+          # Exact-line membership with no pipe and no grep -q: grep exits
+          # on the first match and closes the here-string pipe, so bash
+          # dies with SIGPIPE (exit 141) under pipefail although the line
+          # is present (failed-only validation, reuse run 51647894856).
+          has_line() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0;; *) return 1;; esac; }
           [ "$PLATFORMS" = "failed-only" ] || fail "reuse_run_id requires platforms=failed-only"
           [ -n "$REUSE_RUN_ID" ] || fail "platforms=failed-only requires reuse_run_id"
           [ "$VERSION_BUMP" = "none" ] || fail "reuse requires version_bump=none so the version stays $VERSION"
@@ -223,7 +228,7 @@ jobs:
           for job in "macOS (arm64)" "macOS (x64)" "macOS (universal)" \
                      "Legacy Windows 7/8/8.1/10/11 (x86, informational)" \
                      "Legacy Windows 7/8/8.1/10/11 (x64, informational)"; do
-            grep -qxF "$(printf '%s\tsuccess' "$job")" <<<"$jobs" \
+            has_line "$jobs" "$(printf '%s\tsuccess' "$job")" \
               || fail "reused leg '$job' did not succeed in run $REUSE_RUN_ID"
           done
           while IFS=$'\t' read -r job conclusion; do
@@ -239,8 +244,8 @@ jobs:
           # per-arch reuse, so publish never mixes a reused arch with a
           # rebuilt one from a different commit.
           reuse_linux=false
-          if grep -qxF "$(printf 'Linux (x64)\tsuccess')" <<<"$jobs" \
-             && grep -qxF "$(printf 'Linux (arm64)\tsuccess')" <<<"$jobs"; then
+          if has_line "$jobs" "$(printf 'Linux (x64)\tsuccess')" \
+             && has_line "$jobs" "$(printf 'Linux (arm64)\tsuccess')"; then
             reuse_linux=true
           fi
           echo "both Linux legs succeeded in run $REUSE_RUN_ID: $reuse_linux"
@@ -253,16 +258,21 @@ jobs:
             reused_artifacts+=("MICS-$VERSION-linux-x64" "MICS-$VERSION-linux-arm64")
           fi
           for name in "${reused_artifacts[@]}"; do
-            grep -qxF "$(printf '%s\tfalse' "$name")" <<<"$artifacts" \
+            has_line "$artifacts" "$(printf '%s\tfalse' "$name")" \
               || fail "artifact $name is missing or expired in run $REUSE_RUN_ID (version mismatch or retention passed)"
           done
           # The reused legs checked out the version job's sha: the bump
           # commit when that run bumped, else its head sha.
-          reuse_sha=$(git log --all --format='%H%x09%P%x09%s' \
-            | awk -F'\t' -v p="$head_sha" -v m="chore(release): bump version to $VERSION" \
-                '$2 == p && $3 == m { print $1; exit }')
+          reuse_sha=""
+          while IFS=$'\t' read -r sha parents subject; do
+            if [ "$parents" = "$head_sha" ] && [ "$subject" = "chore(release): bump version to $VERSION" ]; then
+              reuse_sha="$sha"; break
+            fi
+          done <<<"$(git log --all --format='%H%x09%P%x09%s')"
           if [ -z "$reuse_sha" ]; then
-            at_head=$(git show "$head_sha:pubspec.yaml" | sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' | head -1)
+            pubspec_at_head=$(git show "$head_sha:pubspec.yaml")
+            at_head=""
+            if [[ $pubspec_at_head =~ (^|$'\n')version:[[:space:]]*([^+[:space:]]+) ]]; then at_head="${BASH_REMATCH[2]}"; fi
             [ "$at_head" = "$VERSION" ] || fail "cannot find the commit run $REUSE_RUN_ID built $VERSION from"
             reuse_sha="$head_sha"
           fi
@@ -1435,7 +1445,8 @@ jobs:
           trap - EXIT
           expand="$(mktemp -d)"
           pkgutil --expand-full "dist/MICS-$VERSION-macos-$ARCH.pkg" "$expand/pkg"
-          payload="$(find "$expand/pkg" -name Payload -type d | head -n1)"
+          payloads="$(find "$expand/pkg" -name Payload -type d)"
+          payload="${payloads%%$'\n'*}"
           check_app "$payload/Applications/MICS.app"
           test -f "$payload/Library/LaunchAgents/com.kullworks.mics.engine.plist"
           test -f "$payload/Library/Application Support/MICS/uninstall-macos.sh"
@@ -1685,24 +1696,27 @@ jobs:
             test -s "$f"
           done
           (cd dist && sha256sum -c "SHA256SUMS-linux-$ARCH.txt")
-          # Capture each listing first, then grep the variable. Piping
-          # straight into grep -q lets grep exit on the first match and
-          # close the pipe, so dpkg-deb/tar die with a stdout write
-          # error (exit 2) under pipefail although the artifact is fine
-          # (Release #25, both Linux arches). A failing producer still
-          # fails the step: the assignment inherits its exit code.
+          # Capture each listing first, then test the variable in bash.
+          # Piping into grep -q, or grep -q on a here-string, lets grep
+          # exit on the first match and close the pipe, so the producer
+          # or bash dies with SIGPIPE under pipefail although the
+          # artifact is fine (Release #25 Linux; failed-only reuse
+          # validation exit 141). A failing producer still fails the
+          # step: the assignment inherits its exit code.
+          has_line() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0;; *) return 1;; esac; }
+          contains() { case "$1" in *"$2"*) return 0;; *) return 1;; esac; }
           deb_info="$(dpkg-deb --info "$base.deb")"
-          grep -q "^ Package: mics$" <<<"$deb_info"
+          has_line "$deb_info" " Package: mics"
           deb_contents="$(dpkg-deb --contents "$base.deb")"
-          grep -q "usr/lib/systemd/system/mics-helper.service" <<<"$deb_contents"
-          grep -q "usr/lib/mics/mics-engine" <<<"$deb_contents"
+          contains "$deb_contents" "usr/lib/systemd/system/mics-helper.service"
+          contains "$deb_contents" "usr/lib/mics/mics-engine"
           rpm_info="$(rpm -qip "$base.rpm")"
-          grep -q "^Name *: mics$" <<<"$rpm_info"
+          [[ $rpm_info =~ (^|$'\n')Name[[:space:]]*:[[:space:]]mics($|$'\n') ]]
           rpm_contents="$(rpm -qlp "$base.rpm")"
-          grep -qx "/usr/lib/systemd/system/mics-helper.service" <<<"$rpm_contents"
+          has_line "$rpm_contents" "/usr/lib/systemd/system/mics-helper.service"
           tar_contents="$(tar -tzf "$base-portable.tar.gz")"
-          grep -qx "MICS/mics-engine" <<<"$tar_contents"
-          grep -qx "MICS/README-linux.txt" <<<"$tar_contents"
+          has_line "$tar_contents" "MICS/mics-engine"
+          has_line "$tar_contents" "MICS/README-linux.txt"
           desktop-file-validate packaging/linux/mics.desktop
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/com.kullworks.mics.helper.policy')"
           # Units must parse; the ExecStart binary is not installed on
@@ -1711,7 +1725,7 @@ jobs:
           leftover="$(printf '%s\n' "$out" | grep -v 'is not executable' | grep . || true)"
           if [ -n "$leftover" ]; then echo "$leftover"; exit 1; fi
           appimage_type="$(file "$base.AppImage")"
-          grep -qi "ELF" <<<"$appimage_type"
+          contains "$appimage_type" "ELF"
 
       - name: Collect the download
         id: collect-the-download
