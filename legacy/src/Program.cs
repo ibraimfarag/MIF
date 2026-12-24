@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("KullWorks")]
 [assembly: AssemblyProduct("MICS")]
 [assembly: AssemblyCopyright("© 2026 KullWorks")]
-[assembly: AssemblyVersion("0.4.0.0")]
-[assembly: AssemblyFileVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyFileVersion("0.5.0.0")]
 
 namespace MicsLegacy
 {

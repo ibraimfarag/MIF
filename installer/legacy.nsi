@@ -30,7 +30,7 @@ SetCompressor /SOLID lzma
   !define ARCH "x86"
 !endif
 !ifndef VERSION
-  !define VERSION "0.4.0"
+  !define VERSION "0.5.0"
 !endif
 !ifndef STAGE
   !error "STAGE must point at the assembled legacy package (pass /DSTAGE=...)"

@@ -9,7 +9,7 @@ Unicode True
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.4.0"
+  !define VERSION "0.5.0"
 !endif
 !ifndef ARCH
   !define ARCH "x64"
