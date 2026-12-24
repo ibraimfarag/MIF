@@ -13,16 +13,21 @@ name: "Release"
 # Windows package legs and/or the Linux legs while every macOS and Legacy
 # leg succeeded, fix the failure, then run this workflow again with
 # version_bump=none, platforms=failed-only and reuse_run_id=<failed run id>.
-# Only package-x64, package-arm64, linux (both arches) and msix-bundle run
-# again; publish downloads the macOS + Legacy artifacts from the earlier
-# run (actions/download-artifact run-id, same repository) and merges them
-# with this run's artifacts. The version job refuses the reuse unless the
-# earlier run is this workflow, its macOS/Legacy jobs all succeeded, the
-# five reused artifacts exist unexpired for this exact version, and the
-# diff since the commit those artifacts were built from touches no shared,
-# macOS or Legacy code. Publish then validates the complete asset set and
-# every per-leg SHA256SUMS file before tagging. Any other failure shape
-# is refused: fix it and run platforms=all instead.
+# package-x64, package-arm64 and msix-bundle always run again. Linux runs
+# again only when either Linux leg failed or was cancelled in the earlier
+# run; when both Linux legs succeeded, their artifacts are reused too and
+# only the Windows legs rebuild. Publish downloads the macOS + Legacy
+# artifacts from the earlier run (plus the Linux artifacts when they are
+# reused) via actions/download-artifact run-id, same repository, and
+# merges them with this run's artifacts. The version job refuses the
+# reuse unless the earlier run is this workflow, its macOS/Legacy jobs
+# all succeeded, the five reused artifacts (seven when Linux is reused)
+# exist unexpired for this exact version, and the diff since the commit
+# those artifacts were built from touches no shared, macOS or Legacy
+# code, and no Linux code when Linux is reused. Publish then validates
+# the complete asset set and every per-leg SHA256SUMS file before
+# tagging. Any other failure shape is refused: fix it and run
+# platforms=all instead.
 #
 # The matrix, one artifact bundle per leg, every file named for its platform:
 #   package-x64     Windows 10/11 x64      portable zip + NSIS setup + launcher
@@ -111,7 +116,7 @@ on:
         default: all
         options: [all, windows, windows-x64, windows-arm64, legacy, legacy-x86, legacy-x64, macos, macos-arm64, macos-x64, macos-universal, linux, linux-x64, linux-arm64, windows+legacy, macos+linux, store, failed-only]
       reuse_run_id:
-        description: "Recovery only: earlier Release run id whose macOS + Legacy artifacts are reused (requires version_bump=none and platforms=failed-only)"
+        description: "Recovery only: earlier Release run id whose macOS + Legacy artifacts are reused, plus Linux when both Linux legs succeeded (requires version_bump=none and platforms=failed-only)"
         required: false
         type: string
         default: ""
@@ -135,6 +140,7 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       sha: ${{ steps.resolve.outputs.sha }}
       reuse_sha: ${{ steps.validate-reuse.outputs.reuse_sha }}
+      reuse_linux: ${{ steps.validate-reuse.outputs.reuse_linux }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
@@ -196,6 +202,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "reuse_sha=" >> "$GITHUB_OUTPUT"
+          echo "reuse_linux=false" >> "$GITHUB_OUTPUT"
           if [ -z "$REUSE_RUN_ID" ] && [ "$PLATFORMS" != "failed-only" ]; then
             echo "no artifact reuse requested"
             exit 0
@@ -223,14 +230,29 @@ jobs:
             [ "$conclusion" != "failure" ] && [ "$conclusion" != "cancelled" ] && continue
             case "$job" in
               "Package (Windows 10/11 x64)"|"Package (Windows 11 arm64, informational)"|"Linux (x64)"|"Linux (arm64)") ;;
-              *) fail "run $REUSE_RUN_ID also failed in '$job'; failed-only only rebuilds the Windows package and Linux legs, run platforms=all";;
+              *) fail "run $REUSE_RUN_ID also failed in '$job'; failed-only only rebuilds the Windows package legs and, when a Linux leg failed or was cancelled, the Linux legs, run platforms=all";;
             esac
           done <<<"$jobs"
+          # Linux is reused only when BOTH arches succeeded in the earlier
+          # run. One failed/cancelled/skipped Linux leg means both arches
+          # rebuild here, exactly as before this extension; there is no
+          # per-arch reuse, so publish never mixes a reused arch with a
+          # rebuilt one from a different commit.
+          reuse_linux=false
+          if grep -qxF "$(printf 'Linux (x64)\tsuccess')" <<<"$jobs" \
+             && grep -qxF "$(printf 'Linux (arm64)\tsuccess')" <<<"$jobs"; then
+            reuse_linux=true
+          fi
+          echo "both Linux legs succeeded in run $REUSE_RUN_ID: $reuse_linux"
           artifacts=$(gh api --paginate "repos/$REPO/actions/runs/$REUSE_RUN_ID/artifacts" --jq '.artifacts[] | [.name, .expired] | @tsv')
           echo "$artifacts"
-          for name in "MICS-$VERSION-macos-arm64" "MICS-$VERSION-macos-x64" \
-                      "MICS-$VERSION-macos-universal" \
-                      "MICS-$VERSION-windows-legacy-x86" "MICS-$VERSION-windows-legacy-x64"; do
+          reused_artifacts=("MICS-$VERSION-macos-arm64" "MICS-$VERSION-macos-x64"
+                            "MICS-$VERSION-macos-universal"
+                            "MICS-$VERSION-windows-legacy-x86" "MICS-$VERSION-windows-legacy-x64")
+          if [ "$reuse_linux" = "true" ]; then
+            reused_artifacts+=("MICS-$VERSION-linux-x64" "MICS-$VERSION-linux-arm64")
+          fi
+          for name in "${reused_artifacts[@]}"; do
             grep -qxF "$(printf '%s\tfalse' "$name")" <<<"$artifacts" \
               || fail "artifact $name is missing or expired in run $REUSE_RUN_ID (version mismatch or retention passed)"
           done
@@ -252,7 +274,13 @@ jobs:
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             case "$path" in
-              packaging/linux/*) ;;
+              packaging/linux/*|linux/*|scripts/package-linux.sh|LICENSE)
+                # Linux-feeding paths: allowed while Linux rebuilds (the
+                # fix may live there), stale the moment Linux is reused.
+                if [ "$reuse_linux" = "true" ]; then
+                  fail "$path changed since $reuse_sha; it feeds the reused Linux artifacts, so they are stale. Run platforms=all"
+                fi
+                ;;
               engine/*|lib/*|assets/*|macos/*|legacy/*|packaging/*| \
               pubspec.yaml|pubspec.lock|installer/legacy.nsi| \
               scripts/package-macos.sh|scripts/make-legacy.ps1|scripts/ci-macos-installer-e2e.sh)
@@ -260,7 +288,12 @@ jobs:
             esac
           done <<<"$changed"
           echo "reuse_sha=$reuse_sha" >> "$GITHUB_OUTPUT"
-          echo "reusing macOS + Legacy artifacts of run $REUSE_RUN_ID, built from $reuse_sha, for version $VERSION"
+          echo "reuse_linux=$reuse_linux" >> "$GITHUB_OUTPUT"
+          if [ "$reuse_linux" = "true" ]; then
+            echo "reusing macOS + Legacy + Linux artifacts of run $REUSE_RUN_ID, built from $reuse_sha, for version $VERSION; only the Windows legs rebuild"
+          else
+            echo "reusing macOS + Legacy artifacts of run $REUSE_RUN_ID, built from $reuse_sha, for version $VERSION; Linux rebuilds because a Linux leg did not succeed in that run"
+          fi
 
       - name: Job summary - exact failed step (version)
         id: job-summary-exact-failed-step
@@ -1461,7 +1494,7 @@ jobs:
   linux:
     name: Linux (${{ matrix.arch }})
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'linux' || inputs.platforms == 'linux-x64' || inputs.platforms == 'linux-arm64' || inputs.platforms == 'macos+linux' || inputs.platforms == 'failed-only'
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux' || inputs.platforms == 'linux-x64' || inputs.platforms == 'linux-arm64' || inputs.platforms == 'macos+linux' || (inputs.platforms == 'failed-only' && needs.version.outputs.reuse_linux != 'true')
     # ubuntu-24.04-arm is the standard native arm64 image, so nothing
     # here is cross-compiled or emulated. Like macOS, this leg is NOT
     # continue-on-error: engine build + tests are real gates for the
@@ -1893,6 +1926,22 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ inputs.reuse_run_id }}
 
+      # Only when the version job proved both Linux legs succeeded in the
+      # reused run (reuse_linux). Then the linux job above was skipped, so
+      # these are the only Linux artifacts publish sees; when Linux
+      # rebuilt instead, its artifacts already arrived with this run's.
+      - name: Collect the reused Linux artifacts
+        id: collect-the-reused-linux-artifacts
+        if: inputs.reuse_run_id != '' && needs.version.outputs.reuse_linux == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: MICS-${{ needs.version.outputs.version }}-{linux-x64,linux-arm64}
+          path: download
+          merge-multiple: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.reuse_run_id }}
+
       - name: Validate the complete asset set
         id: validate-the-complete-asset-set
         if: inputs.platforms == 'failed-only'
@@ -1977,6 +2026,7 @@ jobs:
         env:
           REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
           REUSE_SHA: ${{ needs.version.outputs.reuse_sha }}
+          REUSE_LINUX: ${{ needs.version.outputs.reuse_linux }}
           CURRENT_SHA: ${{ needs.version.outputs.sha }}
         run: |
           set -euo pipefail
@@ -2034,7 +2084,10 @@ jobs:
             per architecture and are not informational.
           NOTES
           sed -i "s/@VERSION@/${{ needs.version.outputs.version }}/g; s/@SHA@/${{ needs.version.outputs.sha }}/g" notes.md
-          if [ -n "$REUSE_RUN_ID" ]; then
+          if [ -n "$REUSE_RUN_ID" ] && [ "$REUSE_LINUX" = "true" ]; then
+            printf '\n- Recovery publish: the macOS, Legacy and Linux assets were built by Release run %s from commit `%s` and reused unchanged; the Windows assets were rebuilt in this run from commit `%s`. The version job verified that no shared, macOS, Legacy or Linux code changed between the two commits.\n' \
+              "$REUSE_RUN_ID" "$REUSE_SHA" "$CURRENT_SHA" >> notes.md
+          elif [ -n "$REUSE_RUN_ID" ]; then
             printf '\n- Recovery publish: the macOS and Legacy assets were built by Release run %s from commit `%s` and reused unchanged; the Windows and Linux assets were rebuilt in this run from commit `%s`. The version job verified that no shared, macOS or Legacy code changed between the two commits.\n' \
               "$REUSE_RUN_ID" "$REUSE_SHA" "$CURRENT_SHA" >> notes.md
           fi
@@ -2068,6 +2121,7 @@ jobs:
             'uses-actions-checkout' = 'Uses actions/checkout'
             'collect-what-the-runners-produced' = 'Collect what the runners produced'
             'collect-the-reused-artifacts' = 'Collect the reused macOS and Legacy artifacts'
+            'collect-the-reused-linux-artifacts' = 'Collect the reused Linux artifacts'
             'validate-the-complete-asset-set' = 'Validate the complete asset set'
             'hash-what-is-about-to-be-published' = 'Hash what is about to be published'
             'the-tag-this-release-belongs-to' = 'The tag this release belongs to'
