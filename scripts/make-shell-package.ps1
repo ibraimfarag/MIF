@@ -17,7 +17,7 @@
 [CmdletBinding()]
 param(
     [string]$AppDir = "build\windows\x64\runner\Release",
-    [string]$Version = "0.3.0.0",
+    [string]$Version = "0.4.0.0",
     [switch]$Install,
     [switch]$SkipBuild
 )
