@@ -12,7 +12,9 @@ MICS protects your computer from harmful files and suspicious connections, and s
 
 ## Download
 
-- The **Microsoft Store** version is currently in certification and will publish automatically if it passes.
+[![Get it from Microsoft](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9nsfb8z0jz7x?hl=en-US&gl=US)
+
+- **Windows:** [Get MICS free from the Microsoft Store](https://apps.microsoft.com/detail/9nsfb8z0jz7x?hl=en-US&gl=US)
 - Other builds will be available from [Releases](https://github.com/ibraimfarag/MIF/releases) when published.
 
 ## Real screenshots
