@@ -1,4 +1,4 @@
-name: Release
+name: "Release"
 
 # MANUAL ONLY. This workflow has no push trigger and no tag trigger: Ibrahim
 # runs it himself from Actions -> Release -> Run workflow, and nothing here
