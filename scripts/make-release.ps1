@@ -760,8 +760,9 @@ if ($signedRequest) {
   } finally {
     $ErrorActionPreference = $stopPreference
   }
-  # The PFX from MICS_PFX_B64 has done its two jobs; it does not outlive this script.
-  if ($signPfxTemp) { Remove-Item $signPfxTemp -Force -ErrorAction SilentlyContinue }
+  # The PFX from MICS_PFX_B64 still has one job left: signing the update
+  # manifest below through the same @signArgs. It is deleted at the end of
+  # this script, after that signature exists.
   if ($resignExit -ne 0) {
     Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
     Write-Output "RESULT: FAIL - signing the engine after the manifest injection failed; nothing was published"
@@ -1033,8 +1034,8 @@ if ($signedRequest -and $pinnedPrint) {
   Write-Output ("  pinned : {0} (the update path in this engine trusts this certificate and no other)" -f $pinnedPrint)
 }
 if ($signThrowaway) {
-  Write-Output "  WARN   : the identity above was minted for this build and its key is deleted before"
-  Write-Output "           this script returns, so no later release can be signed by it. A user on this"
+  Write-Output "  WARN   : the identity above was minted for this build and its key is deleted at"
+  Write-Output "           the end of this job, so no later release can be signed by it. A user on this"
   Write-Output "           build will refuse the next one's manifest - fail-closed, and an update from"
   Write-Output "           here that never arrives. Fix before publishing: mint one certificate once and"
   Write-Output "           keep it as the MICS_PFX and MICS_PFX_PASSWORD repository secrets, or put one in"
@@ -1043,7 +1044,17 @@ if ($signThrowaway) {
 Write-Output "verify with: powershell -ExecutionPolicy Bypass -File scripts\verify-release.ps1"
 Write-Output "             powershell -ExecutionPolicy Bypass -File scripts\verify-manifest.ps1"
 Write-Output "             powershell -ExecutionPolicy Bypass -File scripts\verify-tamper.ps1"
-# The throwaway signing key does not outlive the build it signed: scripts/codesign-cert.ps1
-# keeps it as a PFX in this job's TEMP, and nothing after this point needs it.
-# Keep job-local signing identity for installer/launcher/MSIX steps in same job.
+# The throwaway signing key does not outlive the job that signed with it, but
+# it must outlive THIS script: the installer, launcher and MSIX steps after
+# this one in the same job sign with the same identity from
+# %TEMP%\mics-signing. release.yml deletes that folder in an always() cleanup
+# step (scripts/cleanup-signing-key.ps1) after the last signing step, pass or
+# fail. The MICS_PFX_B64 temp copy is this script's alone, so it goes now.
+if ($signPfxTemp) {
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "cleanup-signing-key.ps1") -PfxPath $signPfxTemp -SkipFolder
+  if ($LASTEXITCODE -ne 0) {
+    Write-Output "RESULT: FAIL - the temporary PFX copy could not be deleted"
+    exit 1
+  }
+}
 Write-Output "RESULT: PASS"

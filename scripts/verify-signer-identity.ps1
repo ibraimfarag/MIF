@@ -16,7 +16,8 @@
 
   `scripts\make-release.ps1` signs with whatever identity is configured, and
   otherwise falls back to `scripts\codesign-cert.ps1`, whose key lives in
-  `%TEMP%\mics-signing` - a folder the same script deletes before it returns, and
+  `%TEMP%\mics-signing` - a folder the release job deletes in an always()
+  cleanup step after its last signing step (scripts\cleanup-signing-key.ps1), and
   which on a fresh CI runner never existed at all. So the fallback mints a promise
   the next release cannot keep, once per build: measured 2026-11-11, this user's
   stores held 12 distinct certificates with the identical subject
@@ -174,6 +175,7 @@ Note "  case 7 (wrong pin) and case 4 (another key signed it) - not re-run here.
 Write-Output ""
 Write-Output "the release lane:"
 $release = Get-Content -LiteralPath $releaseScript -Raw
+$wf = Get-Content -LiteralPath $workflow -Raw
 Check "the lane signs with a PFX it was given (-PfxPath to scripts\sign.ps1)" `
   ($release -match '"-PfxPath",\s*\$signPfxTemp' -and $release -match '"-PfxPath",\s*\(Resolve-Path') `
   "both the base64 secret and the on-disk path reach sign.ps1 as a PFX"
@@ -189,9 +191,14 @@ Check "both sign calls pass the same @signArgs (binaries and the feed)" `
 Check "the fallback is a self-signed certificate minted per build" `
   ($release -match '\$signArgs = @\("-SelfSigned"\)') `
   "-SelfSigned when no identity is configured"
-Check "the fallback's key does not outlive the build it signed" `
-  ($release -match 'Remove-Item -LiteralPath \(Join-Path \$env:TEMP "mics-signing"\)') `
-  "Remove-Item %TEMP%\mics-signing before RESULT: PASS"
+$cleanup = Get-Content -LiteralPath (Join-Path $PSScriptRoot "cleanup-signing-key.ps1") -Raw
+Check "the fallback's key does not outlive the job that signed with it" `
+  (($cleanup -match 'Join-Path \$env:TEMP "mics-signing"') -and
+   ($cleanup -match 'Remove-Item -LiteralPath \$path -Recurse -Force') -and
+   ($cleanup -match 'Test-Path -LiteralPath \$path') -and
+   (([regex]::Matches($wf, 'cleanup-signing-key\.ps1')).Count -ge 4) -and
+   (([regex]::Matches($wf, 'id: cleanup-signing-key\s+if: always\(\)')).Count -ge 4)) `
+  "cleanup-signing-key.ps1 removes %TEMP%\mics-signing with retries, verifies it is gone, and release.yml runs it always() at the end of every Windows job"
 
 # ---- 4. the names, end to end: workflow, lane, docs ------------------------
 Write-Output ""
@@ -246,7 +253,7 @@ Write-Output "informational: this machine's release identities"
 Write-Output ("  subject   : {0}" -f $subject)
 Write-Output ("  entries   : {0} in CurrentUser TrustedPublisher/TrustedPeople/My" -f $pile.Count)
 Write-Output ("  distinct  : {0} thumbprint(s), so {0} certificate(s) have signed something" -f $pileDistinct.Count)
-Write-Output "  private keys: gone with %TEMP%\mics-signing (make-release.ps1 deletes it), which is"
+Write-Output "  private keys: gone with %TEMP%\mics-signing (the job cleanup step deletes it), which is"
 Write-Output "                why a release signed by any of them can never be signed again"
 
 if (-not $Keep) { Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue }

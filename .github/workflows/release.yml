@@ -585,6 +585,7 @@ jobs:
             'pack-the-msix-store-route-a-self-signed' = 'Pack the MSIX (Store route A, self-signed)'
             'checksums-for-this-leg' = 'Checksums for this leg'
             'collect-the-download' = 'Collect the download'
+            'cleanup-signing-key' = 'Delete the throwaway signing key'
             'keep-the-qa-report-with-the-binaries-it-describe' = 'Keep the QA report with the binaries it describes'
           }
           $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
@@ -619,6 +620,12 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 30
+
+      - name: Delete the throwaway signing key
+        id: cleanup-signing-key
+        if: always()
+        shell: pwsh
+        run: ./scripts/cleanup-signing-key.ps1
 
   engine-arm64:
     name: Engine tests (Windows 11 arm64, informational)
@@ -1052,6 +1059,7 @@ jobs:
             'pack-the-msix-store-route-a-self-signed' = 'Pack the MSIX (Store route A, self-signed)'
             'checksums-for-this-leg' = 'Checksums for this leg'
             'collect-the-download' = 'Collect the download'
+            'cleanup-signing-key' = 'Delete the throwaway signing key'
           }
           $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
           $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
@@ -1085,6 +1093,12 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 30
+
+      - name: Delete the throwaway signing key
+        id: cleanup-signing-key
+        if: always()
+        shell: pwsh
+        run: ./scripts/cleanup-signing-key.ps1
 
   windows-legacy:
     name: Legacy Windows 7/8/8.1/10/11 (${{ matrix.arch }}, informational)
@@ -1223,6 +1237,7 @@ jobs:
             'say-where-the-build-stopped' = 'Say where the build stopped'
             'verify-pe-arch-win7-subsystem-write-checksums' = 'Verify PE arch + Win7 subsystem, write checksums'
             'collect-the-download' = 'Collect the download'
+            'cleanup-signing-key' = 'Delete the throwaway signing key'
           }
           $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
           $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
@@ -1256,6 +1271,12 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 30
+
+      - name: Delete the throwaway signing key
+        id: cleanup-signing-key
+        if: always()
+        shell: pwsh
+        run: ./scripts/cleanup-signing-key.ps1
 
   macos:
     name: macOS (${{ matrix.arch }})
@@ -1457,6 +1478,7 @@ jobs:
             'package-dmg-pkg-write-checksums' = 'Package DMG + PKG, write checksums'
             'verify-the-dmg-and-pkg-contents' = 'Verify the DMG and PKG contents'
             'collect-the-download' = 'Collect the download'
+            'cleanup-signing-key' = 'Delete the throwaway signing key'
           }
           $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
           $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
@@ -1726,6 +1748,7 @@ jobs:
             'package-appimage-deb-rpm-tar-gz-write-checksums' = 'Package AppImage + DEB + RPM + tar.gz, write checksums'
             'verify-the-linux-artifacts' = 'Verify the Linux artifacts'
             'collect-the-download' = 'Collect the download'
+            'cleanup-signing-key' = 'Delete the throwaway signing key'
           }
           $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
           $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
@@ -1852,6 +1875,7 @@ jobs:
             'collect-the-msix-legs' = 'Collect the MSIX legs'
             'bundle-x64-arm64-into-one-msixbundle' = 'Bundle x64 + arm64 into one .msixbundle'
             'collect-the-download' = 'Collect the download'
+            'cleanup-signing-key' = 'Delete the throwaway signing key'
           }
           $steps = $env:STEPS_JSON | ConvertFrom-Json -AsHashtable
           $failed = @($steps.GetEnumerator() | Where-Object { $_.Value.outcome -eq "failure" })
@@ -1885,6 +1909,12 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 30
+
+      - name: Delete the throwaway signing key
+        id: cleanup-signing-key
+        if: always()
+        shell: pwsh
+        run: ./scripts/cleanup-signing-key.ps1
 
   publish:
     name: Publish GitHub Release
