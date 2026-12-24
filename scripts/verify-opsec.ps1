@@ -52,6 +52,14 @@
 param(
   [string]$Path = "",
   [string]$Baseline = "",
+  # The baseline names the x64 portable's binary set. On ARM64,
+  # vcruntime140_1.dll may be absent for a correct package: the ARM64
+  # VC redist's copy is absent or x64/ARM64EC, and stage-vc-runtime.ps1
+  # removes a stale
+  # host-arch copy rather than shipping it. Its absence is therefore
+  # allowed for -Arch arm64 only; on x64 it is still a stale baseline.
+  [ValidateSet("x64", "arm64")]
+  [string]$Arch = "x64",
   [switch]$Measure
 )
 
@@ -238,6 +246,7 @@ foreach ($rel in $measured.Keys) {
 }
 foreach ($rel in $baselineFiles.Keys) {
   if (-not $measured.Contains($rel)) {
+    if ($rel -eq "vcruntime140_1.dll" -and $Arch -ne "x64") { continue }
     $failures.Add("$rel is in the baseline but not in the package: the baseline is stale")
   }
 }

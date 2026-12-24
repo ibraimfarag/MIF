@@ -13,7 +13,7 @@ name: "Release"
 # Windows package legs and/or the Linux legs while every macOS and Legacy
 # leg succeeded, fix the failure, then run this workflow again with
 # version_bump=none, platforms=failed-only and reuse_run_id=<failed run id>.
-# package-x64, package-arm64 and msix-bundle always run again. Linux runs
+# package-x64, package-arm64 and msix-bundle run again. Linux runs
 # again only when either Linux leg failed or was cancelled in the earlier
 # run; when both Linux legs succeeded, their artifacts are reused too and
 # only the Windows legs rebuild. Publish downloads the macOS + Legacy
@@ -28,6 +28,30 @@ name: "Release"
 # the complete asset set and every per-leg SHA256SUMS file before
 # tagging. Any other failure shape is refused: fix it and run
 # platforms=all instead.
+#
+# Two-stage recovery: when that failed-only run then succeeds in
+# package-x64 but fails again in package-arm64, add
+# reuse_windows_x64_run_id=<that run id> beside reuse_run_id=<the first
+# run id>. package-x64 is then skipped too, so only package-arm64,
+# msix-bundle and publish build/run (plus version and run-summary):
+# msix-bundle takes the x64 MSIX from the reused Windows x64 artifact
+# and the arm64 MSIX from this run, and publish merges that artifact
+# and its QA report with the macOS/Legacy (and Linux, when reused)
+# artifacts from the first run. The version job additionally refuses
+# unless the second run is a later completed Release run whose version
+# and package-x64 jobs succeeded, whose only failed/cancelled job is
+# package-arm64, whose Windows x64 + QA report artifacts exist
+# unexpired for this exact version, and whose built commit is a
+# descendant of the first reused commit and an ancestor of this run.
+# Since that commit only this workflow and the arm64 MSIX/VC-runtime
+# fix paths (scripts/stage-vc-runtime.ps1, scripts/make-msix.ps1,
+# scripts/make-release.ps1, scripts/verify-opsec.ps1,
+# scripts/make-msixbundle.ps1) may have changed; any other change
+# stales the reused x64 artifact and is refused. Those fix paths are
+# shared scripts, so this reuse is only sound while the fix is
+# arm64-only in effect: a change that alters x64 staging must omit
+# reuse_windows_x64_run_id, and one that alters Legacy staging must
+# run platforms=all instead of reusing the first run at all.
 #
 # The matrix, one artifact bundle per leg, every file named for its platform:
 #   package-x64     Windows 10/11 x64      portable zip + NSIS setup + launcher
@@ -120,6 +144,11 @@ on:
         required: false
         type: string
         default: ""
+      reuse_windows_x64_run_id:
+        description: "Two-stage recovery only: later failed-only Release run id whose Windows x64 + QA report artifacts are reused so only package-arm64, msix-bundle and publish run (requires version_bump=none, platforms=failed-only and reuse_run_id)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -141,6 +170,8 @@ jobs:
       sha: ${{ steps.resolve.outputs.sha }}
       reuse_sha: ${{ steps.validate-reuse.outputs.reuse_sha }}
       reuse_linux: ${{ steps.validate-reuse.outputs.reuse_linux }}
+      reuse_windows_x64: ${{ steps.validate-reuse.outputs.reuse_windows_x64 }}
+      reuse_windows_x64_sha: ${{ steps.validate-reuse.outputs.reuse_windows_x64_sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: uses-actions-checkout
@@ -193,6 +224,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          REUSE_WINDOWS_X64_RUN_ID: ${{ inputs.reuse_windows_x64_run_id }}
           PLATFORMS: ${{ inputs.platforms }}
           VERSION_BUMP: ${{ inputs.version_bump }}
           VERSION: ${{ steps.resolve.outputs.version }}
@@ -203,7 +235,9 @@ jobs:
           set -euo pipefail
           echo "reuse_sha=" >> "$GITHUB_OUTPUT"
           echo "reuse_linux=false" >> "$GITHUB_OUTPUT"
-          if [ -z "$REUSE_RUN_ID" ] && [ "$PLATFORMS" != "failed-only" ]; then
+          echo "reuse_windows_x64=false" >> "$GITHUB_OUTPUT"
+          echo "reuse_windows_x64_sha=" >> "$GITHUB_OUTPUT"
+          if [ -z "$REUSE_RUN_ID" ] && [ -z "$REUSE_WINDOWS_X64_RUN_ID" ] && [ "$PLATFORMS" != "failed-only" ]; then
             echo "no artifact reuse requested"
             exit 0
           fi
@@ -213,14 +247,20 @@ jobs:
           # dies with SIGPIPE (exit 141) under pipefail although the line
           # is present (failed-only validation, reuse run 51647894856).
           has_line() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0;; *) return 1;; esac; }
-          [ "$PLATFORMS" = "failed-only" ] || fail "reuse_run_id requires platforms=failed-only"
-          [ -n "$REUSE_RUN_ID" ] || fail "platforms=failed-only requires reuse_run_id"
+          [ "$PLATFORMS" = "failed-only" ] || fail "reuse_run_id and reuse_windows_x64_run_id require platforms=failed-only"
+          [ -n "$REUSE_RUN_ID" ] || fail "platforms=failed-only requires reuse_run_id (the run holding the macOS/Legacy artifacts)"
           [ "$VERSION_BUMP" = "none" ] || fail "reuse requires version_bump=none so the version stays $VERSION"
           case "$REUSE_RUN_ID" in *[!0-9]*) fail "reuse_run_id must be the numeric run id";; esac
           [ "$REUSE_RUN_ID" != "$THIS_RUN_ID" ] || fail "reuse_run_id is this run"
+          if [ -n "$REUSE_WINDOWS_X64_RUN_ID" ]; then
+            case "$REUSE_WINDOWS_X64_RUN_ID" in *[!0-9]*) fail "reuse_windows_x64_run_id must be the numeric run id";; esac
+            [ "$REUSE_WINDOWS_X64_RUN_ID" != "$THIS_RUN_ID" ] || fail "reuse_windows_x64_run_id is this run"
+            [ "$REUSE_WINDOWS_X64_RUN_ID" != "$REUSE_RUN_ID" ] || fail "reuse_windows_x64_run_id must be the later failed-only run, not reuse_run_id itself"
+          fi
           run_path=$(gh api "repos/$REPO/actions/runs/$REUSE_RUN_ID" --jq '.path')
           run_status=$(gh api "repos/$REPO/actions/runs/$REUSE_RUN_ID" --jq '.status')
           head_sha=$(gh api "repos/$REPO/actions/runs/$REUSE_RUN_ID" --jq '.head_sha')
+          run_created=$(gh api "repos/$REPO/actions/runs/$REUSE_RUN_ID" --jq '.created_at')
           [ "$run_path" = ".github/workflows/release.yml" ] || fail "run $REUSE_RUN_ID is $run_path, not the Release workflow"
           [ "$run_status" = "completed" ] || fail "run $REUSE_RUN_ID is $run_status, not completed"
           jobs=$(gh api --paginate "repos/$REPO/actions/runs/$REUSE_RUN_ID/jobs" --jq '.jobs[] | [.name, .conclusion] | @tsv')
@@ -297,9 +337,93 @@ jobs:
                 fail "$path changed since $reuse_sha; it feeds the reused macOS/Legacy artifacts, so they are stale. Run platforms=all";;
             esac
           done <<<"$changed"
+          # Two-stage recovery: reuse the Windows x64 artifact (and the
+          # QA report that only package-x64 uploads) from the later
+          # failed-only run, so package-x64 is skipped as well and only
+          # package-arm64, msix-bundle and publish run. That run must
+          # have exactly the shape this recovery exists for: version and
+          # package-x64 succeeded, package-arm64 is the one
+          # failed/cancelled job, and every other job either succeeded
+          # or was skipped as an unselected/reused leg.
+          reuse_windows_x64=false
+          reuse_windows_x64_sha=""
+          if [ -n "$REUSE_WINDOWS_X64_RUN_ID" ]; then
+            x64_run_path=$(gh api "repos/$REPO/actions/runs/$REUSE_WINDOWS_X64_RUN_ID" --jq '.path')
+            x64_run_status=$(gh api "repos/$REPO/actions/runs/$REUSE_WINDOWS_X64_RUN_ID" --jq '.status')
+            x64_head_sha=$(gh api "repos/$REPO/actions/runs/$REUSE_WINDOWS_X64_RUN_ID" --jq '.head_sha')
+            x64_run_created=$(gh api "repos/$REPO/actions/runs/$REUSE_WINDOWS_X64_RUN_ID" --jq '.created_at')
+            [ "$x64_run_path" = ".github/workflows/release.yml" ] || fail "run $REUSE_WINDOWS_X64_RUN_ID is $x64_run_path, not the Release workflow"
+            [ "$x64_run_status" = "completed" ] || fail "run $REUSE_WINDOWS_X64_RUN_ID is $x64_run_status, not completed"
+            # ISO-8601 UTC timestamps compare correctly as strings.
+            [[ "$x64_run_created" > "$run_created" ]] \
+              || fail "run $REUSE_WINDOWS_X64_RUN_ID ($x64_run_created) is not later than reuse run $REUSE_RUN_ID ($run_created)"
+            x64_jobs=$(gh api --paginate "repos/$REPO/actions/runs/$REUSE_WINDOWS_X64_RUN_ID/jobs" --jq '.jobs[] | [.name, .conclusion] | @tsv')
+            echo "$x64_jobs"
+            for job in "Resolve the version and tag" "Package (Windows 10/11 x64)"; do
+              has_line "$x64_jobs" "$(printf '%s\tsuccess' "$job")" \
+                || fail "reused leg '$job' did not succeed in run $REUSE_WINDOWS_X64_RUN_ID"
+            done
+            if ! has_line "$x64_jobs" "$(printf 'Package (Windows 11 arm64, informational)\tfailure')" \
+               && ! has_line "$x64_jobs" "$(printf 'Package (Windows 11 arm64, informational)\tcancelled')"; then
+              fail "run $REUSE_WINDOWS_X64_RUN_ID did not fail or cancel in package-arm64; reuse_windows_x64_run_id is only for the arm64-only remainder, omit it to rebuild both Windows legs"
+            fi
+            while IFS=$'\t' read -r job conclusion; do
+              [ "$conclusion" != "failure" ] && [ "$conclusion" != "cancelled" ] && continue
+              case "$job" in
+                "Package (Windows 11 arm64, informational)") ;;
+                *) fail "run $REUSE_WINDOWS_X64_RUN_ID also failed in '$job'; only package-arm64 may have failed for Windows x64 reuse, run platforms=all" ;;
+              esac
+            done <<<"$x64_jobs"
+            x64_artifacts=$(gh api --paginate "repos/$REPO/actions/runs/$REUSE_WINDOWS_X64_RUN_ID/artifacts" --jq '.artifacts[] | [.name, .expired] | @tsv')
+            echo "$x64_artifacts"
+            for name in "MICS-$VERSION-windows-x64" "MICS-$VERSION-qa-report"; do
+              has_line "$x64_artifacts" "$(printf '%s\tfalse' "$name")" \
+                || fail "artifact $name is missing or expired in run $REUSE_WINDOWS_X64_RUN_ID (version mismatch or retention passed)"
+            done
+            # Same built-commit resolution as the first reused run: the
+            # bump commit when that run bumped, else its head sha.
+            while IFS=$'\t' read -r sha parents subject; do
+              if [ "$parents" = "$x64_head_sha" ] && [ "$subject" = "chore(release): bump version to $VERSION" ]; then
+                reuse_windows_x64_sha="$sha"; break
+              fi
+            done <<<"$(git log --all --format='%H%x09%P%x09%s')"
+            if [ -z "$reuse_windows_x64_sha" ]; then
+              pubspec_at_head=$(git show "$x64_head_sha:pubspec.yaml")
+              at_head=""
+              if [[ $pubspec_at_head =~ (^|$'\n')version:[[:space:]]*([^+[:space:]]+) ]]; then at_head="${BASH_REMATCH[2]}"; fi
+              [ "$at_head" = "$VERSION" ] || fail "cannot find the commit run $REUSE_WINDOWS_X64_RUN_ID built $VERSION from"
+              reuse_windows_x64_sha="$x64_head_sha"
+            fi
+            git merge-base --is-ancestor "$reuse_sha" "$reuse_windows_x64_sha" \
+              || fail "Windows x64 artifacts were built from $reuse_windows_x64_sha, which does not descend from the first reused commit $reuse_sha"
+            git merge-base --is-ancestor "$reuse_windows_x64_sha" "$CURRENT_SHA" \
+              || fail "Windows x64 artifacts were built from $reuse_windows_x64_sha, which is not an ancestor of $CURRENT_SHA"
+            x64_changed=$(git diff --name-only "$reuse_windows_x64_sha" "$CURRENT_SHA")
+            echo "changed since the reused Windows x64 artifacts were built ($reuse_windows_x64_sha):"
+            echo "$x64_changed"
+            while IFS= read -r path; do
+              [ -n "$path" ] || continue
+              case "$path" in
+                .github/workflows/release.yml|scripts/stage-vc-runtime.ps1|scripts/make-msix.ps1|scripts/make-release.ps1|scripts/verify-opsec.ps1|scripts/make-msixbundle.ps1)
+                  # The recovery logic itself and the arm64 MSIX /
+                  # VC-runtime fix paths. Shared scripts: sound only
+                  # while the fix is arm64-only in effect (header).
+                  ;;
+                *)
+                  fail "$path changed since $reuse_windows_x64_sha; it feeds the reused Windows x64 artifacts, so they are stale. Omit reuse_windows_x64_run_id to rebuild package-x64, or run platforms=all" ;;
+              esac
+            done <<<"$x64_changed"
+            reuse_windows_x64=true
+          fi
           echo "reuse_sha=$reuse_sha" >> "$GITHUB_OUTPUT"
           echo "reuse_linux=$reuse_linux" >> "$GITHUB_OUTPUT"
-          if [ "$reuse_linux" = "true" ]; then
+          echo "reuse_windows_x64=$reuse_windows_x64" >> "$GITHUB_OUTPUT"
+          echo "reuse_windows_x64_sha=$reuse_windows_x64_sha" >> "$GITHUB_OUTPUT"
+          if [ "$reuse_windows_x64" = "true" ] && [ "$reuse_linux" = "true" ]; then
+            echo "reusing macOS + Legacy + Linux artifacts of run $REUSE_RUN_ID (built from $reuse_sha) and Windows x64 artifacts of run $REUSE_WINDOWS_X64_RUN_ID (built from $reuse_windows_x64_sha) for version $VERSION; only package-arm64, msix-bundle and publish run"
+          elif [ "$reuse_windows_x64" = "true" ]; then
+            echo "reusing macOS + Legacy artifacts of run $REUSE_RUN_ID (built from $reuse_sha) and Windows x64 artifacts of run $REUSE_WINDOWS_X64_RUN_ID (built from $reuse_windows_x64_sha) for version $VERSION; package-arm64, Linux, msix-bundle and publish run"
+          elif [ "$reuse_linux" = "true" ]; then
             echo "reusing macOS + Legacy + Linux artifacts of run $REUSE_RUN_ID, built from $reuse_sha, for version $VERSION; only the Windows legs rebuild"
           else
             echo "reusing macOS + Legacy artifacts of run $REUSE_RUN_ID, built from $reuse_sha, for version $VERSION; Linux rebuilds because a Linux leg did not succeed in that run"
@@ -357,7 +481,7 @@ jobs:
   package-x64:
     name: Package (Windows 10/11 x64)
     needs: version
-    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store' || inputs.platforms == 'failed-only'
+    if: inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows-x64' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store' || (inputs.platforms == 'failed-only' && needs.version.outputs.reuse_windows_x64 != 'true')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -1803,7 +1927,14 @@ jobs:
     if: >-
       always() &&
       (inputs.platforms == 'all' || inputs.platforms == 'windows' || inputs.platforms == 'windows+legacy' || inputs.platforms == 'store' || inputs.platforms == 'failed-only') &&
-      needs.package-x64.result == 'success' && needs.package-arm64.result == 'success'
+      needs.package-arm64.result == 'success' &&
+      (needs.package-x64.result == 'success' ||
+       (needs.package-x64.result == 'skipped' && needs.version.outputs.reuse_windows_x64 == 'true'))
+    # actions: read lets download-artifact fetch the reused Windows x64
+    # artifact from the earlier run in two-stage recovery.
+    permissions:
+      contents: read
+      actions: read
     # Informational for a measured reason: makeappx bundle requires every
     # package in the bundle to carry the same identity, publisher and
     # version, and the two legs self-sign on different runners with
@@ -1822,11 +1953,35 @@ jobs:
 
       - name: Collect the MSIX legs
         id: collect-the-msix-legs
+        if: needs.version.outputs.reuse_windows_x64 != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: MICS-${{ needs.version.outputs.version }}-windows-{x64,arm64}
           path: download
           merge-multiple: true
+
+      # Two-stage recovery: the arm64 MSIX is this run's, the x64 MSIX
+      # comes from the reused Windows x64 artifact of the earlier
+      # failed-only run. Separate steps so neither source can silently
+      # stand in for the other.
+      - name: Collect the arm64 MSIX leg from this run
+        id: collect-the-arm64-msix-leg
+        if: needs.version.outputs.reuse_windows_x64 == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: MICS-${{ needs.version.outputs.version }}-windows-arm64
+          path: download
+
+      - name: Collect the reused x64 MSIX leg
+        id: collect-the-reused-x64-msix-leg
+        if: needs.version.outputs.reuse_windows_x64 == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: MICS-${{ needs.version.outputs.version }}-windows-x64
+          path: download
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.reuse_windows_x64_run_id }}
 
       - name: Bundle x64 + arm64 into one .msixbundle
         id: bundle-x64-arm64-into-one-msixbundle
@@ -1887,6 +2042,8 @@ jobs:
           $names = @{
             'uses-actions-checkout' = 'Uses actions/checkout'
             'collect-the-msix-legs' = 'Collect the MSIX legs'
+            'collect-the-arm64-msix-leg' = 'Collect the arm64 MSIX leg from this run'
+            'collect-the-reused-x64-msix-leg' = 'Collect the reused x64 MSIX leg'
             'bundle-x64-arm64-into-one-msixbundle' = 'Bundle x64 + arm64 into one .msixbundle'
             'collect-the-download' = 'Collect the download'
             'cleanup-signing-key' = 'Delete the throwaway signing key'
@@ -1938,7 +2095,12 @@ jobs:
     if: >-
       always() && needs.version.result == 'success' &&
       !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled')
+      !contains(needs.*.result, 'cancelled') &&
+      (inputs.platforms != 'failed-only' ||
+       (needs.package-arm64.result == 'success' &&
+        needs.msix-bundle.result == 'success' &&
+        (needs.package-x64.result == 'success' ||
+         needs.version.outputs.reuse_windows_x64 == 'true')))
     permissions:
       contents: write
       actions: read
@@ -1985,6 +2147,22 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.reuse_run_id }}
+
+      # Two-stage recovery: Windows x64 assets and the QA report (only
+      # package-x64 uploads it) come from the later failed-only run;
+      # this run produced only the arm64 and msix-bundle artifacts, so
+      # nothing here can overwrite a same-named file from this run.
+      - name: Collect the reused Windows x64 artifacts
+        id: collect-the-reused-windows-x64-artifacts
+        if: needs.version.outputs.reuse_windows_x64 == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: MICS-${{ needs.version.outputs.version }}-{windows-x64,qa-report}
+          path: download
+          merge-multiple: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.reuse_windows_x64_run_id }}
 
       - name: Validate the complete asset set
         id: validate-the-complete-asset-set
@@ -2071,6 +2249,8 @@ jobs:
           REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
           REUSE_SHA: ${{ needs.version.outputs.reuse_sha }}
           REUSE_LINUX: ${{ needs.version.outputs.reuse_linux }}
+          REUSE_WINDOWS_X64_RUN_ID: ${{ inputs.reuse_windows_x64_run_id }}
+          REUSE_WINDOWS_X64_SHA: ${{ needs.version.outputs.reuse_windows_x64_sha }}
           CURRENT_SHA: ${{ needs.version.outputs.sha }}
         run: |
           set -euo pipefail
@@ -2128,7 +2308,13 @@ jobs:
             per architecture and are not informational.
           NOTES
           sed -i "s/@VERSION@/${{ needs.version.outputs.version }}/g; s/@SHA@/${{ needs.version.outputs.sha }}/g" notes.md
-          if [ -n "$REUSE_RUN_ID" ] && [ "$REUSE_LINUX" = "true" ]; then
+          if [ -n "$REUSE_WINDOWS_X64_RUN_ID" ] && [ "$REUSE_LINUX" = "true" ]; then
+            printf '\n- Recovery publish: the macOS, Legacy and Linux assets were built by Release run %s from commit `%s` and reused unchanged; the Windows x64 assets and QA report were built by Release run %s from commit `%s` and reused unchanged; the Windows arm64 assets and MSIX bundle were rebuilt in this run from commit `%s`. The version job verified that no shared, macOS, Legacy or Linux code changed since the first commit, and that only the recovery workflow and arm64 MSIX/VC-runtime fix paths changed since the second.\n' \
+              "$REUSE_RUN_ID" "$REUSE_SHA" "$REUSE_WINDOWS_X64_RUN_ID" "$REUSE_WINDOWS_X64_SHA" "$CURRENT_SHA" >> notes.md
+          elif [ -n "$REUSE_WINDOWS_X64_RUN_ID" ]; then
+            printf '\n- Recovery publish: the macOS and Legacy assets were built by Release run %s from commit `%s` and reused unchanged; the Windows x64 assets and QA report were built by Release run %s from commit `%s` and reused unchanged; the Windows arm64, Linux and MSIX bundle assets were rebuilt in this run from commit `%s`. The version job verified that no shared, macOS or Legacy code changed since the first commit, and that only the recovery workflow and arm64 MSIX/VC-runtime fix paths changed since the second.\n' \
+              "$REUSE_RUN_ID" "$REUSE_SHA" "$REUSE_WINDOWS_X64_RUN_ID" "$REUSE_WINDOWS_X64_SHA" "$CURRENT_SHA" >> notes.md
+          elif [ -n "$REUSE_RUN_ID" ] && [ "$REUSE_LINUX" = "true" ]; then
             printf '\n- Recovery publish: the macOS, Legacy and Linux assets were built by Release run %s from commit `%s` and reused unchanged; the Windows assets were rebuilt in this run from commit `%s`. The version job verified that no shared, macOS, Legacy or Linux code changed between the two commits.\n' \
               "$REUSE_RUN_ID" "$REUSE_SHA" "$CURRENT_SHA" >> notes.md
           elif [ -n "$REUSE_RUN_ID" ]; then
@@ -2166,6 +2352,7 @@ jobs:
             'collect-what-the-runners-produced' = 'Collect what the runners produced'
             'collect-the-reused-artifacts' = 'Collect the reused macOS and Legacy artifacts'
             'collect-the-reused-linux-artifacts' = 'Collect the reused Linux artifacts'
+            'collect-the-reused-windows-x64-artifacts' = 'Collect the reused Windows x64 artifacts'
             'validate-the-complete-asset-set' = 'Validate the complete asset set'
             'hash-what-is-about-to-be-published' = 'Hash what is about to be published'
             'the-tag-this-release-belongs-to' = 'The tag this release belongs to'

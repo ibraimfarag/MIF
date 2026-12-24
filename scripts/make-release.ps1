@@ -601,7 +601,6 @@ $required = @(
   "mics-engine.exe",
   "mics_shell.dll",
   "vcruntime140.dll",
-  "vcruntime140_1.dll",
   "msvcp140.dll",
   "flutter_windows.dll",
   "data\app.so",
@@ -612,6 +611,13 @@ $required = @(
   "sbom.cdx.json",
   "THIRD-PARTY-NOTICES"
 )
+# vcruntime140_1.dll is required only where the redist supplies it for
+# this arch: the x64 CRT always does, the ARM64 CRT's copy is absent or
+# an x64/ARM64EC binary, and
+# stage-vc-runtime.ps1 removes a stale host-arch copy instead of letting
+# it satisfy this list. Demanding it on ARM64 would fail a correct
+# package (or, before that removal, pass a wrong-architecture one).
+if ($Arch -eq "x64") { $required += "vcruntime140_1.dll" }
 
 # Assemble into a staging folder first. The live `dist\MICS-portable` may be the
 # copy someone is running right now: deleting it in place is how the first version
@@ -694,7 +700,7 @@ Write-Host "checking the staged binaries carry no build fingerprint..."
 $stopPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-opsec.ps1") -Path $staging
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-opsec.ps1") -Path $staging -Arch $Arch
   $opsecExit = $LASTEXITCODE
 } finally {
   $ErrorActionPreference = $stopPreference
@@ -779,7 +785,7 @@ Write-Host "re-checking the staged binaries after the manifest injection..."
 $stopPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-opsec.ps1") -Path $staging
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-opsec.ps1") -Path $staging -Arch $Arch
   $opsecFinalExit = $LASTEXITCODE
 } finally {
   $ErrorActionPreference = $stopPreference

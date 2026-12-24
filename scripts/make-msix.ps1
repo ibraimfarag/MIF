@@ -150,9 +150,16 @@ function Get-PeMachine([string]$path) {
 $expectedMachine = if ($Arch -eq "arm64") { 0xAA64 } else { 0x8664 }
 # Every PE in the package root, not only the two executables: a stray x64
 # flutter_windows.dll beside ARM64 executables packs fine and then fails
-# to load on the user's machine.
+# to load on the user's machine. The VC/UCRT runtime DLLs are the one
+# exception: stage-vc-runtime.ps1 restages them from this arch's redist
+# below and removes any it does not supply, so a stale host-arch copy in
+# the source (Flutter copies the x64 vcruntime140_1.dll into an ARM64
+# build folder) is repaired by staging, not a reason to refuse the pack.
+# The staged folder is swept again after staging, so nothing wrong-arch
+# reaches makeappx either way.
 $payloadPes = @(Get-ChildItem -LiteralPath $Source -File |
     Where-Object { $_.Extension -in @(".exe", ".dll") } |
+    Where-Object { $_.Name.ToLowerInvariant() -notin @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "ucrtbase.dll") -and $_.Name -notlike "api-ms-win-*.dll" } |
     ForEach-Object { $_.Name })
 foreach ($exe in $payloadPes) {
     $machine = Get-PeMachine (Join-Path $Source $exe)
@@ -246,6 +253,16 @@ if ($shellMachine -ne $expectedMachine) {
 }
 . (Join-Path $PSScriptRoot "stage-vc-runtime.ps1")
 [void](Copy-MicsVcRuntime -Arch $Arch -Destination $stage)
+# Final arch sweep over what will actually be packed, runtime included:
+# the source check above exempts the restaged DLLs, so this is the check
+# that proves the exemption was earned.
+foreach ($stagedPe in @(Get-ChildItem -LiteralPath $stage -File | Where-Object { $_.Extension -in @(".exe", ".dll") })) {
+    $machine = Get-PeMachine $stagedPe.FullName
+    if ($machine -ne $expectedMachine) {
+        $actual = switch ($machine) { 0x8664 { "x64" } 0xAA64 { "arm64" } default { "0x{0:X4}" -f $machine } }
+        throw "$($stagedPe.Name) staged as $actual, but -Arch $Arch was requested - refusing to pack a mixed-architecture MSIX"
+    }
+}
 $assetsDir = Join-Path $stage "Assets"
 New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
 
